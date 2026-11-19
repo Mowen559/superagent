@@ -59,8 +59,10 @@ pub fn snapshot(root: &Path, config: &RuntimeConfig, registered: Option<Vec<Stri
         Err(_) => json!({"state":"invalid","path":notes_path,"reason":"Persistent project notes could not be read or parsed"}),
     };
     memory["project_notes"] = notes;
+    let external_metadata = config.knowledge_graph_path(Some(&project));
     json!({"schema_version":1,"workspace":root,"registered_tools":registered,
-        "graph":graph,"understand":{"ready":graph["ready"],"tool":"project_index","depends_on":"graph","metadata_path":config.knowledge_graph_path(Some(&project))},
+        "graph":graph,"understand":{"ready":graph["ready"],"tool":"project_index","depends_on":"graph","metadata_path":external_metadata},
+        "external_understand":{"state":if external_metadata.is_some(){"metadata_detected"}else{"project_metadata_missing"},"metadata_path":external_metadata,"installation_present":config.understand_anything_root.is_dir(),"verified":false},
         "supermemory":memory,
         "rtk":{"state":"integrated","source_filter":"rtk::core::filter","terminal_filter":"LocalShellProvider -> compress_by_command","process_metrics":crate::domains::token_compression::TokenSavingsTracker::global().get_stats(),"note":"Process metrics differ from rtk gain; zero usage is not a failed readiness check"},
         "requirement_engine":{"ready":graph["ready"],"tool":"requirement_engine","actions":["analyze","plan"],"scope":"analysis_and_future_plan_only","model_route":"not_probed"},

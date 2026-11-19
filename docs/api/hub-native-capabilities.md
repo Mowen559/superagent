@@ -4,11 +4,13 @@
 
 ## CLI
 
-- `hub index --project <path>`：使用原生 codebase-memory 索引器构建真实图谱，校验后发布到原项目缓存。成功返回 `status/indexed`、`project`、`database_path`、`nodes`、`ascii_path_adapter`、`duration_ms`；失败非零退出，并保留原有效缓存。该动作不请求模型。
-- `hub doctor --project <path>`：输出 JSON 能力快照，包含 `workspace`、`graph`、`understand`、`supermemory`、`rtk`、`requirement_engine`、`execution`。诊断不请求模型、不生成索引。图谱状态为 `missing | invalid | empty | ready`，ready 仅表示 Schema 与节点可读，不是业务任务认证。
+- `hub index --project <path>`：使用原生 codebase-memory 索引器构建真实图谱，校验后发布到原项目缓存。成功返回 `status/indexed`、`project`、`database_path`、`nodes`、`invalid_edge_metadata`、`ascii_path_adapter`、`duration_ms`；失败非零退出，并保留原有效缓存。该动作不请求模型。
+- `hub doctor --project <path>`：输出 JSON 能力快照，包含 `workspace`、`graph`、`understand`、`external_understand`、`supermemory`、`rtk`、`requirement_engine`、`execution`。诊断不请求模型、不生成索引。图谱状态为 `missing | invalid | empty | ready`，ready 仅表示 Schema 与节点可读，不是业务任务认证。
 - `hub superagent-worker --project <path> --model <model> --tool-policy guarded --prompt <task>`：实际执行入口。`hub ask/chat` 仍为直接模型对话，不能以其文字输出证明工具被执行。
 
-Windows 非 ASCII 路径使用 ASCII staging/junction 索引原源码，验证后发布到真实项目缓存。可用 `HUB_INDEX_STAGING_ROOT` 指定可写 ASCII staging 位置；默认使用原生索引器旁的专用目录。定制索引脚本不强制使用原生二进制兼容适配。
+每次构建使用独立暂存缓存。验证 SQLite 读表字段、非空节点和 `quick_check` 后再替换项目缓存。无效边属性在暂存库中用 `indexerMetadataInvalid` 标记，`invalid_edge_metadata` 记录替换了多少条边的属性。Windows 原生索引器需要 ASCII 暂存目录，源项目路径含非 ASCII 字符时额外创建临时目录联接。可用 `HUB_INDEX_STAGING_ROOT` 指定可写 ASCII 位置。`ascii_path_adapter` 表示本次创建了源码目录联接。Windows 斜线写法、扩展路径前缀及指向同一目录的联接使用同一缓存定位。
+
+`understand.ready` 表示原生图谱可读。`external_understand` 单独返回 `installation_present`、`state`、`metadata_path` 和 `verified`。`metadata_detected` 代表发现项目元数据文件，`project_metadata_missing` 代表未发现。安装目录的 dashboard 示例不作为项目元数据。该诊断不运行外部分析或校验其结果，因此 `verified` 为 `false`。
 
 ## 原生工具
 

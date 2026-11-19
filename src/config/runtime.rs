@@ -109,7 +109,8 @@ impl RuntimeConfig {
             .map(PathBuf::from)
             .unwrap_or_else(|| self.project_root.clone());
 
-        let slug = Self::project_cache_slug(&repo_root);
+        let canonical = std::fs::canonicalize(&repo_root).unwrap_or(repo_root);
+        let slug = Self::project_cache_slug(&canonical);
 
         self.codebase_memory_cache_root.join(format!("{}.db", slug))
     }
@@ -152,22 +153,9 @@ impl RuntimeConfig {
             candidates.push(explicit);
         }
 
-        if let Some(p) = project_path {
-            let base = PathBuf::from(p);
-            candidates.push(
-                base.join(".understand-anything")
-                    .join("knowledge-graph.json"),
-            );
-            candidates.push(base.join(".supermemory").join("knowledge-graph.json"));
-        }
-
-        candidates.push(
-            self.understand_anything_root
-                .join("packages")
-                .join("dashboard")
-                .join("public")
-                .join("knowledge-graph.json"),
-        );
+        let project = project_path.map(PathBuf::from).unwrap_or_else(|| self.project_root.clone());
+        candidates.push(project.join(".understand-anything").join("knowledge-graph.json"));
+        candidates.push(project.join(".supermemory").join("knowledge-graph.json"));
 
         candidates
     }
@@ -176,7 +164,7 @@ impl RuntimeConfig {
     pub fn knowledge_graph_path(&self, project_path: Option<&str>) -> Option<PathBuf> {
         self.knowledge_graph_candidates(project_path)
             .into_iter()
-            .find(|p| p.exists())
+            .find(|p| p.is_file())
     }
 
     /// Compute health statuses for all subsystems
@@ -371,6 +359,7 @@ impl RuntimeConfig {
             .or_else(|| raw.strip_prefix(r"\\?\").map(str::to_string))
             .unwrap_or_else(|| raw.to_string());
         normalized
+            .replace('/', "\\")
             .replace(":\\", "-")
             .replace(['\\', '/', ':'], "-")
             .chars()
@@ -394,6 +383,10 @@ mod tests {
         assert_eq!(
             RuntimeConfig::project_cache_slug(Path::new(r"C:\work\demo")),
             RuntimeConfig::project_cache_slug(Path::new(r"\\?\C:\work\demo"))
+        );
+        assert_eq!(
+            RuntimeConfig::project_cache_slug(Path::new(r"C:\work\demo")),
+            RuntimeConfig::project_cache_slug(Path::new("C:/work/demo"))
         );
         let slug = RuntimeConfig::project_cache_slug(Path::new(r"\\?\C:\work\demo"));
         assert!(!slug.contains('?'));

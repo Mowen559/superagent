@@ -294,7 +294,13 @@ async fn run_analysis(
         "Indexer finished; validating graph schema and structural results",
     );
     let db_path = runtime_config.codebase_memory_db_path(Some(&project_path));
-    if let Err(error)=indexer_paths.publish(&db_path){fail_task(&task_manager,&task_id,format!("Graph publication failed: {error}"));return;}
+    let published = match indexer_paths.publish(&db_path) {
+        Ok(index) => index,
+        Err(error) => {
+            fail_task(&task_manager, &task_id, format!("Graph publication failed: {error}"));
+            return;
+        }
+    };
     let db_path_string = db_path.to_string_lossy().to_string();
     let graph_overview = match understand_service::understand_project(&db_path_string) {
         Ok(value) if value.get("indexed").and_then(Value::as_bool) == Some(true) => value,
@@ -366,6 +372,9 @@ async fn run_analysis(
     };
 
     let mut warnings = Vec::new();
+    if published.invalid_edge_metadata != 0 {
+        warnings.push(format!("{} graph edges have invalid indexer metadata; relation endpoints were preserved", published.invalid_edge_metadata));
+    }
     if inventory.truncated {
         warnings.push("Project inventory or fingerprint reached a configured bound".to_string());
     }
@@ -395,6 +404,7 @@ async fn run_analysis(
         "graph": {
             "databasePath": db_path_string,
             "databaseBytes": graph_db_size,
+            "invalidEdgeMetadata": published.invalid_edge_metadata,
             "overview": graph_overview,
         },
         "inventory": inventory,
@@ -662,6 +672,7 @@ mod tests {
         fs::create_dir_all(&cache).unwrap();
         fs::write(project.join("Cargo.toml"), "[package]\nname='fixture'").unwrap();
         fs::write(project.join("src/main.rs"), "fn main() {}").unwrap();
+        create_graph_fixture(&directory.path().join("fixture.db"));
         let indexer = write_success_indexer(directory.path());
         let app_paths = AppPaths {
             bundle_root: directory.path().join("bundle"),
@@ -678,14 +689,6 @@ mod tests {
             rtk_bin: directory.path().join("rtk"),
             sso_api_url: "http://127.0.0.1".into(),
         };
-        create_graph_fixture(
-            &runtime.codebase_memory_db_path(Some(
-                canonical_project_root(project.to_str().unwrap())
-                    .unwrap()
-                    .to_string_lossy()
-                    .as_ref(),
-            )),
-        );
         let task_manager = Arc::new(TaskManager::new(&app_paths));
         let task_id = start_analysis(
             &runtime,
@@ -771,7 +774,7 @@ mod tests {
     #[cfg(windows)]
     fn write_success_indexer(root: &Path) -> PathBuf {
         let path = root.join("success-indexer.cmd");
-        fs::write(&path, "@echo off\r\nexit /b 0\r\n").unwrap();
+        fs::write(&path, "@echo off\r\ncopy /Y \"%~dp0fixture.db\" \"%CBM_CACHE_DIR%\\fixture.db\" >nul\r\nexit /b %ERRORLEVEL%\r\n").unwrap();
         path
     }
 
@@ -779,7 +782,7 @@ mod tests {
     fn write_success_indexer(root: &Path) -> PathBuf {
         use std::os::unix::fs::PermissionsExt;
         let path = root.join("success-indexer.sh");
-        fs::write(&path, "#!/bin/sh\nexit 0\n").unwrap();
+        fs::write(&path, "#!/bin/sh\ncp \"$(dirname \"$0\")/fixture.db\" \"$CBM_CACHE_DIR/fixture.db\"\n").unwrap();
         let mut permissions = fs::metadata(&path).unwrap().permissions();
         permissions.set_mode(0o755);
         fs::set_permissions(&path, permissions).unwrap();

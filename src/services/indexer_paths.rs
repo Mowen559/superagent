@@ -13,43 +13,35 @@ pub struct IndexerPaths {
     junction: Option<PathBuf>,
 }
 
+pub struct PublishedIndex {
+    pub nodes: i64,
+    pub invalid_edge_metadata: usize,
+}
+
 impl IndexerPaths {
     pub fn prepare(project: &Path, cache: &Path, executable: &Path) -> Result<Self, String> {
         let transport_project = PathBuf::from(crate::infrastructure::fs_path::strip_unc_prefix(
             &project.to_string_lossy(),
         ));
         let project = transport_project.as_path();
-        let native_indexer=executable.file_name().is_some_and(|name|name.to_string_lossy().eq_ignore_ascii_case("codebase-memory-mcp.exe"));
-        if !cfg!(windows) || !native_indexer
-            || (project.to_string_lossy().is_ascii() && cache.to_string_lossy().is_ascii())
-        {
-            return Ok(Self {
-                project: project.to_path_buf(),
-                cache: cache.to_path_buf(),
-                staging: None,
-                junction: None,
+        let needs_ascii = cfg!(windows)
+            && executable.file_name().is_some_and(|name| {
+                name.to_string_lossy()
+                    .eq_ignore_ascii_case("codebase-memory-mcp.exe")
             });
-        }
-        let binary = if executable.is_file() {
-            executable.to_path_buf()
-        } else {
-            std::env::var_os("PATH")
-                .and_then(|paths| {
-                    std::env::split_paths(&paths)
-                        .map(|dir| dir.join(executable))
-                        .find(|p| p.is_file())
-                })
-                .ok_or("Native indexer executable was not found")?
-        };
-        let base = std::env::var_os("HUB_INDEX_STAGING_ROOT")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                binary
+        let needs_alias = needs_ascii && !project.to_string_lossy().is_ascii();
+        let base = if needs_ascii && (!cache.to_string_lossy().is_ascii() || needs_alias) {
+            match std::env::var_os("HUB_INDEX_STAGING_ROOT") {
+                Some(path) => PathBuf::from(path),
+                None => indexer_binary(executable)?
                     .parent()
-                    .unwrap_or(Path::new("."))
-                    .join(".hub-index-staging")
-            });
-        if !base.is_absolute() || !base.to_string_lossy().is_ascii() {
+                    .ok_or("Indexer executable has no parent")?
+                    .join(".hub-index-staging"),
+            }
+        } else {
+            cache.join(".hub-index-staging")
+        };
+        if needs_ascii && (!base.is_absolute() || !base.to_string_lossy().is_ascii()) {
             return Err("Windows native indexer needs a writable ASCII staging path; configure HUB_INDEX_STAGING_ROOT".into());
         }
         std::fs::create_dir_all(&base).map_err(
@@ -71,14 +63,22 @@ impl IndexerPaths {
             let _ = stage.keep();
             return Err("Index staging escaped its configured root".into());
         }
-        let alias = stage.path().join("source");
         let cache = stage.path().join("cache");
+        std::fs::create_dir_all(&cache).map_err(|_| "Cannot create index staging cache")?;
+        let alias = stage.path().join("source");
         let paths = Self {
-            project: alias.clone(),
+            project: if needs_alias {
+                alias.clone()
+            } else {
+                project.to_path_buf()
+            },
             cache,
             staging: Some(stage),
-            junction: Some(alias.clone()),
+            junction: needs_alias.then(|| alias.clone()),
         };
+        if !needs_alias {
+            return Ok(paths);
+        }
         let quote = |p: &Path| p.to_string_lossy().replace('\'', "''");
         let script = format!(
             "$ErrorActionPreference='Stop'; $null=New-Item -ItemType Junction -Path '{}' -Target '{}'",
@@ -102,40 +102,40 @@ impl IndexerPaths {
         if !status.success() {
             return Err("Cannot create source junction for native indexer".into());
         }
-        std::fs::create_dir_all(&paths.cache).map_err(|_| "Cannot create index staging cache")?;
         Ok(paths)
     }
 
-    pub fn publish(&self, destination: &Path) -> Result<(), String> {
-        let source = if self.staging.is_some() {
-            let files = std::fs::read_dir(&self.cache)
-                .map_err(|_| "Indexer produced no cache")?
-                .filter_map(Result::ok)
-                .map(|e| e.path())
-                .filter(|p| p.extension().is_some_and(|e| e == "db"))
-                .take(3)
-                .collect::<Vec<_>>();
-            if files.len() != 1 {
-                return Err("Indexer did not produce exactly one project graph database".into());
-            }
-            files[0].clone()
-        } else {
-            destination.to_path_buf()
+    pub fn publish(&self, destination: &Path) -> Result<PublishedIndex, String> {
+        let files = std::fs::read_dir(&self.cache)
+            .map_err(|_| "Indexer produced no cache")?
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|ext| ext == "db"))
+            .take(2)
+            .collect::<Vec<_>>();
+        let [source] = files.as_slice() else {
+            return Err("Indexer did not produce exactly one project graph database".into());
         };
-        validate_database(&source)?;
-        if source != destination {
-            let parent = destination
-                .parent()
-                .ok_or("Graph cache destination has no parent")?;
-            std::fs::create_dir_all(parent).map_err(|_| "Cannot create project graph cache")?;
-            let temporary = tempfile::NamedTempFile::new_in(parent)
-                .map_err(|_| "Cannot stage graph publication")?;
-            std::fs::copy(&source, temporary.path()).map_err(|_| "Cannot copy validated graph")?;
-            temporary
-                .persist(destination)
-                .map_err(|_| "Cannot atomically publish validated graph")?;
+        let graph = finish_database(source)?;
+        for db in [source.as_path(), destination] {
+            let mut wal = db.as_os_str().to_os_string();
+            wal.push("-wal");
+            if std::fs::metadata(wal).is_ok_and(|metadata| metadata.len() > 0) {
+                return Err("Graph cache still has uncheckpointed writes".into());
+            }
         }
-        Ok(())
+        let parent = destination
+            .parent()
+            .ok_or("Graph cache destination has no parent")?;
+        std::fs::create_dir_all(parent).map_err(|_| "Cannot create project graph cache")?;
+        let temporary = tempfile::NamedTempFile::new_in(parent)
+            .map_err(|_| "Cannot stage graph publication")?;
+        std::fs::copy(source, temporary.path()).map_err(|_| "Cannot copy validated graph")?;
+        temporary
+            .persist(destination)
+            .map_err(|_| "Cannot atomically publish validated graph")?;
+        Ok(graph)
     }
 }
 
@@ -153,19 +153,74 @@ impl Drop for IndexerPaths {
     }
 }
 
-pub fn validate_database(path: &Path) -> Result<i64, String> {
-    let conn =
-        rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+fn indexer_binary(executable: &Path) -> Result<PathBuf, String> {
+    if executable.is_absolute() && executable.is_file() {
+        return Ok(executable.to_path_buf());
+    }
+    std::env::var_os("PATH")
+        .and_then(|paths| {
+            std::env::split_paths(&paths)
+                .map(|dir| dir.join(executable))
+                .find(|path| path.is_file())
+        })
+        .ok_or_else(|| "Native indexer executable was not found".into())
+}
+
+fn finish_database(path: &Path) -> Result<PublishedIndex, String> {
+    let mut conn =
+        rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
             .map_err(|_| "Graph database is missing or unreadable")?;
-    conn.prepare("SELECT source_id,target_id,type FROM edges LIMIT 0")
+    conn.prepare("SELECT id,source_id,target_id,type,properties FROM edges LIMIT 0")
         .map_err(|_| "Graph edges schema is invalid")?;
-    let count: i64 = conn
-        .query_row("SELECT count(*) FROM nodes", [], |row| row.get(0))
+    conn.prepare("SELECT id,label,name,qualified_name,file_path,start_line,end_line,properties FROM nodes LIMIT 0")
         .map_err(|_| "Graph nodes schema is invalid")?;
-    if count <= 0 {
+    let nodes: i64 = conn
+        .query_row("SELECT count(*) FROM nodes", [], |row| row.get(0))
+        .map_err(|_| "Graph nodes are unreadable")?;
+    if nodes <= 0 {
         return Err("Graph database contains no nodes".into());
     }
-    Ok(count)
+    let invalid_edge_metadata =
+        repair_edge_metadata(&mut conn).map_err(|_| "Graph edge metadata could not be repaired")?;
+    let integrity: String = conn
+        .query_row("PRAGMA quick_check", [], |row| row.get(0))
+        .map_err(|_| "Graph database integrity check failed")?;
+    if integrity != "ok" {
+        return Err("Graph database integrity check failed".into());
+    }
+    Ok(PublishedIndex {
+        nodes,
+        invalid_edge_metadata,
+    })
+}
+
+fn repair_edge_metadata(conn: &mut rusqlite::Connection) -> rusqlite::Result<usize> {
+    let invalid: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM edges WHERE properties IS NOT NULL AND NOT json_valid(properties))",
+        [], |row| row.get(0),
+    )?;
+    if !invalid {
+        return Ok(0);
+    }
+    let tx = conn.transaction()?;
+    // The generated URL column uses JSON extraction. Its index can prevent
+    // SQLite from updating an already malformed row until it is removed.
+    let indexed_url: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_edges_url_path' AND tbl_name='edges')",
+        [], |row| row.get(0),
+    )?;
+    if indexed_url {
+        tx.execute_batch("DROP INDEX idx_edges_url_path")?;
+    }
+    let repaired = tx.execute(
+        "UPDATE edges SET properties = ?1 WHERE properties IS NOT NULL AND NOT json_valid(properties)",
+        [r#"{"indexerMetadataInvalid":true}"#],
+    )?;
+    if indexed_url {
+        tx.execute_batch("CREATE INDEX idx_edges_url_path ON edges(project, url_path_gen)")?;
+    }
+    tx.commit()?;
+    Ok(repaired)
 }
 
 pub fn index_project(
@@ -218,9 +273,9 @@ pub fn index_project(
         return Err("Native indexer failed; existing project graph was preserved".into());
     }
     let db = config.codebase_memory_db_path(Some(&project.to_string_lossy()));
-    paths.publish(&db)?;
+    let graph = paths.publish(&db)?;
     Ok(
-        serde_json::json!({"status":"indexed","project":project,"database_path":db,"nodes":validate_database(&db)?,"ascii_path_adapter":paths.staging.is_some(),"duration_ms":started.elapsed().as_millis()}),
+        serde_json::json!({"status":"indexed","project":project,"database_path":db,"nodes":graph.nodes,"invalid_edge_metadata":graph.invalid_edge_metadata,"ascii_path_adapter":paths.junction.is_some(),"duration_ms":started.elapsed().as_millis()}),
     )
 }
 
@@ -229,13 +284,21 @@ mod tests {
     use super::*;
     #[test]
     fn invalid_staged_graph_never_overwrites_existing_cache() {
-        let stage=tempfile::tempdir().unwrap();
-        let destination=tempfile::tempdir().unwrap();
-        std::fs::write(stage.path().join("candidate.db"),"broken SQLite").unwrap();
-        let target=destination.path().join("project.db");
-        std::fs::write(&target,"last known graph bytes").unwrap();
-        let paths=IndexerPaths{project:stage.path().join("unused"),cache:stage.path().to_path_buf(),staging:Some(stage),junction:None};
+        let stage = tempfile::tempdir().unwrap();
+        let destination = tempfile::tempdir().unwrap();
+        std::fs::write(stage.path().join("candidate.db"), "broken SQLite").unwrap();
+        let target = destination.path().join("project.db");
+        std::fs::write(&target, "last known graph bytes").unwrap();
+        let paths = IndexerPaths {
+            project: stage.path().join("unused"),
+            cache: stage.path().to_path_buf(),
+            staging: Some(stage),
+            junction: None,
+        };
         assert!(paths.publish(&target).is_err());
-        assert_eq!(std::fs::read_to_string(&target).unwrap(),"last known graph bytes");
+        assert_eq!(
+            std::fs::read_to_string(&target).unwrap(),
+            "last known graph bytes"
+        );
     }
 }

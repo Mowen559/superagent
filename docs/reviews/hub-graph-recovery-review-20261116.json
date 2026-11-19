@@ -1,0 +1,246 @@
+{
+  "date": "2026-11-16",
+  "task": "9.16 原生图谱重建与缓存恢复",
+  "progress": {
+    "complete": 70,
+    "total": 106,
+    "remaining": 36,
+    "skippedBecauseModelUnavailable": "9.15",
+    "next": "9.17"
+  },
+  "workspace": "D:\\deepcloud\\deepcloud",
+  "previousWorkspace": "D:/抖音/deepcloud",
+  "modelCalls": 0,
+  "findings": [
+    "旧工作目录已不可访问，当前仓库位于 D:/deepcloud/deepcloud。旧项目路径上的索引文件不能作为当前源码图谱使用。",
+    "根项目原索引构建120秒超时；索引器日志发现它试图提取26337个文件，包含海阔反编译参考树和旧版备份。按.cbmignore划分范围，参考源可选择独立索引。",
+    "原查库规则对正斜线和反斜线生成两种缓存名，修复为规范路径及统一斜线、Windows扩展路径表示。",
+    "原生索引器生成一条边属性无效JSON，导致SQLite quick_check失败。暂存数据库修复只标记该条边的无效属性，保留关系端点和类型，报告替换数量。",
+    "Understand-Anything安装目录中存在其自身的97节点示例图，移除该全局回退。外部状态应显示安装存在，当前项目元数据缺失；原生查询另外验收。"
+  ],
+  "graphAcceptance": {
+    "date": "2026-11-16",
+    "task": "9.16",
+    "modelCalls": 0,
+    "candidateSha256": "781bd91a55b2402ea93d2caea75ead30f7481f529fadf1ba884e3f8378d8e846",
+    "indexerSha256": "b67a67cf4846a66f6c6830c48885e1dac6e9e09ae4536423f471f075611071fe",
+    "projects": {
+      "hub": {
+        "status": "indexed",
+        "project": "\\\\?\\D:\\deepcloud\\deepcloud\\super-agent",
+        "database_path": "D:\\deepcloud\\deepcloud\\super-agent\\artifacts\\hub-graph-recovery-20261116\\verified-cache-图谱\\D-deepcloud-deepcloud-super-agent.db",
+        "nodes": 16544,
+        "invalid_edge_metadata": 0,
+        "ascii_path_adapter": false,
+        "duration_ms": 6028,
+        "edges": 68671,
+        "sampleSymbol": [
+          [
+            "Function",
+            "index_project",
+            "src/services/indexer_paths.rs",
+            226
+          ]
+        ],
+        "repairedEdgeRows": 0,
+        "indexFileRows": 714,
+        "trackedSourceFiles": 766,
+        "trackedSourceSha256": "c306c2285583271a667756b4af99dfef58a00005d8a5d8d144fcb48cc1e5cc1a",
+        "trackedSourceFilesInIndex": 564,
+        "trackedIndexedSourceSha256": "029db8d3c457d65ea6b889166b90d4387ce5725ba42e2370b60f77f0ac2942fb",
+        "sha256Algorithm": "SHA-256 over sorted UTF-8 paths with length prefix and SHA-256 bytes of each file",
+        "sourceStableDuringIndex": true,
+        "databaseSha256": "50617c1555814bbab760fa4f8340811f07d6b4747dc2e75f54f97da3283ecaaa",
+        "forwardSlashReadMatches": true,
+        "nativeGraph": {
+          "state": "ready",
+          "ready": true,
+          "path": "D:\\deepcloud\\deepcloud\\super-agent\\artifacts\\hub-graph-recovery-20261116\\verified-cache-图谱\\D-deepcloud-deepcloud-super-agent.db",
+          "nodes": 16544,
+          "edges": 68671,
+          "reason": "Readable graph schema with nodes; semantic accuracy not certified"
+        },
+        "externalUnderstand": {
+          "state": "project_metadata_missing",
+          "metadata_path": null,
+          "installation_present": true,
+          "verified": false
+        }
+      },
+      "root": {
+        "status": "indexed",
+        "project": "\\\\?\\D:\\deepcloud\\deepcloud",
+        "database_path": "D:\\deepcloud\\deepcloud\\super-agent\\artifacts\\hub-graph-recovery-20261116\\verified-cache-图谱\\D-deepcloud-deepcloud.db",
+        "nodes": 105691,
+        "invalid_edge_metadata": 1,
+        "ascii_path_adapter": false,
+        "duration_ms": 85697,
+        "edges": 455519,
+        "sampleSymbol": [
+          [
+            "Function",
+            "index_project",
+            "super-agent/src/services/indexer_paths.rs",
+            226
+          ]
+        ],
+        "repairedEdgeRows": 1,
+        "indexFileRows": 6611,
+        "trackedSourceFiles": 3947,
+        "trackedSourceSha256": "0f256a12aacdb67264f07c6a44b3d4e064097c4bac34cb58bbea3d58e500d1ef",
+        "trackedSourceFilesInIndex": 2970,
+        "trackedIndexedSourceSha256": "a5f40906d7045bcebf577f9d6600e5f9b2ad731c3bf71b851051e63708a1f4f0",
+        "sha256Algorithm": "SHA-256 over sorted UTF-8 paths with length prefix and SHA-256 bytes of each file",
+        "sourceStableDuringIndex": true,
+        "databaseSha256": "3eaa4bb5ecac6d63aaae043562eebc9f4bf2062376fae16e5d2c7335cce5d37a",
+        "forwardSlashReadMatches": true,
+        "nativeGraph": {
+          "state": "ready",
+          "ready": true,
+          "path": "D:\\deepcloud\\deepcloud\\super-agent\\artifacts\\hub-graph-recovery-20261116\\verified-cache-图谱\\D-deepcloud-deepcloud.db",
+          "nodes": 105691,
+          "edges": 455519,
+          "reason": "Readable graph schema with nodes; semantic accuracy not certified"
+        },
+        "externalUnderstand": {
+          "state": "project_metadata_missing",
+          "metadata_path": null,
+          "installation_present": true,
+          "verified": false
+        }
+      },
+      "chinese": {
+        "status": "indexed",
+        "project": "\\\\?\\D:\\deepcloud\\deepcloud\\super-agent\\artifacts\\hub-graph-recovery-20261116\\中文源码",
+        "database_path": "D:\\deepcloud\\deepcloud\\super-agent\\artifacts\\hub-graph-recovery-20261116\\verified-cache-图谱\\D-deepcloud-deepcloud-super-agent-artifacts-hub-graph-recovery-20261116-中文源码.db",
+        "nodes": 5,
+        "invalid_edge_metadata": 0,
+        "ascii_path_adapter": true,
+        "duration_ms": 120,
+        "edges": 5,
+        "sampleSymbol": [
+          [
+            "Function",
+            "chinese_graph_probe",
+            "probe.py",
+            1
+          ]
+        ],
+        "repairedEdgeRows": 0,
+        "indexFileRows": 1,
+        "trackedSourceFiles": 1,
+        "trackedSourceSha256": "4d6041d8ab3b6f9506ac0994375d21b5921b18abb4d713a2980a0e063cc35623",
+        "trackedSourceFilesInIndex": 1,
+        "trackedIndexedSourceSha256": "4d6041d8ab3b6f9506ac0994375d21b5921b18abb4d713a2980a0e063cc35623",
+        "sha256Algorithm": "SHA-256 over sorted UTF-8 paths with length prefix and SHA-256 bytes of each file",
+        "sourceStableDuringIndex": true,
+        "databaseSha256": "678c728fbb63a85aebac7238984f28e301ed324f850502069f7ac440685c89c9",
+        "forwardSlashReadMatches": true,
+        "nativeGraph": {
+          "state": "ready",
+          "ready": true,
+          "path": "D:\\deepcloud\\deepcloud\\super-agent\\artifacts\\hub-graph-recovery-20261116\\verified-cache-图谱\\D-deepcloud-deepcloud-super-agent-artifacts-hub-graph-recovery-20261116-中文源码.db",
+          "nodes": 5,
+          "edges": 5,
+          "reason": "Readable graph schema with nodes; semantic accuracy not certified"
+        },
+        "externalUnderstand": {
+          "state": "project_metadata_missing",
+          "metadata_path": null,
+          "installation_present": true,
+          "verified": false
+        }
+      }
+    },
+    "failedRebuild": {
+      "fixture": "successful process exit with invalid SQLite output",
+      "exitCode": 1,
+      "error": "Graph edges schema is invalid",
+      "previousGraphByteIdentical": true,
+      "previousGraphStillReadable": true
+    }
+  },
+  "httpSearch": {
+    "root": {
+      "project": "D:/deepcloud/deepcloud",
+      "httpStatus": 200,
+      "symbol": "index_project",
+      "matchedPaths": [
+        "super-agent/src/services/indexer_paths.rs"
+      ]
+    },
+    "hub": {
+      "project": "D:/deepcloud/deepcloud/super-agent",
+      "httpStatus": 200,
+      "symbol": "index_project",
+      "matchedPaths": [
+        "src/services/indexer_paths.rs"
+      ]
+    },
+    "chinese": {
+      "project": "D:/deepcloud/deepcloud/super-agent/artifacts/hub-graph-recovery-20261116/中文源码",
+      "httpStatus": 200,
+      "symbol": "chinese_graph_probe",
+      "matchedPaths": [
+        "probe.py"
+      ]
+    }
+  },
+  "defaultCliCache": {
+    "root": {
+      "before": "missing",
+      "action": "created_missing_cli_cache",
+      "after": {
+        "state": "ready",
+        "ready": true,
+        "path": "C:\\Users\\刘本录\\.cache\\codebase-memory-mcp\\D-deepcloud-deepcloud.db",
+        "nodes": 105691,
+        "edges": 455519,
+        "reason": "Readable graph schema with nodes; semantic accuracy not certified"
+      },
+      "sha256": "3eaa4bb5ecac6d63aaae043562eebc9f4bf2062376fae16e5d2c7335cce5d37a"
+    },
+    "hub": {
+      "before": "missing",
+      "action": "created_missing_cli_cache",
+      "after": {
+        "state": "ready",
+        "ready": true,
+        "path": "C:\\Users\\刘本录\\.cache\\codebase-memory-mcp\\D-deepcloud-deepcloud-super-agent.db",
+        "nodes": 16544,
+        "edges": 68671,
+        "reason": "Readable graph schema with nodes; semantic accuracy not certified"
+      },
+      "sha256": "50617c1555814bbab760fa4f8340811f07d6b4747dc2e75f54f97da3283ecaaa"
+    }
+  },
+  "tests": {
+    "library": {
+      "passed": 681,
+      "failed": 0,
+      "ignored": 2,
+      "filtered": 1,
+      "filter": "domains::code_review::tests::test_review_current_project_workspace"
+    },
+    "strictChange": "passed",
+    "strictMainSpecsPassed": 6
+  },
+  "artifacts": {
+    "root": "artifacts\\hub-graph-recovery-20261116",
+    "firstCliTimeout": "artifacts\\hub-graph-recovery-20261116\\root-index.log",
+    "initialUnboundedNativeIndex": "artifacts\\hub-graph-recovery-20261116\\direct-root-cbm.log",
+    "firstIntegrityFailure": "artifacts\\hub-graph-recovery-20261116\\acceptance.log",
+    "build": "artifacts\\hub-graph-recovery-20261116\\build-final.log",
+    "regression": "artifacts\\hub-graph-recovery-20261116\\regression-final.log",
+    "finalGraphAcceptance": "artifacts\\hub-graph-recovery-20261116\\graph-acceptance.json",
+    "http": "artifacts\\hub-graph-recovery-20261116\\graph-http-acceptance.json",
+    "defaultCli": "artifacts\\hub-graph-recovery-20261116\\default-cli-cache.json"
+  },
+  "scope": [
+    "源码指纹覆盖构建前后可核查的跟踪/样例源码，以及其中实在索引文件列表的交集。fast模式原生索引的SHA字段为空，验收指纹由宿主计算。",
+    "根项目索引遵循索引器和仓库排除规则。海阔反编译参考目录和旧版参考备份单列，不属于根项目索引覆盖。",
+    "构建修复版保留为候选，验证后的两份库补入默认CLI缓存中的缺失位置。两个默认Hub二进制校验值不变。",
+    "外部Understand工作区元数据缺失，图谱生成未验证。原生HTTP查询验证文件归属和图谱可读。",
+    "图谱时效门禁、智能体在真实正向/逆向任务中选择图谱或明确降级、RTK收益属于9.17。9.15真实模型记忆验证待上游恢复。"
+  ]
+}
