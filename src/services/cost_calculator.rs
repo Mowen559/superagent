@@ -24,10 +24,16 @@ impl CostCalculator {
                 (0.15, 0.60, 0.075, 0.15)
             } else if name.starts_with("gpt-4o") {
                 (5.0, 15.0, 2.50, 5.0)
-            } else if name.starts_with("gemini-1.5-pro") {
+            } else if name.starts_with("gemini-1.5-pro") || name.starts_with("gemini-2.5-pro") || name.starts_with("gemini-3.1-pro") {
                 (3.50, 10.50, 0.0, 0.0)
-            } else if name.starts_with("gemini-1.5-flash") || name.starts_with("gemini-3-flash") {
-                (0.075, 0.30, 0.0, 0.0)
+            } else if name.starts_with("gemini-1.5-flash")
+                || name.starts_with("gemini-2.0-flash")
+                || name.starts_with("gemini-2.5-flash")
+                || name.starts_with("gemini-3-flash")
+                || name.starts_with("gemini-3.8-flash")
+                || name.starts_with("gemini-3.5-flash")
+            {
+                (0.15, 0.60, 0.0375, 0.0)
             } else if name.starts_with("deepseek-coder") || name.starts_with("deepseek-chat") {
                 (0.14, 0.28, 0.014, 0.14)
             } else {
@@ -69,5 +75,10 @@ mod tests {
         let cost_huge =
             CostCalculator::calculate_cost("claude-3-opus", u32::MAX, u32::MAX, u32::MAX, u32::MAX);
         assert!(cost_huge > 0.0);
+
+        // 5. Gemini 3.8 Flash Medium
+        let cost_g38 =
+            CostCalculator::calculate_cost("gemini-3.8-flash-medium", 1_000_000, 1_000_000, 0, 0);
+        assert!((cost_g38 - 0.75).abs() < 1e-6);
     }
 }

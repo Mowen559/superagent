@@ -558,6 +558,32 @@ impl AgentLoop {
         self.role = role.to_string();
     }
 
+    pub fn set_model(&mut self, model: &str) {
+        self.llm_provider.set_model(model);
+        self.fast_llm_provider.set_model(model);
+    }
+
+    pub fn current_model(&self) -> &str {
+        self.llm_provider.current_model()
+    }
+
+    pub fn provider_name(&self) -> &str {
+        self.llm_provider.provider_name()
+    }
+
+    pub fn list_configured_models(&self) -> Vec<String> {
+        self.llm_provider.list_configured_models()
+    }
+
+    pub fn clear_session(&mut self) {
+        self.events.clear();
+        self.stuck_detector.reset();
+        self.total_prompt_tokens = 0;
+        self.total_completion_tokens = 0;
+        self.last_token_usage = None;
+        self.save_session();
+    }
+
     pub fn load_dynamic_plugins(&mut self) {
         let cwd = PathBuf::from(self.run_prelude_runtime.project_path());
         let dirs = vec![
@@ -1108,20 +1134,26 @@ impl AgentLoop {
                             chunk.iter().map(|c| c.func_name.as_str()).collect::<Vec<_>>()
                         );
 
+                        let parallel_semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(8));
                         let mut handles = Vec::with_capacity(chunk.len());
                         for item in chunk {
                             let gateway = self.tool_gateway.clone();
+                            let args_str = serde_json::to_string(&item.args).unwrap_or_default();
                             let req = ToolExecutionRequest {
                                 call_id: item.call_id,
                                 name: item.func_name,
                                 arguments: item.args,
                             };
-                            handles.push(tokio::task::spawn_blocking(move || execute_with_timeout(gateway, req, 60)));
+                            let permit = std::sync::Arc::clone(&parallel_semaphore).acquire_owned().await;
+                            handles.push(tokio::task::spawn_blocking(move || {
+                                let _permit = permit;
+                                (execute_with_timeout(gateway, req, 60), args_str)
+                            }));
                         }
 
                         let mut pending_reflections = Vec::new();
                         for handle in handles {
-                            if let Ok(receipt) = handle.await {
+                            if let Ok((receipt, args_str)) = handle.await {
                                 eprintln!(
                                     "[Brain B] Tool {} (parallel) finished with {:?} in {}ms",
                                     receipt.name, receipt.status, receipt.duration_ms
@@ -1131,7 +1163,7 @@ impl AgentLoop {
                                 all_tool_calls_succeeded &= is_succeeded;
                                 let output_str = serde_json::to_string(&receipt.result).unwrap_or_default();
                                 cognition.observe_executed_tool_details(&receipt, None, &output_str);
-                                let stuck_state = self.stuck_detector.record_call(&receipt.name, "{}", is_succeeded);
+                                let stuck_state = self.stuck_detector.record_call(&receipt.name, &args_str, is_succeeded);
                                 if let crate::domains::agent_cognitive::stuck_detector::StuckState::StuckDetected { reason, suggested_action } = stuck_state {
                                     let reflection_prompt = crate::domains::agent_cognitive::plan_reflection::ReflectionEngine::build_stuck_reflection_prompt(
                                         &reason.to_string(),
@@ -1435,6 +1467,7 @@ impl AgentLoop {
                 "update_task_progress",
                 "view_file",
                 "replace_in_file",
+                "multi_replace_file_content",
                 "write_to_file",
                 "run_command",
                 "grep_search",

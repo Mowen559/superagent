@@ -668,7 +668,12 @@ impl SubagentRuntime {
             events: vec![SubagentEvent {
                 at: now,
                 kind: "accepted".to_string(),
-                content: format!("role={} depth={depth}", request.role),
+                content: format!(
+                    "role={} model={} depth={depth}",
+                    request.role,
+                    resolve_child_model(self.model.as_deref(), &request.role)
+                        .unwrap_or_else(|| "default".into())
+                ),
             }],
             stdin_tx: None,
             cancel_tx,
@@ -968,7 +973,8 @@ impl SubagentRuntime {
             guard.execution_workspace = Some(workspace.clone());
             guard.workspace = owned_workspace;
         }
-        let worker = worker_command(&handle, &request, &workspace, self.model.as_deref());
+        let effective_model = resolve_child_model(self.model.as_deref(), &request.role);
+        let worker = worker_command(&handle, &request, &workspace, effective_model.as_deref());
         #[cfg(test)]
         let worker = if let Some(script) = &self.worker_fixture {
             let mut command = Command::new("node");
@@ -1368,6 +1374,42 @@ fn validate_request(request: &SubagentLaunchRequest) -> Result<(), String> {
     Ok(())
 }
 
+fn resolve_child_model_with_settings(
+    parent_model: Option<&str>,
+    role: &str,
+    settings: &crate::config::llm_settings::LLMSettings,
+) -> Option<String> {
+    let key = role.trim().to_ascii_lowercase();
+    let env_key = format!("SUPERAGENT_{}_MODEL", key.to_ascii_uppercase().replace('-', "_"));
+    if let Ok(env_val) = std::env::var(&env_key) {
+        if !env_val.trim().is_empty() {
+            return Some(env_val);
+        }
+    }
+    if let Some(explicit) = settings.role_models.get(&key) {
+        if !explicit.trim().is_empty() {
+            return Some(explicit.clone());
+        }
+    }
+    if matches!(key.as_str(), "tester" | "fast") {
+        if let Some(ref fast) = settings.fast_model {
+            if !fast.trim().is_empty() {
+                return Some(fast.clone());
+            }
+        }
+    }
+    parent_model
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string)
+        .or_else(|| Some(settings.resolved_role_model(role)))
+}
+
+fn resolve_child_model(parent_model: Option<&str>, role: &str) -> Option<String> {
+    let settings = crate::config::llm_settings::read_llm_settings();
+    resolve_child_model_with_settings(parent_model, role, &settings)
+}
+
 fn worker_command(
     handle: &SubagentHandle,
     request: &SubagentLaunchRequest,
@@ -1571,6 +1613,27 @@ mod tests {
         let record = record.lock().unwrap();
         assert_eq!(record.state, SubagentState::Cancelled);
         assert!(record.result.is_none());
+    }
+
+    #[test]
+    fn role_models_override_parent_model_per_child_role() {
+        let mut settings = crate::config::llm_settings::LLMSettings::default();
+        settings.model = "gemini-3.8-flash-medium".into();
+        settings.fast_model = Some("gemini-3.8-flash-low".into());
+        settings.role_models.insert("coder".into(), "claude-sonnet-4-6".into());
+
+        assert_eq!(
+            resolve_child_model_with_settings(Some("gemini-3.8-flash-medium"), "coder", &settings).as_deref(),
+            Some("claude-sonnet-4-6")
+        );
+        assert_eq!(
+            resolve_child_model_with_settings(Some("gemini-3.8-flash-medium"), "tester", &settings).as_deref(),
+            Some("gemini-3.8-flash-low")
+        );
+        assert_eq!(
+            resolve_child_model_with_settings(Some("gemini-3.8-flash-medium"), "reviewer", &settings).as_deref(),
+            Some("gemini-3.8-flash-medium")
+        );
     }
 }
 

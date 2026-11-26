@@ -297,6 +297,13 @@ impl ToolExecutor for MultiReplaceTool {
         })
     }
 
+    fn prompt_projection(&self) -> Option<String> {
+        Some(
+            "[Tool Projection: multi_replace_file_content]\n- Usage: Batch 2+ non-adjacent edits in the same file into a single call instead of chaining multiple sequential replace_in_file calls."
+                .to_string(),
+        )
+    }
+
     fn execute(&self, args: Value) -> Result<Value, String> {
         let path_str = args
             .get("path")
@@ -317,7 +324,7 @@ impl ToolExecutor for MultiReplaceTool {
             .ok_or("Missing or invalid replacements array")?;
 
         let mut replaced_count = 0;
-        let original_content = content.clone();
+        let mut staged = content;
 
         for rep in reps {
             let search_text = rep
@@ -333,29 +340,31 @@ impl ToolExecutor for MultiReplaceTool {
                 continue;
             }
 
-            let actual_search = if content.contains(search_text) {
+            let actual_search = if staged.contains(search_text) {
                 search_text.to_string()
             } else if let Some(alignment) =
                 crate::domains::version_control::diff_relocation::AnchorAligner::align(
-                    &content,
+                    &staged,
                     search_text,
                 )
             {
                 alignment.matched_text
             } else {
-                let _ = std::fs::write(&path, original_content);
                 return Err(format!(
                     "Search text block not found in file even after anchor self-repair. Block starting with: {:.50}...",
                     search_text
                 ));
             };
 
-            record_shadow_backup(&self.workspace_root, &path, "replace_in_file");
-            content = content.replace(&actual_search, replace_text);
+            staged = staged.replace(&actual_search, replace_text);
             replaced_count += 1;
         }
 
-        std::fs::write(&path, &content).map_err(|e| format!("Failed to write file: {}", e))?;
+        if replaced_count > 0 {
+            record_shadow_backup(&self.workspace_root, &path, "multi_replace_file_content");
+        }
+        std::fs::write(&path, &staged).map_err(|e| format!("Failed to write file: {}", e))?;
+        let content = staged;
         let diagnostics = collect_file_diagnostics(&path, &content);
         let mut msg = format!("Successfully applied {} refactoring blocks.", replaced_count);
         if let Some(adv_text) = format_arch_advisories(&path, &content) {
@@ -374,5 +383,45 @@ impl ToolExecutor for MultiReplaceTool {
         }
 
         Ok(res)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn multi_replace_is_atomic_on_missing_second_block() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("sample.rs");
+        let initial = "fn alpha() -> i32 { 1 }\nfn beta() -> i32 { 2 }\n";
+        std::fs::write(&file, initial).unwrap();
+
+        let tool = MultiReplaceTool::new(dir.path().to_path_buf());
+        let err = tool
+            .execute(json!({
+                "path": file.to_string_lossy(),
+                "replacements": [
+                    { "search_text": "fn alpha() -> i32 { 1 }", "replace_text": "fn alpha() -> i32 { 10 }" },
+                    { "search_text": "fn missing() {}", "replace_text": "fn missing() { 99 }" }
+                ]
+            }))
+            .unwrap_err();
+        assert!(err.contains("Search text block not found"));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), initial);
+
+        let ok = tool
+            .execute(json!({
+                "path": file.to_string_lossy(),
+                "replacements": [
+                    { "search_text": "fn alpha() -> i32 { 1 }", "replace_text": "fn alpha() -> i32 { 10 }" },
+                    { "search_text": "fn beta() -> i32 { 2 }", "replace_text": "fn beta() -> i32 { 20 }" }
+                ]
+            }))
+            .unwrap();
+        assert_eq!(ok["blocks_replaced"], 2);
+        let updated = std::fs::read_to_string(&file).unwrap();
+        assert!(updated.contains("10"));
+        assert!(updated.contains("20"));
     }
 }

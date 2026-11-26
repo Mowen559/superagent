@@ -181,6 +181,15 @@ async fn main() {
 
         engine.interaction_runtime.use_console();
         if args[1] == "chat" {
+            let mut idx = 2;
+            while idx < args.len() {
+                if args[idx] == "--model" && idx + 1 < args.len() {
+                    engine.set_model(&args[idx + 1]);
+                    idx += 2;
+                } else {
+                    idx += 1;
+                }
+            }
             eprintln!(
                 "\x1b[36m============================================================\x1b[0m"
             );
@@ -188,20 +197,64 @@ async fn main() {
             eprintln!(
                 "\x1b[36m============================================================\x1b[0m"
             );
-            eprintln!("Type 'exit' or 'quit' to leave.\n");
+            eprintln!(
+                "  Model: {} ({}) | Workspace: {}",
+                engine.current_model(),
+                engine.provider_name(),
+                cwd_path.display()
+            );
+            eprintln!("Commands: /help, /model <name>, /models, /status, /clear, /exit\n");
             let mut rl = rustyline::DefaultEditor::new().unwrap();
             loop {
                 let readline = rl.readline("\x1b[32m> \x1b[0m");
                 match readline {
                     Ok(line) => {
                         let input = line.trim();
-                        if input == "exit" || input == "quit" {
+                        if input == "exit" || input == "quit" || input == "/exit" || input == "/quit" {
                             break;
                         }
                         if input.is_empty() {
                             continue;
                         }
                         let _ = rl.add_history_entry(input);
+                        if input.starts_with('/') {
+                            let parts: Vec<&str> = input.split_whitespace().collect();
+                            match parts[0] {
+                                "/help" => {
+                                    println!("Commands: /model [name] | /models | /status | /clear | /exit");
+                                }
+                                "/model" => {
+                                    if parts.len() > 1 {
+                                        engine.set_model(parts[1]);
+                                        println!("\x1b[32m✓ Switched active model to: {}\x1b[0m", engine.current_model());
+                                    } else {
+                                        println!("Active Model: {} ({})", engine.current_model(), engine.provider_name());
+                                    }
+                                }
+                                "/models" => {
+                                    for m in engine.list_configured_models() {
+                                        let mark = if m == engine.current_model() { "* " } else { "- " };
+                                        println!("  {mark}{m}");
+                                    }
+                                }
+                                "/status" => {
+                                    println!(
+                                        "Model: {} | Provider: {} | Events: {} | PromptTokens: {} | CompletionTokens: {}",
+                                        engine.current_model(),
+                                        engine.provider_name(),
+                                        engine.events.len(),
+                                        engine.total_prompt_tokens,
+                                        engine.total_completion_tokens
+                                    );
+                                }
+                                "/clear" => {
+                                    engine.clear_session();
+                                    println!("\x1b[33m✓ Session cleared.\x1b[0m");
+                                }
+                                other => println!("Unknown command: {other}. Type /help."),
+                            }
+                            continue;
+                        }
                         eprintln!("\n\x1b[90m[SuperAgent 正在思考并行动...]\x1b[0m\n");
                         match engine.run(input).await {
                             Ok(res) => println!("\x1b[32m[Agent]\x1b[0m {}", res),

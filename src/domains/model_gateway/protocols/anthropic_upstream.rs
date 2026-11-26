@@ -145,6 +145,9 @@ fn convert_standard_request(standard: Value, settings: &LLMSettings) -> Value {
     if let Some(temperature) = standard.get("temperature") {
         request["temperature"] = temperature.clone();
     }
+    if let Some(thinking) = standard.get("thinking") {
+        request["thinking"] = thinking.clone();
+    }
     if let Some(stop) = standard.get("stop") {
         request["stop_sequences"] = stop.clone();
     }
@@ -275,6 +278,7 @@ fn convert_anthropic_response(body: Value) -> Result<Value, anyhow::Error> {
     }
 
     let mut text = String::new();
+    let mut thinking = String::new();
     let mut tool_calls = Vec::new();
     for block in body
         .get("content")
@@ -283,6 +287,9 @@ fn convert_anthropic_response(body: Value) -> Result<Value, anyhow::Error> {
         .flatten()
     {
         match block.get("type").and_then(Value::as_str) {
+            Some("thinking") => {
+                thinking.push_str(block.get("thinking").and_then(Value::as_str).unwrap_or(""))
+            }
             Some("text") => text.push_str(block.get("text").and_then(Value::as_str).unwrap_or("")),
             Some("tool_use") => tool_calls.push(json!({
                 "id": block.get("id").cloned().unwrap_or(Value::String(String::new())),
@@ -314,6 +321,14 @@ fn convert_anthropic_response(body: Value) -> Result<Value, anyhow::Error> {
     } else {
         Value::String(text)
     };
+    let mut message_obj = json!({
+        "role": "assistant",
+        "content": message_content,
+        "tool_calls": tool_calls,
+    });
+    if !thinking.trim().is_empty() {
+        message_obj["reasoning_content"] = Value::String(thinking);
+    }
 
     Ok(json!({
         "id": body.get("id").cloned().unwrap_or(Value::String(String::new())),
@@ -322,11 +337,7 @@ fn convert_anthropic_response(body: Value) -> Result<Value, anyhow::Error> {
         "model": body.get("model").cloned().unwrap_or(Value::String(String::new())),
         "choices": [{
             "index": 0,
-            "message": {
-                "role": "assistant",
-                "content": message_content,
-                "tool_calls": tool_calls,
-            },
+            "message": message_obj,
             "finish_reason": stop_reason,
         }],
         "usage": {
@@ -441,6 +452,9 @@ fn convert_sse_block(block: &str, message_id: &mut String, model: &mut String) -
             let standard_delta = match delta.get("type").and_then(Value::as_str) {
                 Some("text_delta") => json!({
                     "content": delta.get("text").cloned().unwrap_or(Value::String(String::new()))
+                }),
+                Some("thinking_delta") => json!({
+                    "reasoning_content": delta.get("thinking").cloned().unwrap_or(Value::String(String::new()))
                 }),
                 Some("input_json_delta") => {
                     let index = payload.get("index").and_then(Value::as_u64).unwrap_or(0);
@@ -624,5 +638,42 @@ mod tests {
         assert!(rendered.contains("read_file"));
         assert!(rendered.contains("tool_calls"));
         assert!(rendered.contains("[DONE]"));
+    }
+
+    #[test]
+    fn extracts_thinking_blocks_and_passes_thinking_budget() {
+        let standard = json!({
+            "model": "gemini-3.8-flash-medium",
+            "messages": [{"role": "user", "content": "Analyze"}],
+            "thinking": {"type": "enabled", "budget_tokens": 2048}
+        });
+        let (_, _, req_body) = AnthropicUpstreamAdapter
+            .prepare_request(&settings(), standard)
+            .unwrap();
+        assert_eq!(req_body["thinking"]["budget_tokens"], 2048);
+
+        let response = json!({
+            "id": "msg-think",
+            "model": "gemini-3.8-flash-medium",
+            "stop_reason": "end_turn",
+            "content": [
+                {"type": "thinking", "thinking": "Step 1: check invariants."},
+                {"type": "text", "text": "Verified answer."}
+            ],
+            "usage": {"input_tokens": 12, "output_tokens": 20}
+        });
+        let converted = AnthropicUpstreamAdapter.response_to_standard(response).unwrap();
+        assert_eq!(
+            converted["choices"][0]["message"]["reasoning_content"],
+            "Step 1: check invariants."
+        );
+        assert_eq!(converted["choices"][0]["message"]["content"], "Verified answer.");
+
+        let sse_block = "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"Inspecting...\"}}";
+        let mut mid = String::new();
+        let mut model = String::new();
+        let chunk = convert_sse_block(sse_block, &mut mid, &mut model).unwrap();
+        assert!(chunk.contains("reasoning_content"));
+        assert!(chunk.contains("Inspecting..."));
     }
 }

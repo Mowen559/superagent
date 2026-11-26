@@ -1,4 +1,6 @@
 pub mod swarm;
+pub mod blackboard_store;
+pub mod cloud_message_bus;
 pub mod consciousness;
 pub mod workflow;
 pub mod swarm_channel;
@@ -7,6 +9,8 @@ pub mod message_bus;
 pub mod swarm_topology;
 
 pub use swarm::*;
+pub use blackboard_store::*;
+pub use cloud_message_bus::*;
 pub use consciousness::*;
 pub use workflow::*;
 pub use swarm_channel::*;

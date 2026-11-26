@@ -95,7 +95,7 @@ impl SwarmManager {
             start_time: Utc::now(),
             channel: SwarmChannel::default(),
             heartbeat_monitor: SwarmHeartbeatMonitor::default(),
-            message_bus: Arc::new(LocalQueueBus::default()),
+            message_bus: Arc::new(crate::domains::swarm_intelligence::cloud_message_bus::CloudHybridBus::from_env()),
         };
 
         // 预设默认蜂群核心角色节点 (Leader, Coder, Reviewer, Tester)

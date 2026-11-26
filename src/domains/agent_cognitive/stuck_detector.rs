@@ -174,4 +174,13 @@ mod tests {
         detector.reset();
         assert_eq!(detector.record_call("run_command", "{\"cmd\": \"cargo test\"}", false), StuckState::Normal);
     }
+
+    #[test]
+    fn test_distinct_parallel_args_do_not_trigger_no_progress_loop() {
+        let mut detector = StuckDetector::new(10, 2);
+        for file in ["a.rs", "b.rs", "c.rs", "d.rs"] {
+            let args = format!("{{\"AbsolutePath\":\"{file}\"}}");
+            assert_eq!(detector.record_call("view_file", &args, true), StuckState::Normal);
+        }
+    }
 }

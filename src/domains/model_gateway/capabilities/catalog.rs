@@ -364,7 +364,10 @@ pub(crate) fn static_gemini_native_catalog(
         "gemini-1.5-flash-8b".to_string(),
         "gemini-exp-1206".to_string(),
         "gemini-3-flash".to_string(),
+        "gemini-3.8-flash".to_string(),
         "gemini-3.8-flash-high".to_string(),
+        "gemini-3.8-flash-medium".to_string(),
+        "gemini-3.8-flash-low".to_string(),
         "gemini-3.1-pro-high".to_string(),
     ];
     let mut metadata = HashMap::new();

@@ -241,6 +241,27 @@ pub fn normalize_tool_arguments(canonical_name: &str, arguments: &Value) -> Valu
                 }
             }
         }
+        "multi_replace_file_content" => {
+            if !obj.contains_key("path") {
+                let candidate = obj.get("TargetFile")
+                    .or_else(|| obj.get("file_path"))
+                    .or_else(|| obj.get("filePath"))
+                    .or_else(|| obj.get("AbsolutePath"))
+                    .cloned();
+                if let Some(c) = candidate {
+                    obj.insert("path".to_string(), c);
+                }
+            }
+            if !obj.contains_key("replacements") {
+                let candidate = obj.get("edits")
+                    .or_else(|| obj.get("chunks"))
+                    .or_else(|| obj.get("changes"))
+                    .cloned();
+                if let Some(c) = candidate {
+                    obj.insert("replacements".to_string(), c);
+                }
+            }
+        }
         _ => {}
     }
 
@@ -1952,5 +1973,18 @@ mod tests {
         assert!(extract_actionable_diagnostic("403 Forbidden: Cloudflare anti-bot verification required").is_some());
         assert!(extract_actionable_diagnostic("ReferenceError: window is not defined in sandbox").is_some());
         assert!(extract_actionable_diagnostic("All tests passed successfully").is_none());
+    }
+
+    #[test]
+    fn normalizes_multi_replace_file_content_aliases() {
+        let normalized = normalize_tool_arguments(
+            "multi_replace_file_content",
+            &json!({
+                "TargetFile": "src/main.rs",
+                "edits": [{"search_text": "a", "replace_text": "b"}]
+            }),
+        );
+        assert_eq!(normalized["path"], "src/main.rs");
+        assert_eq!(normalized["replacements"][0]["search_text"], "a");
     }
 }

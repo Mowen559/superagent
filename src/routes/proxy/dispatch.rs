@@ -607,6 +607,10 @@ pub(crate) async fn handle_unified_models() -> Result<Response, (StatusCode, Str
 
     // Inject experimental / hardcoded Gemini models (Antigravity-Manager compatibility)
     let hardcoded_models = vec![
+        "gemini-3.8-flash-high",
+        "gemini-3.8-flash-medium",
+        "gemini-3.8-flash-low",
+        "gemini-3.8-flash",
         "gemini-3.1-pro-high",
         "gemini-3.1-pro-low",
         "gemini-3.0-pro",

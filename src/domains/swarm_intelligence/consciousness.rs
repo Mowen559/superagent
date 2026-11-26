@@ -40,6 +40,7 @@ pub struct ConsciousnessEngine {
     stream: Vec<ThoughtEntry>,
     blackboard: HashMap<String, BlackboardFact>,
     max_history: usize,
+    store_path: Option<std::path::PathBuf>,
 }
 
 impl ConsciousnessEngine {
@@ -48,6 +49,7 @@ impl ConsciousnessEngine {
             stream: Vec::with_capacity(1000),
             blackboard: HashMap::new(),
             max_history: 1000,
+            store_path: None,
         };
 
         // 注入初始意识种子
@@ -59,6 +61,49 @@ impl ConsciousnessEngine {
         );
 
         engine
+    }
+
+    /// 初始化文件持久化黑板（加载既有快照并在写入时原子落盘）
+    pub fn with_store_path(path: std::path::PathBuf) -> Self {
+        if let Some(snapshot) = super::blackboard_store::load_snapshot(&path) {
+            return Self {
+                stream: snapshot.stream,
+                blackboard: snapshot.blackboard,
+                max_history: 1000,
+                store_path: Some(path),
+            };
+        }
+        let mut engine = Self {
+            stream: Vec::with_capacity(1000),
+            blackboard: HashMap::new(),
+            max_history: 1000,
+            store_path: Some(path),
+        };
+        engine.record_thought(
+            "system",
+            ThoughtType::Reflection,
+            "Collective consciousness online. Hive-mind protocol engaged.",
+            vec!["bootstrap".into(), "swarm".into()],
+        );
+        engine
+    }
+
+    pub fn is_durable(&self) -> bool {
+        self.store_path.is_some()
+    }
+
+    pub fn store_path_display(&self) -> Option<String> {
+        self.store_path.as_ref().map(|p| p.display().to_string())
+    }
+
+    fn flush_to_disk(&self) {
+        if let Some(ref path) = self.store_path {
+            let snapshot = super::blackboard_store::BlackboardSnapshot {
+                stream: self.stream.clone(),
+                blackboard: self.blackboard.clone(),
+            };
+            let _ = super::blackboard_store::save_snapshot(path, &snapshot);
+        }
     }
 
     pub fn record_thought(
@@ -81,6 +126,7 @@ impl ConsciousnessEngine {
         if self.stream.len() > self.max_history {
             self.stream.remove(0);
         }
+        self.flush_to_disk();
         id
     }
 
@@ -101,6 +147,7 @@ impl ConsciousnessEngine {
                 version,
             },
         );
+        self.flush_to_disk();
     }
 
     pub fn get_fact(&self, key: &str) -> Option<&BlackboardFact> {
@@ -113,5 +160,7 @@ impl ConsciousnessEngine {
 }
 
 lazy_static::lazy_static! {
-    pub static ref GLOBAL_CONSCIOUSNESS: Arc<RwLock<ConsciousnessEngine>> = Arc::new(RwLock::new(ConsciousnessEngine::new()));
+    pub static ref GLOBAL_CONSCIOUSNESS: Arc<RwLock<ConsciousnessEngine>> = Arc::new(RwLock::new(
+        ConsciousnessEngine::with_store_path(super::blackboard_store::default_store_path(None))
+    ));
 }
