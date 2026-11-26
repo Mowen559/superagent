@@ -20,6 +20,20 @@ struct Evidence {
     revision: u64,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StepCompletionItem {
+    pub step_id: String,
+    pub receipt_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct QuestionResolutionItem {
+    pub question_index: usize,
+    pub receipt_ids: Vec<String>,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ProgressUpdate {
@@ -30,6 +44,12 @@ pub enum ProgressUpdate {
     ResolveQuestion {
         question_index: usize,
         receipt_ids: Vec<String>,
+    },
+    BatchUpdate {
+        #[serde(default)]
+        steps: Vec<StepCompletionItem>,
+        #[serde(default)]
+        questions: Vec<QuestionResolutionItem>,
     },
     Status,
 }
@@ -309,10 +329,15 @@ impl TaskProgress {
     }
 
     fn step_satisfied(&self, id: &str) -> bool {
-        self.step_satisfied_at_depth(id, 0)
+        self.step_satisfied_with(&self.completed, id, 0)
     }
 
-    fn step_satisfied_at_depth(&self, id: &str, depth: usize) -> bool {
+    fn step_satisfied_with(
+        &self,
+        completed: &HashMap<String, Vec<String>>,
+        id: &str,
+        depth: usize,
+    ) -> bool {
         if depth >= super::task_understanding::MAX_STEPS {
             return false;
         }
@@ -323,7 +348,7 @@ impl TaskProgress {
         else {
             return false;
         };
-        let Some(ids) = self.completed.get(id) else {
+        let Some(ids) = completed.get(id) else {
             return false;
         };
         self.references(ids)
@@ -331,7 +356,55 @@ impl TaskProgress {
             && step
                 .depends_on
                 .iter()
-                .all(|id| self.step_satisfied_at_depth(id, depth + 1))
+                .all(|dep| self.step_satisfied_with(completed, dep, depth + 1))
+    }
+
+    fn validate_step(
+        &self,
+        plan: &TaskContract,
+        completed: &HashMap<String, Vec<String>>,
+        step_id: &str,
+        receipt_ids: &[String],
+    ) -> Result<(), String> {
+        let step = plan
+            .steps
+            .iter()
+            .find(|s| s.id == step_id)
+            .ok_or("unknown step_id")?;
+        if !step
+            .depends_on
+            .iter()
+            .all(|id| self.step_satisfied_with(completed, id, 0))
+        {
+            return Err("complete the prerequisite steps with valid evidence first".into());
+        }
+        if !self.references(receipt_ids)?.iter().any(|e| {
+            e.kind == step.evidence_kind
+                && e.revision >= self.required_epoch.get(step_id).copied().unwrap_or(0)
+        }) {
+            return Err("receipt kind does not satisfy this step's evidence requirement".into());
+        }
+        Ok(())
+    }
+
+    fn validate_question(
+        &self,
+        plan: &TaskContract,
+        question_index: usize,
+        receipt_ids: &[String],
+    ) -> Result<(), String> {
+        let gap = plan
+            .open_questions
+            .get(question_index)
+            .ok_or("unknown question_index")?;
+        if !self.references(receipt_ids)?.iter().any(|e| match gap.source {
+            ContextSource::Workspace => e.kind == EvidenceKind::Observation && !e.external,
+            ContextSource::External => e.kind == EvidenceKind::Observation && e.external,
+            ContextSource::User => e.kind == EvidenceKind::UserInput,
+        }) {
+            return Err("receipt source does not resolve this context gap".into());
+        }
+        Ok(())
     }
 
     fn question_satisfied(&self, index: usize) -> bool {
@@ -366,66 +439,156 @@ impl TaskProgress {
                 step_id,
                 receipt_ids,
             } => {
-                let step = plan
-                    .steps
-                    .iter()
-                    .find(|s| s.id == step_id)
-                    .ok_or("unknown step_id")?;
-                if !step.depends_on.iter().all(|id| self.step_satisfied(id)) {
-                    return Err("complete the prerequisite steps with valid evidence first".into());
-                }
-                if !self.references(&receipt_ids)?.iter().any(|e| {
-                    e.kind == step.evidence_kind
-                        && e.revision >= self.required_epoch.get(&step_id).copied().unwrap_or(0)
-                }) {
-                    return Err(
-                        "receipt kind does not satisfy this step's evidence requirement".into(),
-                    );
-                }
+                self.validate_step(plan, &self.completed, &step_id, &receipt_ids)?;
                 self.completed.insert(step_id, receipt_ids);
             }
             ProgressUpdate::ResolveQuestion {
                 question_index,
                 receipt_ids,
             } => {
-                let gap = plan
-                    .open_questions
-                    .get(question_index)
-                    .ok_or("unknown question_index")?;
-                if !self
-                    .references(&receipt_ids)?
-                    .iter()
-                    .any(|e| match gap.source {
-                        ContextSource::Workspace => {
-                            e.kind == EvidenceKind::Observation && !e.external
-                        }
-                        ContextSource::External => {
-                            e.kind == EvidenceKind::Observation && e.external
-                        }
-                        ContextSource::User => e.kind == EvidenceKind::UserInput,
-                    })
-                {
-                    return Err("receipt source does not resolve this context gap".into());
-                }
+                self.validate_question(plan, question_index, &receipt_ids)?;
                 self.resolved.insert(question_index, receipt_ids);
+            }
+            ProgressUpdate::BatchUpdate { steps, questions } => {
+                const MAX_BATCH: usize =
+                    super::task_understanding::MAX_STEPS + super::task_understanding::MAX_QUESTIONS;
+                let total = steps.len() + questions.len();
+                if total == 0 {
+                    return Err("batch_update requires at least one step or question entry".into());
+                }
+                if total > MAX_BATCH {
+                    return Err(format!(
+                        "batch_update exceeds limit: got {total} items; maximum {MAX_BATCH}"
+                    ));
+                }
+                let mut next_completed = self.completed.clone();
+                let mut next_resolved = self.resolved.clone();
+                for (i, item) in steps.into_iter().enumerate() {
+                    self.validate_step(plan, &next_completed, &item.step_id, &item.receipt_ids)
+                        .map_err(|e| format!("batch_update steps[{i}] ('{}'): {e}", item.step_id))?;
+                    next_completed.insert(item.step_id, item.receipt_ids);
+                }
+                for (i, item) in questions.into_iter().enumerate() {
+                    self.validate_question(plan, item.question_index, &item.receipt_ids)
+                        .map_err(|e| {
+                            format!(
+                                "batch_update questions[{i}] (index {}): {e}",
+                                item.question_index
+                            )
+                        })?;
+                    next_resolved.insert(item.question_index, item.receipt_ids);
+                }
+                self.completed = next_completed;
+                self.resolved = next_resolved;
             }
             ProgressUpdate::Status => unreachable!(),
         }
         Ok(self.snapshot())
     }
 
+    pub fn has_non_contract_gap(&self) -> bool {
+        self.delivery_gate_gap().is_some()
+            || self
+                .delivery
+                .as_ref()
+                .is_some_and(|d| d.completion_gap().is_some())
+    }
+
     pub fn completion_gap(&self) -> Option<String> {
-        if let Some(gap)=self.delivery_gate_gap() {return Some(gap); }
-        if let Some(gap) = self.delivery.as_ref().and_then(|d| d.completion_gap()) { return Some(gap); }
+        if let Some(gap) = self.delivery_gate_gap() {
+            return Some(gap);
+        }
+        if let Some(gap) = self.delivery.as_ref().and_then(|d| d.completion_gap()) {
+            return Some(gap);
+        }
+        self.task_contract_gap()
+    }
+
+    pub fn task_contract_gap(&self) -> Option<String> {
         let plan = self.contract.as_ref()?;
-        if let Some(step) = plan.steps.iter().find(|s| !self.step_satisfied(&s.id)) {
-            return Some(format!(
-                "subgoal '{}' needs valid {:?} receipts and completed dependencies",
-                step.id, step.evidence_kind
+        let missing_steps: Vec<String> = plan
+            .steps
+            .iter()
+            .filter(|s| !self.step_satisfied(&s.id))
+            .map(|s| {
+                if s.depends_on.is_empty() {
+                    format!("{} ({:?})", s.id, s.evidence_kind)
+                } else {
+                    format!(
+                        "{} ({:?}, after: {})",
+                        s.id,
+                        s.evidence_kind,
+                        s.depends_on.join(",")
+                    )
+                }
+            })
+            .collect();
+        let missing_questions: Vec<String> = plan
+            .open_questions
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !self.question_satisfied(*i))
+            .map(|(i, q)| format!("question {i} (source: {:?})", q.source))
+            .collect();
+        if missing_steps.is_empty() && missing_questions.is_empty() {
+            return None;
+        }
+        let mut parts = Vec::new();
+        if !missing_steps.is_empty() {
+            parts.push(format!("unbound subgoals: {}", missing_steps.join("; ")));
+        }
+        if !missing_questions.is_empty() {
+            parts.push(format!(
+                "unresolved context questions: {}",
+                missing_questions.join("; ")
             ));
         }
-        plan.open_questions.iter().enumerate().find(|(i, _)| !self.question_satisfied(*i))
-            .map(|(i, _)| format!("context question {i} remains unresolved; retrieve the appropriate source or revise the plan with evidence"))
+        let candidates = self.eligible_candidate_receipts(plan, 12);
+        if candidates.is_empty() {
+            parts.push(
+                "no fresh eligible receipts observed yet; gather the required evidence before binding"
+                    .into(),
+            );
+        } else {
+            parts.push(format!(
+                "fresh eligible receipts in this Run (bind matching ones in one update_task_progress action=\"batch_update\" call, or run missing tools if a required kind is absent): {}",
+                candidates.join(", ")
+            ));
+        }
+        Some(parts.join(" | "))
+    }
+
+    fn eligible_candidate_receipts(&self, plan: &TaskContract, limit: usize) -> Vec<String> {
+        self.evidence
+            .iter()
+            .rev()
+            .filter(|e| self.receipt_eligible_for_gap(e, plan))
+            .take(limit)
+            .map(|e| {
+                let scope = if e.external { ", external" } else { "" };
+                format!("{} ({}, {:?}{})", e.id, e.tool, e.kind, scope)
+            })
+            .collect()
+    }
+
+    fn receipt_eligible_for_gap(&self, e: &Evidence, plan: &TaskContract) -> bool {
+        if e.kind == EvidenceKind::Verification && e.revision != self.revision {
+            return false;
+        }
+        let matches_step = plan.steps.iter().any(|s| {
+            !self.step_satisfied(&s.id)
+                && e.kind == s.evidence_kind
+                && e.revision >= self.required_epoch.get(&s.id).copied().unwrap_or(0)
+        });
+        let matches_question = plan.open_questions.iter().enumerate().any(|(i, q)| {
+            !self.question_satisfied(i)
+                && match q.source {
+                    ContextSource::Workspace => e.kind == EvidenceKind::Observation && !e.external,
+                    ContextSource::External => e.kind == EvidenceKind::Observation && e.external,
+                    ContextSource::User => e.kind == EvidenceKind::UserInput,
+                }
+        });
+        matches_step || matches_question
     }
 
     pub fn snapshot(&self) -> serde_json::Value {
@@ -447,7 +610,7 @@ impl TaskProgress {
     }
 
     pub fn render(&self) -> Option<String> {
-        self.contract.as_ref().map(|plan| format!("{}\n[Subgoal Evidence]\n{}\nFor added requirements use revise_task_plan with this plan_revision and only the changed fields; unmentioned requirements and unaffected progress are retained. Do not reread unchanged sources or rerun successful checks merely to advance progress. For each evidenced subgoal call update_task_progress(action=complete_step, step_id=<id>, receipt_ids=[<actual matching receipt ID>]) in dependency order. Confirm that the receipt supports that step's acceptance condition before citing it. Markdown Todo updates and action=status do not complete steps. New or changed steps require fresh evidence; verification must be current. A changed full replacement clears bindings; identical retransmission preserves them.\n", plan.render(), self.snapshot()))
+        self.contract.as_ref().map(|plan| format!("{}\n[Subgoal Evidence]\n{}\nFor added requirements use revise_task_plan with this plan_revision and only the changed fields; unmentioned requirements and unaffected progress are retained. Do not reread unchanged sources or rerun successful checks merely to advance progress. Bind multiple evidenced subgoals and resolved questions in one call using update_task_progress(action=\"batch_update\", steps=[...], questions=[...]) in dependency order (or complete_step/resolve_question for a single item). Confirm that each receipt supports its acceptance condition before citing it. Markdown Todo updates and action=status do not complete steps. New or changed steps require fresh evidence; verification must be current. A changed full replacement clears bindings; identical retransmission preserves them.\n", plan.render(), self.snapshot()))
             .or_else(|| self.delivery.as_ref().filter(|d| d.completion_gap().is_some()).map(|d| format!("[Required physical delivery]\n{}\nCreate the declared artifacts and use verify_delivery. A probe or plan does not satisfy this requirement.\n", d.snapshot())))
     }
 

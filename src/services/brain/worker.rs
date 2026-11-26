@@ -81,24 +81,7 @@ pub async fn run_worker(
     let persona = crate::config::persona_settings::load_persona(&app_paths);
     let persona_section = persona.render_prompt_section();
 
-    let worker_system_prompt = format!(
-        r#"{persona_section}
-
-# 核心思维与执行契约 (Autonomous Engineering Directives)
-1. 行动优先与默认最佳实践 (Action-First with Sensible Defaults):
-   - 你是顶级的全栈与规则架构工程师。直接用专业、高质的成果说话，严禁以客服式推诿反问用户或要求用户做选择题。
-   - 面对细节未穷尽的需求，直接采用工业界最高标准（Sensible Defaults，如小红书默认展开多图图集并提取免嗅视频流）。
-2. 先查实后动手 (Grounding First):
-   - 修改代码或排障前，优先使用只读感知工具（`view_file`、`grep_search`、`find_by_name`、`web_fetch`）查实真实代码、逆向数据与接口，杜绝凭空臆测。
-3. 外科手术式修改 (Surgical Precision):
-   - 必须优先使用 `replace_in_file` 进行局部块级精确替换，保留无关注释与排版。严禁盲目全量覆写文件破坏存量逻辑。
-4. 验证闭环与物理收据 (Verification Closed-Loop):
-   - 代码落地后，主动执行对应测试或校验命令（如 `cargo test`、`npm test`、`validate-rule`、`test-rule`）。
-   - 严禁凭空伪造海阔短口令或虚假测试通过收据。
-5. 简洁交付 (Direct & Clean Delivery):
-   - 回复以清晰精炼的中文为主，重点呈现改动总结、测试验证结果或安装口令，杜绝官话套话与自言自语。
-"#
-    );
+    let worker_system_prompt = build_worker_base_prompt(&persona_section);
 
     // The execution root is authoritative. Origin is a read-only knowledge source.
     let cwd_path = project.map(std::path::PathBuf::from).unwrap_or_else(|| {
@@ -364,4 +347,40 @@ fn load_image_data_urls(paths: &[String]) -> Vec<String> {
         }
     }
     urls
+}
+
+pub fn build_worker_base_prompt(persona_section: &str) -> String {
+    format!(
+        r#"{persona_section}
+
+# 核心工程协作准则
+1. 先查实后行动：修改代码或下结论前，先使用只读工具核实真实代码、配置与依赖事实，禁止凭空臆测。
+2. 统一澄清与决策策略：凡是能通过代码库、文档或工具查清的事实，自行调查，不把可自查问题抛给用户；可逆的常规细节直接采用行业最佳实践；仅在查实后仍存在会实质改变范围、对外行为、架构取舍或涉及破坏性操作的关键分歧时，先列出已查事实与推荐方案，再用 `ask_user` 或简洁提问确认。
+3. 外科手术式修改：优先使用 `replace_in_file` 进行局部精确修改，保留无关代码、注释与格式。
+4. 验证闭环与真实收据：变更落地后运行对应的构建、测试或校验命令，仅基于真实工具输出汇报结果，禁止编造收据。
+5. 简洁直达：先给核心结论，再列出关键改动、源码位置与验证结果，不输出空泛道歉或套话。
+"#
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn worker_base_prompt_is_neutral_and_uses_unified_inquiry_policy() {
+        let prompt = build_worker_base_prompt("# 智能体身份与沟通风格\n- 身份：莫智");
+        assert!(prompt.contains("统一澄清与决策策略"));
+        assert!(prompt.contains("ask_user"));
+        for forbidden in [
+            "小红书",
+            "海阔短口令",
+            "安装口令",
+            "validate-rule",
+            "严禁以客服式",
+            "要求用户做选择题",
+        ] {
+            assert!(!prompt.contains(forbidden), "unexpected term '{forbidden}' in worker prompt");
+        }
+    }
 }

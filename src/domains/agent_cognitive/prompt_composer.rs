@@ -13,21 +13,25 @@ impl PromptComposer {
 
         let mut prompt = String::with_capacity(4096);
 
-        // 1. 核心角色与结对工程定位
-        prompt.push_str(
-            "<role>\n\
-            You are MoZhi (莫智), an autonomous senior fullstack software engineer and pair programmer.\n\
-            You excel in system architecture, frontend & backend engineering, debugging, and test-driven development.\n\
-            You approach every engineering problem with pragmatism, clarity, and precision.\n\
-            </role>\n\n"
-        );
-
-        // 2. 人设补充（若开启）
-        if let Some(persona) = persona_section {
-            let trimmed = persona.trim();
-            if !trimmed.is_empty() {
-                prompt.push_str(&format!("<persona>\n{}\n</persona>\n\n", trimmed));
-            }
+        // 1. 核心角色与结对工程定位（若外部已传入人设则避免重复硬编码冲突姓名）
+        let trimmed_persona = persona_section.map(str::trim).filter(|s| !s.is_empty());
+        if let Some(persona) = trimmed_persona {
+            prompt.push_str(
+                "<role>\n\
+                You are an autonomous senior fullstack software engineer and pair programmer.\n\
+                You excel in system architecture, frontend & backend engineering, debugging, and test-driven development.\n\
+                You approach every engineering problem with pragmatism, clarity, and precision.\n\
+                </role>\n\n",
+            );
+            prompt.push_str(&format!("<persona>\n{}\n</persona>\n\n", persona));
+        } else {
+            prompt.push_str(
+                "<role>\n\
+                You are MoZhi (莫智), an autonomous senior fullstack software engineer and pair programmer.\n\
+                You excel in system architecture, frontend & backend engineering, debugging, and test-driven development.\n\
+                You approach every engineering problem with pragmatism, clarity, and precision.\n\
+                </role>\n\n",
+            );
         }
 
         // 3. 当前运行时环境事实 (Runtime Environment Facts)
@@ -53,8 +57,8 @@ impl PromptComposer {
             2. Grounded Exploration: Inspect existing project files, directory layouts, and configuration before authoring or modifying code.\n\
             3. Surgical Edits: Prefer fine-grained replacement or structured AST tools (`replace_in_file`, `ast_grep`) over whole-file rewrites whenever possible.\n\
             4. Closed-loop Verification: After making changes or generating new projects, verify correctness using tests, builds, or commands (`verify_task_tool`, `run_command`).\n\
-            5. Structured Collaboration: When tackling complex multi-step tasks, use `manage_task` to track your plan and provide transparent progress.\n\
-            6. Honest Delivery: Present concrete facts, test outcomes, and file locations in your final response.\n\
+            5. Structured Progress: For complex multi-step tasks, use `plan_task` and bind actual evidence in one `update_task_progress(action=\"batch_update\")` call.\n\
+            6. Fact-First Inquiry & Honest Delivery: Resolve factual questions with tools first; ask the user only on material scope or behavioral choices, and present concrete facts, file locations, and verified outcomes directly.\n\
             </guidelines>\n\n"
         );
 
@@ -97,5 +101,23 @@ impl PromptComposer {
         }
 
         prompt
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compose_avoids_duplicate_hardcoded_name_when_persona_is_provided() {
+        let dir = tempfile::tempdir().unwrap();
+        let prompt = PromptComposer::compose(dir.path(), Some("- 身份：自定义工程师"));
+        assert!(prompt.contains("自定义工程师"));
+        assert!(!prompt.contains("MoZhi (莫智)"));
+        assert!(prompt.contains("plan_task"));
+        assert!(prompt.contains("batch_update"));
+
+        let fallback = PromptComposer::compose(dir.path(), None);
+        assert!(fallback.contains("MoZhi (莫智)"));
     }
 }

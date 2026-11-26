@@ -182,6 +182,18 @@ impl RunPlan {
             && (!self.requires_action||self.is_completed("act")) && self.is_completed("verify")
     }
 
+    pub fn can_complete(&self, host_physical: bool) -> bool {
+        match self.kind {
+            TaskKind::Conversational => true,
+            TaskKind::Investigative => self.is_completed("inspect"),
+            TaskKind::Execution => {
+                self.is_completed("inspect")
+                    && (!self.requires_action || self.is_completed("act"))
+                    && (host_physical || self.is_completed("verify"))
+            }
+        }
+    }
+
     pub fn reset_evidence(&mut self) {
         *self = if self.kind == TaskKind::Execution && !self.requires_action {
             Self::for_verification()

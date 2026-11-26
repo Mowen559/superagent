@@ -1,5 +1,7 @@
 use super::task_plan_revision::PlanRevision;
-use super::task_progress::{ProgressUpdate, TaskProgress};
+use super::task_progress::{
+    ProgressUpdate, QuestionResolutionItem, StepCompletionItem, TaskProgress,
+};
 use super::task_understanding::TaskContract;
 use super::tool_execution_gateway::{ToolExecutionReceipt, ToolExecutionStatus};
 use super::tool_policy::ToolRisk;
@@ -496,4 +498,169 @@ fn partial_step_updates_preserve_omitted_fields_and_prerequisites() {
     assert_eq!(step["acceptance"], "Source updated");
     assert_eq!(step["depends_on"], json!(["inspect"]));
     assert_eq!(result["retained_steps"], json!(["inspect"]));
+}
+
+#[test]
+fn batch_update_binds_dependent_steps_and_questions_in_one_call_without_producing_evidence() {
+    let mut runtime = TaskProgress::default();
+    runtime.apply_plan(plan());
+    runtime.observe(&receipt("read", "view_file", ToolRisk::ReadOnly, false));
+    runtime.observe(&receipt(
+        "write",
+        "replace_in_file",
+        ToolRisk::WorkspaceMutation,
+        false,
+    ));
+    runtime.observe(&receipt(
+        "test",
+        "run_command",
+        ToolRisk::ProcessControl,
+        true,
+    ));
+    let snapshot = runtime
+        .update(ProgressUpdate::BatchUpdate {
+            steps: vec![
+                StepCompletionItem {
+                    step_id: "inspect".into(),
+                    receipt_ids: vec!["read".into()],
+                },
+                StepCompletionItem {
+                    step_id: "change".into(),
+                    receipt_ids: vec!["write".into()],
+                },
+                StepCompletionItem {
+                    step_id: "verify".into(),
+                    receipt_ids: vec!["test".into()],
+                },
+            ],
+            questions: vec![QuestionResolutionItem {
+                question_index: 0,
+                receipt_ids: vec!["read".into()],
+            }],
+        })
+        .unwrap();
+    assert!(runtime.completion_gap().is_none());
+    assert!(
+        snapshot["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["complete"] == true)
+    );
+    assert_eq!(snapshot["questions"][0]["resolved"], true);
+    // Batch progress receipt itself cannot serve as step evidence.
+    runtime.observe(&receipt(
+        "batch-call",
+        "update_task_progress",
+        ToolRisk::ReadOnly,
+        false,
+    ));
+    let mut next = TaskProgress::default();
+    next.apply_plan(plan());
+    next.observe(&receipt(
+        "batch-call",
+        "update_task_progress",
+        ToolRisk::ReadOnly,
+        false,
+    ));
+    assert!(complete(&mut next, "inspect", &["batch-call"]).is_err());
+}
+
+#[test]
+fn batch_update_rolls_back_atomically_on_invalid_item_and_enforces_bounds() {
+    let mut runtime = TaskProgress::default();
+    runtime.apply_plan(plan());
+    runtime.observe(&receipt("read", "view_file", ToolRisk::ReadOnly, false));
+    runtime.observe(&receipt(
+        "write",
+        "replace_in_file",
+        ToolRisk::WorkspaceMutation,
+        false,
+    ));
+    // Empty batch rejected.
+    assert!(
+        runtime
+            .update(ProgressUpdate::BatchUpdate {
+                steps: vec![],
+                questions: vec![],
+            })
+            .is_err()
+    );
+    // Over-limit batch rejected.
+    let too_many = (0..21)
+        .map(|_| StepCompletionItem {
+            step_id: "inspect".into(),
+            receipt_ids: vec!["read".into()],
+        })
+        .collect();
+    assert!(
+        runtime
+            .update(ProgressUpdate::BatchUpdate {
+                steps: too_many,
+                questions: vec![],
+            })
+            .unwrap_err()
+            .contains("exceeds limit")
+    );
+    // Partial failure (second step uses wrong receipt kind) must leave first step unbound.
+    let before = runtime.snapshot();
+    let err = runtime
+        .update(ProgressUpdate::BatchUpdate {
+            steps: vec![
+                StepCompletionItem {
+                    step_id: "inspect".into(),
+                    receipt_ids: vec!["read".into()],
+                },
+                StepCompletionItem {
+                    step_id: "change".into(),
+                    receipt_ids: vec!["read".into()],
+                },
+            ],
+            questions: vec![],
+        })
+        .unwrap_err();
+    assert!(err.contains("steps[1]") && err.contains("change"), "{err}");
+    assert_eq!(runtime.snapshot(), before);
+}
+
+#[test]
+fn completion_gap_lists_all_missing_items_and_fresh_candidates_excluding_stale_verification() {
+    let mut runtime = TaskProgress::default();
+    runtime.apply_plan(plan());
+    runtime.observe(&receipt("read", "view_file", ToolRisk::ReadOnly, false));
+    runtime.observe(&receipt(
+        "write",
+        "replace_in_file",
+        ToolRisk::WorkspaceMutation,
+        false,
+    ));
+    runtime.observe(&receipt(
+        "old-test",
+        "run_command",
+        ToolRisk::ProcessControl,
+        true,
+    ));
+    let gap = runtime.completion_gap().unwrap();
+    for needle in [
+        "inspect",
+        "change",
+        "verify",
+        "question 0",
+        "read",
+        "write",
+        "old-test",
+        "batch_update",
+    ] {
+        assert!(gap.contains(needle), "missing '{needle}' in: {gap}");
+    }
+    // Mutating again invalidates old-test so it must not be suggested as fresh candidate.
+    runtime.observe(&receipt(
+        "write-2",
+        "replace_in_file",
+        ToolRisk::WorkspaceMutation,
+        false,
+    ));
+    let after_edit = runtime.completion_gap().unwrap();
+    assert!(!after_edit.contains("old-test"), "{after_edit}");
+    assert!(after_edit.contains("write-2"), "{after_edit}");
 }

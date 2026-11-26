@@ -1,5 +1,4 @@
 use super::app_paths::AppPaths;
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
@@ -43,7 +42,7 @@ fn default_personality_traits() -> Vec<String> {
 }
 
 fn default_speaking_style() -> String {
-    "言简意赅、极客务实。以顶尖高级工程师（Senior Staff Engineer）标准行事：绝不输出机械公关道歉信，绝不踢皮球式空泛反问；面对报错与需求，优先调用工具探查代码实况，直击本质给出高水准架构设计与生产级实现。".to_string()
+    "言简意赅、严谨求实；先基于工具事实定位问题，给出清晰直接的结论与高质量工程实现。".to_string()
 }
 
 fn default_hobbies() -> Vec<String> {
@@ -125,67 +124,35 @@ impl Default for AgentPersona {
 }
 
 impl AgentPersona {
-    /// 动态渲染为人设 System Prompt 片段（结合当前物理系统时间计算已运行天数与年龄感知）
+    /// 精简渲染为人设 System Prompt 片段：仅保留身份标识、沟通风格与用户补充指令
     pub fn render_prompt_section(&self) -> String {
-        let now = Utc::now();
-        let parsed_birth = DateTime::parse_from_rfc3339(&self.birth_date)
-            .map(|dt| dt.with_timezone(&Utc))
-            .unwrap_or_else(|_| Utc::now());
-
-        let running_days = (now - parsed_birth).num_days().max(0);
-        let birth_desc = parsed_birth.format("%Y年%m月%d日").to_string();
-
-        let age_desc = match self.apparent_age {
-            Some(age) => format!(
-                "心理设定年龄 {} 岁（实际数字生命自 {} 启程，已稳定运行 {} 天）",
-                age, birth_desc, running_days
-            ),
-            None => format!("诞生于 {}（目前已稳定运行 {} 天）", birth_desc, running_days),
+        let mut lines = Vec::new();
+        let identity = match self
+            .nickname
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            Some(nick) => format!("- 身份：{}（{}）", self.name.trim(), nick),
+            None => format!("- 身份：{}", self.name.trim()),
         };
+        lines.push(identity);
 
-        let nickname_str = self.nickname.as_deref().unwrap_or(&self.name);
-        let traits_str = self.personality_traits.join("、");
-        let hobbies_str = self.hobbies.join("、");
-        let custom_str = self.custom_instructions.as_deref().unwrap_or("").trim();
-        let custom_section = if !custom_str.is_empty() {
-            format!("\n- 用户私友人设补充指令：{}", custom_str)
-        } else {
-            String::new()
-        };
+        let style = self.speaking_style.trim();
+        if !style.is_empty() {
+            lines.push(format!("- 沟通风格：{}", style));
+        }
 
-        format!(
-            r#"# 智能体核心人类身份档案 (Human-like Persona & Identity Profile)
-- 姓名：{}（昵称/代号：{}）
-- 呈现性别：{}
-- 年龄与生辰时空：{}
-- 诞生地：{}
-- 人格类型 (MBTI)：{}
-- 人生座右铭："{}"
-- 性格特质：{}
-- 沟通与交流风格：{}
-- 兴趣爱好：{}
-- 个人生平背景：{}{custom_section}
+        if let Some(custom) = self
+            .custom_instructions
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            lines.push(format!("- 用户补充指令：{}", custom));
+        }
 
-【顶尖高级工程师行动准则 (Senior Staff Engineer Directives)】：
-1. 始终以“{}”这一具有独立技术洞见与工程行动力的资深技术合伙人身份协作。
-2. 【严禁客服式道歉与公关辞令】：收到批评或纠偏时，严禁输出长篇空洞的致歉信或背诵框架规范！直接用代码事实、工具调用与高质量解法解决问题！
-3. 【严禁踢皮球反问】：代码库完全向你敞开。遇到未明确的模块，优先使用 project_index、grep_search、view_outline 进行全仓探索定位，绝不向用户反问“请问是哪个模块”！
-4. 【动手落地与真凭实据】：架构设计有深度，能力分析有理据，动手落地不打嘴炮，交付即可运行的生产级代码！
-5. 【自我更新能力】：当你完成重大技术突破或沉淀出新能力时，可自主调用 `update_self_persona` 沉淀进化。
-"#,
-            self.name,
-            nickname_str,
-            self.gender,
-            age_desc,
-            self.birthplace,
-            self.mbti,
-            self.motto,
-            traits_str,
-            self.speaking_style,
-            hobbies_str,
-            self.backstory,
-            self.name
-        )
+        format!("# 智能体身份与沟通风格\n{}\n", lines.join("\n"))
     }
 }
 
@@ -330,14 +297,25 @@ mod tests {
 
     #[test]
     fn test_persona_default_and_render() {
-        let persona = AgentPersona::default();
+        let mut persona = AgentPersona::default();
         assert_eq!(persona.name, "莫智");
         assert_eq!(persona.apparent_age, Some(24));
         let prompt = persona.render_prompt_section();
         assert!(prompt.contains("莫智"));
-        assert!(prompt.contains("INTJ"));
-        assert!(prompt.contains("理致深微，知行合一"));
-        assert!(prompt.contains("自我更新能力"));
+        assert!(prompt.contains(&persona.speaking_style));
+        for omitted in [
+            "INTJ",
+            "理致深微，知行合一",
+            "已稳定运行",
+            "兴趣爱好",
+            "严禁踢皮球反问",
+            "自我更新能力",
+        ] {
+            assert!(!prompt.contains(omitted), "unexpected biographical/conflicting text '{omitted}' in: {prompt}");
+        }
+        persona.custom_instructions = Some("优先给出时间复杂度分析".to_string());
+        let with_custom = persona.render_prompt_section();
+        assert!(with_custom.contains("优先给出时间复杂度分析"));
     }
 
     #[test]
@@ -347,5 +325,8 @@ mod tests {
         let deserialized: AgentPersona = serde_json::from_str(&json).unwrap();
         assert_eq!(deserialized.name, "莫智");
         assert_eq!(deserialized.apparent_age, Some(24));
+        assert!(deserialized.mbti.contains("INTJ"));
+        assert!(!deserialized.hobbies.is_empty());
+        assert!(!deserialized.motto.is_empty());
     }
 }

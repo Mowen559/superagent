@@ -87,9 +87,44 @@ fn current_run_draft(events: &[SessionEvent]) -> Option<String> {
         })
 }
 
+/// Run-scoped holder for a full answer draft rejected solely for unbound TaskContract progress.
+#[derive(Debug, Default)]
+struct PendingDraftGate {
+    draft: Option<String>,
+}
+
+impl PendingDraftGate {
+    fn capture_if_binding_only(&mut self, binding_only: bool, content: &str) {
+        self.draft = if binding_only && !content.trim().is_empty() {
+            Some(content.to_string())
+        } else {
+            None
+        };
+    }
+
+    fn invalidate(&mut self) {
+        self.draft = None;
+    }
+
+    fn observe_tool_turn(&mut self, all_progress_updates: bool, all_succeeded: bool) {
+        if !all_progress_updates || !all_succeeded {
+            self.draft = None;
+        }
+    }
+
+    fn take_if_ready(&mut self, ready: bool) -> Option<String> {
+        if ready { self.draft.take() } else { None }
+    }
+}
+
 #[cfg(test)]
 mod completion_candidate_tests {
     use super::*;
+    use crate::services::brain::cognitive_runtime::{CognitiveRuntime, CompletionDecision, ReasoningMode};
+    use crate::services::brain::task_progress::{ProgressUpdate, StepCompletionItem};
+    use crate::services::brain::task_understanding::TaskContract;
+    use crate::services::brain::tool_execution_gateway::{ToolExecutionReceipt, ToolExecutionStatus};
+    use crate::services::brain::tool_policy::ToolRisk;
 
     #[test]
     fn checklist_fallback_never_returns_a_previous_run_answer() {
@@ -99,6 +134,81 @@ mod completion_candidate_tests {
         assert_eq!(current_run_draft(&events), None);
         events.push(SessionEvent::ModelThought(current.clone()));
         assert_eq!(current_run_draft(&events), Some(current));
+    }
+
+    #[test]
+    fn pending_draft_is_released_through_completion_gate_after_pure_progress_binding() {
+        let mut runtime =
+            CognitiveRuntime::with_mode("只做调查：检查 calc.cjs 实现并总结问题", ReasoningMode::Adaptive);
+        let contract = TaskContract::from_value(json!({
+            "interpretation": "Inspect calc.cjs",
+            "success_criteria": ["Report findings"],
+            "steps": [
+                {"id": "inspect", "goal": "Read calc.cjs", "acceptance": "Source read", "evidence_kind": "observation"}
+            ]
+        }))
+        .unwrap();
+        runtime.task_progress().lock().unwrap().apply_plan(contract);
+        runtime.observe_receipt(&ToolExecutionReceipt {
+            call_id: "r1".into(),
+            name: "view_file".into(),
+            status: ToolExecutionStatus::Succeeded,
+            duration_ms: 4,
+            result: json!({"content": "exports.shippingFee = () => 0;"}),
+            original_result_chars: 30,
+            truncated: false,
+            stored_result_reference: None,
+            risk: ToolRisk::ReadOnly,
+            verification: false,
+        });
+        let draft = "已完成 calc.cjs 只读调查，定位到 shippingFee 边界判断问题并给出源码行号与依据。";
+        let mut gate = PendingDraftGate::default();
+        let binding_only = runtime.is_progress_binding_only_gap(draft);
+        assert!(binding_only);
+        assert!(matches!(runtime.review_completion(draft), CompletionDecision::Revise { .. }));
+        gate.capture_if_binding_only(binding_only, draft);
+
+        // Pure batch_update closes the gap; draft re-enters canonical completion gate and passes.
+        runtime
+            .task_progress()
+            .lock()
+            .unwrap()
+            .update(ProgressUpdate::BatchUpdate {
+                steps: vec![StepCompletionItem {
+                    step_id: "inspect".into(),
+                    receipt_ids: vec!["r1".into()],
+                }],
+                questions: vec![],
+            })
+            .unwrap();
+        gate.observe_tool_turn(true, true);
+        let reused = gate.take_if_ready(runtime.has_no_completion_gap()).unwrap();
+        assert_eq!(reused, draft);
+        assert_eq!(runtime.review_completion(&reused), CompletionDecision::Accept);
+    }
+
+    #[test]
+    fn pending_draft_invalidates_on_non_progress_tool_failure_steering_and_cross_run() {
+        let draft = "完整分析报告：已核实所有源码位置与边界契约，未修改任何业务代码。";
+        let mut gate = PendingDraftGate::default();
+        gate.capture_if_binding_only(true, draft);
+        gate.observe_tool_turn(false, true);
+        assert!(gate.take_if_ready(true).is_none(), "non-progress tool must invalidate draft");
+
+        gate.capture_if_binding_only(true, draft);
+        gate.observe_tool_turn(true, false);
+        assert!(gate.take_if_ready(true).is_none(), "failed progress update must invalidate draft");
+
+        gate.capture_if_binding_only(true, draft);
+        gate.invalidate();
+        assert!(gate.take_if_ready(true).is_none(), "steering/rollback must invalidate draft");
+
+        gate.capture_if_binding_only(false, draft);
+        assert!(gate.take_if_ready(true).is_none(), "substantive rejection must never capture draft");
+
+        // Fresh Run instantiates an empty gate, preventing cross-run leakage.
+        let mut next_run_gate = PendingDraftGate::default();
+        assert!(next_run_gate.take_if_ready(true).is_none());
     }
 }
 use crate::services::brain::tool_execution_gateway::{ToolExecutionGateway, ToolExecutionRequest};
@@ -211,23 +321,9 @@ impl AgentLoop {
         config.project_root = workspace;
 
         let system_prompt = format!(
-            "{}\n\n[Elite Agent Tooling & Operating Protocol]\n\
-             - Primary Core Toolset: Focus your actions around the 8 standard core tools:\n\
-               1. `view_file` (alias: `read_file`): Read and inspect file contents with pagination and RTK filters.\n\
-               2. `replace_in_file` (alias: `edit_file`): Localized, surgical code edits using exact search and replace text.\n\
-               3. `write_to_file` (alias: `write_file`): Create new files or perform necessary full rewrites.\n\
-               4. `run_command` (alias: `bash`): Execute builds, tests, lint checks, and terminal commands.\n\
-               5. `grep_search`: Fast regex/text code search across the workspace.\n\
-               6. `find_by_name`: Rapidly locate files by filename or glob pattern.\n\
-               7. `list_dir`: Explore directory tree structures.\n\
-               8. `manage_task`: Inspect or maintain your .superagent_todo.md physical execution checklist.\n\
-             - Working Memory on Disk (Manus/Devin Pattern):\n\
-               For one concrete deliverable, inspect, act and verify directly; do not create a ceremonial plan.\n\
-               For complex work use one `plan_task` contract after inspecting relevant context, and cite actual receipts with `update_task_progress` to complete its subgoals.\n\
-               `manage_task` is optional durable scratch memory, not a second mandatory plan and never proof of completion. Do not replace receipt-backed progress with checked Markdown boxes.\n\n\
-             [Deterministic Engineering & TDD Protocol]\n\
-             - Test-Driven Verification: When resolving bugs or developing features, write or identify targeted test cases first (Red -> Green -> Refactor), then verify against these tests.\n\
-             - Compiler-in-the-Loop: When file editing tools return non-empty `diagnostics` or compiler errors, prioritize correcting these syntax/compiler issues immediately before proceeding.\n\n\
+            "{}\n\n[Execution Operating Protocol]\n\
+             - Task Tracking: For one concrete deliverable, inspect, act, and verify directly without creating a ceremonial plan. For complex multi-step work, create one `plan_task` contract after inspecting relevant context, then bind evidenced subgoals and resolved questions in one `update_task_progress(action=\"batch_update\")` call. `manage_task` is optional scratch notes and never proof of completion.\n\
+             - Engineering Loop: Prefer targeted edits (`replace_in_file`) and fix non-empty `diagnostics` or compiler errors immediately before proceeding. Verify changes with real builds or tests.\n\n\
              [Environment Context]\n- OS: {} ({})\n- Current Directory: {}\n- Current Time: {}",
             base_prompt, os, arch, cwd, now
         );
@@ -647,6 +743,7 @@ impl AgentLoop {
         }
         let mut loop_count = 0;
         let mut consecutive_meta_only_turns = 0;
+        let mut pending_draft = PendingDraftGate::default();
 
         loop {
             loop_count += 1;
@@ -656,7 +753,10 @@ impl AgentLoop {
                 return Err("Model turn budget exhausted without verified completion".to_string());
             }
             // 1.5 Lease runtime steering, persist its delivery fact, then ack.
-            if self.inject_pending_steering()? { cognition.note_requirement_update(); }
+            if self.inject_pending_steering()? {
+                pending_draft.invalidate();
+                cognition.note_requirement_update();
+            }
 
             // 1.8 瑙﹀彂 RTK 閽╁瓙 (Circuit Breaker 绛?
             self.event_bus
@@ -736,7 +836,7 @@ impl AgentLoop {
                 }
             } else {
                 dynamic_guidance.push_str(
-                    "\n\n[Working Memory]\nNo physical checklist is required. For a simple deliverable, execute and verify directly. For complex work use one structured plan_task contract, then bind actual receipts with update_task_progress; do not create a duplicate Markdown plan."
+                    "\n\n[Working Memory]\nNo physical checklist is required. For a simple deliverable, execute and verify directly. For complex work use one structured plan_task contract, then bind evidenced items in one update_task_progress(action=\"batch_update\") call; do not create a duplicate Markdown plan."
                 );
             }
 
@@ -961,6 +1061,9 @@ impl AgentLoop {
 
                 let all_manage_task = !parsed_calls.is_empty()
                     && parsed_calls.iter().all(|c| c.func_name == "manage_task");
+                let all_progress_updates = !parsed_calls.is_empty()
+                    && parsed_calls.iter().all(|c| c.func_name == "update_task_progress");
+                let mut all_tool_calls_succeeded = true;
                 if all_manage_task {
                     consecutive_meta_only_turns += 1;
                 } else {
@@ -1025,6 +1128,7 @@ impl AgentLoop {
                                 );
                                 cognition.observe_receipt(&receipt);
                                 let is_succeeded = receipt.status == crate::services::brain::tool_execution_gateway::ToolExecutionStatus::Succeeded;
+                                all_tool_calls_succeeded &= is_succeeded;
                                 let output_str = serde_json::to_string(&receipt.result).unwrap_or_default();
                                 cognition.observe_executed_tool_details(&receipt, None, &output_str);
                                 let stuck_state = self.stuck_detector.record_call(&receipt.name, "{}", is_succeeded);
@@ -1068,6 +1172,8 @@ impl AgentLoop {
                                 if let Some(target_path_str) = target_path_opt {
                                     match rollback_guard.audit_mutation_path(target_path_str) {
                                         AuditVerdict::Violated { rule_description, suggested_action, .. } => {
+                                            all_tool_calls_succeeded = false;
+                                            pending_draft.invalidate();
                                             let block_msg = format!("【架构铁律越界硬拦截】: {}\n【必须遵守的行动指引】: {}", rule_description, suggested_action);
                                             eprintln!("\x1b[31;1m[RegressionGuard Block] 🛡️ {}\x1b[0m", block_msg);
                                             self.push_event(SessionEvent::ToolResult {
@@ -1115,6 +1221,7 @@ impl AgentLoop {
                             );
                             cognition.observe_receipt(&receipt);
                             let is_succeeded = receipt.status == crate::services::brain::tool_execution_gateway::ToolExecutionStatus::Succeeded;
+                            all_tool_calls_succeeded &= is_succeeded;
                             let output_str = serde_json::to_string(&receipt.result).unwrap_or_default();
                             cognition.observe_executed_tool_details(&receipt, cmd_arg, &output_str);
                             let tool_result = receipt.result;
@@ -1150,6 +1257,7 @@ impl AgentLoop {
                                 // 熔断器红牌强制自动回滚脏代码，跳出死胡同！
                                 if directive.should_rollback_workspace && !rollback_guard.is_rolled_back && !rollback_guard.mutated_files.is_empty() {
                                     if let Ok(rc) = rollback_guard.rollback_workspace("认知熔断器红牌触发：相同错误连续死循环，强制自动秒级还原工作区") {
+                                        pending_draft.invalidate();
                                         cognition.invalidate_after_rollback();
                                         let rb_msg = format!(
                                             "【熔断沙箱自动回滚】: 检测到同一错误模式连续失败 {} 次，为防止产生沉没成本已自动秒级还原 {} 个脏文件，清理 {} 个临时新增文件。请彻底更换解题思路！",
@@ -1164,6 +1272,7 @@ impl AgentLoop {
                             if item.func_name == "revert_to_checkpoint"
                                 && receipt.status == crate::services::brain::tool_execution_gateway::ToolExecutionStatus::Succeeded
                             {
+                                pending_draft.invalidate();
                                 cognition.invalidate_after_rollback();
                                 let user_input_idx = self
                                     .events
@@ -1187,6 +1296,15 @@ impl AgentLoop {
                     }
                 }
 
+                pending_draft.observe_tool_turn(all_progress_updates, all_tool_calls_succeeded);
+                if all_progress_updates && all_tool_calls_succeeded {
+                    if let Some(draft) = pending_draft.take_if_ready(cognition.has_no_completion_gap()) {
+                        if let Some(answer) = self.complete_candidate(&mut cognition, &mut rollback_guard, prompt, &draft)? {
+                            return Ok(self.finalize_completed_answer(&answer));
+                        }
+                    }
+                }
+
                 if all_manage_task {
                     let todo_all_done = std::fs::read_to_string(&todo_path)
                         .map(|text| !text.lines().any(|line| {
@@ -1200,7 +1318,7 @@ impl AgentLoop {
                             .or_else(|| current_run_draft(&self.events));
                         if let Some(candidate) = candidate {
                             if let Some(answer) = self.complete_candidate(&mut cognition, &mut rollback_guard, prompt, &candidate)? {
-                                return Ok(answer);
+                                return Ok(self.finalize_completed_answer(&answer));
                             }
                         }
                     }
@@ -1208,23 +1326,17 @@ impl AgentLoop {
                 continue;
             }
 
-            // 7. 鏈€缁堟枃鏈洖澶?
+            // 7. 最终文本回复
             if let Some(content) = llm_message.get("content").and_then(|v| v.as_str()) {
                 self.events
                     .push(SessionEvent::ModelThought(content.to_string()));
+                let binding_only = cognition.is_progress_binding_only_gap(content);
                 let Some(answer) = self.complete_candidate(&mut cognition, &mut rollback_guard, prompt, content)? else {
+                    pending_draft.capture_if_binding_only(binding_only, content);
                     continue;
                 };
-                if self.emit_jsonl {
-                    println!("{}", serde_json::json!({ "type": "text", "content": content }));
-                }
-                self.save_session();
-                let _ = crate::domains::agent_cognitive::plan_reflection::ReflectionEngine::distill_and_persist(
-                    &self.events,
-                    &self.runtime_config,
-                    Some(self.run_prelude_runtime.project_path()),
-                );
-                return Ok(answer);
+                pending_draft.invalidate();
+                return Ok(self.finalize_completed_answer(&answer));
             }
 
             if !rollback_guard.is_rolled_back && !rollback_guard.mutated_files.is_empty() {
@@ -1233,6 +1345,19 @@ impl AgentLoop {
             self.record_evolution(&mut cognition, prompt, false);
             return Err("Unexpected empty response from LLM".to_string());
         }
+    }
+
+    fn finalize_completed_answer(&mut self, answer: &str) -> String {
+        if self.emit_jsonl {
+            println!("{}", serde_json::json!({ "type": "text", "content": answer }));
+        }
+        self.save_session();
+        let _ = crate::domains::agent_cognitive::plan_reflection::ReflectionEngine::distill_and_persist(
+            &self.events,
+            &self.runtime_config,
+            Some(self.run_prelude_runtime.project_path()),
+        );
+        answer.to_string()
     }
 
     fn complete_candidate(&mut self, cognition: &mut CognitiveRuntime, rollback_guard: &mut RegressionRollbackGuard, prompt: &str, content: &str) -> Result<Option<String>, String> {

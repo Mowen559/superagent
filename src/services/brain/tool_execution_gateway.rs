@@ -1619,6 +1619,49 @@ mod tests {
     }
 
     #[test]
+    fn batch_update_through_gateway_closes_all_steps_in_one_call() {
+        let gateway = intelligence_gateway();
+        let mut runtime =
+            CognitiveRuntime::with_mode("修复 src/main.rs 的错误", ReasoningMode::Adaptive);
+        gateway.registry.lock().unwrap().insert(
+            "update_task_progress".into(),
+            Arc::new(
+                crate::services::brain::tools::task_progress::TaskProgressTool(
+                    runtime.task_progress(),
+                ),
+            ),
+        );
+        let plan = json!({
+            "interpretation": "Fix and verify the bug", "success_criteria": ["The behavior is verified"],
+            "steps": [
+                {"id": "inspect", "goal": "Read", "acceptance": "Read receipt", "evidence_kind": "observation"},
+                {"id": "fix", "goal": "Edit", "acceptance": "Mutation receipt", "depends_on": ["inspect"], "evidence_kind": "mutation"},
+                {"id": "check", "goal": "Test", "acceptance": "Quality receipt", "depends_on": ["fix"], "evidence_kind": "verification"}
+            ]
+        });
+        observe(&gateway, &mut runtime, "plan_task", plan);
+        let read = observe(&gateway, &mut runtime, "view_file", json!({"path": "src/main.rs"}));
+        let write = observe(&gateway, &mut runtime, "replace_in_file", json!({"old": "a", "new": "b"}));
+        let check = observe(&gateway, &mut runtime, "run_command", json!({"CommandLine": "cargo test"}));
+        let batch = observe(
+            &gateway,
+            &mut runtime,
+            "update_task_progress",
+            json!({
+                "action": "batch_update",
+                "steps": [
+                    {"step_id": "inspect", "receipt_ids": [read.call_id]},
+                    {"step_id": "fix", "receipt_ids": [write.call_id]},
+                    {"step_id": "check", "receipt_ids": [check.call_id]}
+                ]
+            }),
+        );
+        assert_eq!(batch.status, ToolExecutionStatus::Succeeded, "{}", batch.result);
+        let draft = "已修复 src/main.rs 并运行 cargo test 确认通过，下面汇报具体改动与验证结果。";
+        assert_eq!(runtime.review_completion(draft), CompletionDecision::Accept);
+    }
+
+    #[test]
     fn proposal_only_runs_do_not_require_executing_future_implementation_steps() {
         let gateway = intelligence_gateway();
         let mut runtime = CognitiveRuntime::with_mode(

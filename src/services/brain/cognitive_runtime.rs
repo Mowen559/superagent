@@ -453,7 +453,7 @@ impl CognitiveRuntime {
                 "Use facts to resolve uncertainty before asking about material choices."
             )
         } else if self.task_kind != TaskKind::Conversational && !self.intent.constraints.read_only_mode {
-            "\n[ACTION-FIRST DIRECTIVE]\nAdopt Sensible Defaults. Deliver working code, verified rules, or direct technical solutions. Do NOT interrogate the user with unnecessary questionnaires unless a destructive action requires explicit authorization.".to_string()
+            "\n[ACTION-FIRST DIRECTIVE]\nResolve factual questions with tools first and adopt sensible defaults for routine reversible details. Ask the user only when a remaining ambiguity materially affects scope, behavior, or requires destructive authorization.".to_string()
         } else {
             String::new()
         };
@@ -637,28 +637,70 @@ impl CognitiveRuntime {
         }
     }
 
+    /// Returns true ONLY when the sole remaining completion blocker for `draft` is
+    /// unbound TaskContract subgoals/questions (all physical, delivery, review,
+    /// Claim-Action, RunPlan, and DoD verification gates are already satisfied).
+    pub fn is_progress_binding_only_gap(&self, draft: &str) -> bool {
+        if self.proposal_only {
+            return false;
+        }
+        let progress = self.task_progress.lock().unwrap_or_else(|e| e.into_inner());
+        let host_physical = progress.host_physical_delivery_complete();
+        if progress.has_non_contract_gap() || progress.task_contract_gap().is_none() {
+            return false;
+        }
+        drop(progress);
+
+        if (self.memory_only_scope && !self.memory_operation_verified)
+            || (self.task_kind == TaskKind::Execution
+                && claims_written_in(draft)
+                && self.mutation_tool_calls == 0)
+            || (self.intent.capability.requires_user_inquiry
+                && self.tool_calls == 0
+                && self.task_kind == TaskKind::Execution)
+            || (self.evidence_required
+                && self.successful_tools == 0
+                && self.project_context_observations == 0)
+            || !self.plan.can_complete(host_physical)
+        {
+            return false;
+        }
+        if !host_physical
+            && self
+                .verification_gate
+                .clone()
+                .evaluate_conclusion_attempt(self.task_kind == TaskKind::Conversational)
+                != GateDecision::Passed
+        {
+            return false;
+        }
+        self.mode != ReasoningMode::Deliberate
+            && (self.task_kind == TaskKind::Conversational
+                || draft.trim().chars().count() >= MIN_COMPLEX_DRAFT_CHARS)
+    }
+
+    pub fn has_no_completion_gap(&self) -> bool {
+        let progress = self.task_progress.lock().unwrap_or_else(|e| e.into_inner());
+        let host_physical = progress.host_physical_delivery_complete();
+        let progress_ok = if self.proposal_only {
+            !progress.has_non_contract_gap()
+        } else {
+            progress.completion_gap().is_none()
+        };
+        drop(progress);
+        progress_ok
+            && (!self.memory_only_scope || self.memory_operation_verified)
+            && (!self.evidence_required
+                || self.successful_tools > 0
+                || self.project_context_observations > 0)
+            && self.plan.can_complete(host_physical)
+    }
+
     pub fn review_completion(&mut self, draft: &str) -> CompletionDecision {
         let host_physical=self.task_progress.lock().unwrap_or_else(|e|e.into_inner()).host_physical_delivery_complete();
         if host_physical {self.plan.accept_host_physical_delivery();}
         self.plan.begin_completion();
-        let normalized = draft.to_lowercase();
-        let claims_written = [
-            "写入",
-            "落盘",
-            "创建了",
-            "已创建",
-            "修改了",
-            "已修改",
-            "修改完毕",
-            "已经更新",
-            "代码已更新",
-            "created",
-            "written",
-            "modified",
-            "added the test",
-        ]
-        .iter()
-        .any(|kw| normalized.contains(kw));
+        let claims_written = claims_written_in(draft);
 
         let delivery_gate_gap = {self.task_progress.lock().unwrap_or_else(|e|e.into_inner()).delivery_gate_gap()};
         let integrity_gap = delivery_gate_gap.or_else(|| if self.memory_only_scope && !self.memory_operation_verified {
@@ -749,6 +791,27 @@ impl CognitiveRuntime {
             .unwrap_or_else(|e| e.into_inner())
             .completion_gap()
     }
+}
+
+fn claims_written_in(draft: &str) -> bool {
+    let normalized = draft.to_lowercase();
+    [
+        "写入",
+        "落盘",
+        "创建了",
+        "已创建",
+        "修改了",
+        "已修改",
+        "修改完毕",
+        "已经更新",
+        "代码已更新",
+        "created",
+        "written",
+        "modified",
+        "added the test",
+    ]
+    .iter()
+    .any(|kw| normalized.contains(kw))
 }
 
 fn contains_any(value: &str, needles: &[&str]) -> bool {
@@ -1278,5 +1341,79 @@ mod tests {
         let mut r=CognitiveRuntime::with_mode("请生成一个页面，先问我选哪个颜色",ReasoningMode::Adaptive);
         r.observe_receipt(&ToolExecutionReceipt{call_id:"choice".into(),name:"ask_user".into(),status:ToolExecutionStatus::Succeeded,duration_ms:0,result:serde_json::json!({"requestId":"q","response":"蓝色"}),original_result_chars:0,truncated:false,stored_result_reference:None,risk:ToolRisk::ReadOnly,verification:false});
         assert_ne!(r.review_completion("已经确认你的颜色选择，任务全部完成。"),CompletionDecision::Accept);
+    }
+
+    #[test]
+    fn progress_binding_only_gap_distinguishes_unbound_contract_from_substantive_gaps() {
+        use crate::services::brain::task_understanding::TaskContract;
+        let mut runtime =
+            CognitiveRuntime::with_mode("只做调查：检查 calc.cjs 的调用链", ReasoningMode::Adaptive);
+        let contract = TaskContract::from_value(serde_json::json!({
+            "interpretation": "Inspect calc.cjs call chain",
+            "success_criteria": ["Report call chain with line numbers"],
+            "steps": [
+                {"id": "inspect", "goal": "Read calc.cjs", "acceptance": "Source read", "evidence_kind": "observation"}
+            ]
+        }))
+        .unwrap();
+        runtime
+            .task_progress()
+            .lock()
+            .unwrap()
+            .apply_plan(contract);
+        let draft = "已完成 calc.cjs 调用链调查，checkoutTotal 在第 12 行调用 shippingFee，详见源码定位与分析。";
+        // Before any real observation, missing RunPlan/tool evidence is a substantive gap.
+        assert!(!runtime.is_progress_binding_only_gap(draft));
+        runtime.observe_receipt(&ToolExecutionReceipt {
+            call_id: "read-1".into(),
+            name: "view_file".into(),
+            status: ToolExecutionStatus::Succeeded,
+            duration_ms: 5,
+            result: serde_json::json!({"content": "function checkoutTotal() {}"}),
+            original_result_chars: 28,
+            truncated: false,
+            stored_result_reference: None,
+            risk: ToolRisk::ReadOnly,
+            verification: false,
+        });
+        // Now RunPlan is satisfied; only the TaskContract step binding remains.
+        assert!(runtime.is_progress_binding_only_gap(draft));
+        // Short stub drafts are never captured as reusable answers.
+        assert!(!runtime.is_progress_binding_only_gap("已完成"));
+        match runtime.review_completion(draft) {
+            CompletionDecision::Revise { reason } => {
+                assert!(reason.contains("read-1"), "{reason}");
+                assert!(reason.contains("batch_update"), "{reason}");
+            }
+            other => panic!("expected Revise with eligible candidate receipt, got {other:?}"),
+        }
+
+        // Execution task missing verification must NOT be treated as binding-only.
+        let mut exec = CognitiveRuntime::with_mode("修复 calc.cjs 并运行测试", ReasoningMode::Adaptive);
+        let exec_contract = TaskContract::from_value(serde_json::json!({
+            "interpretation": "Fix and verify calc.cjs",
+            "success_criteria": ["Tests pass"],
+            "steps": [
+                {"id": "inspect", "goal": "Read", "acceptance": "Read", "evidence_kind": "observation"},
+                {"id": "edit", "goal": "Edit", "acceptance": "Edited", "depends_on": ["inspect"], "evidence_kind": "mutation"},
+                {"id": "verify", "goal": "Test", "acceptance": "Passed", "depends_on": ["edit"], "evidence_kind": "verification"}
+            ]
+        }))
+        .unwrap();
+        exec.task_progress().lock().unwrap().apply_plan(exec_contract);
+        exec.observe_tool(ToolExecutionStatus::Succeeded, ToolRisk::ReadOnly, false);
+        exec.observe_tool(ToolExecutionStatus::Succeeded, ToolRisk::WorkspaceMutation, false);
+        assert!(!exec.is_progress_binding_only_gap(draft));
+    }
+
+    #[test]
+    fn action_first_directive_uses_unified_fact_first_inquiry_without_domain_leaks() {
+        let mut runtime =
+            CognitiveRuntime::with_mode("重构 src/auth.rs 中的 token 刷新逻辑并补充单元测试", ReasoningMode::Adaptive);
+        let guidance = runtime.next_guidance().unwrap();
+        assert!(guidance.contains("[ACTION-FIRST DIRECTIVE]"), "{guidance}");
+        assert!(!guidance.contains("verified rules"), "{guidance}");
+        assert!(!guidance.contains("Do NOT interrogate"), "{guidance}");
+        assert!(guidance.contains("Resolve factual questions with tools first"), "{guidance}");
     }
 }
