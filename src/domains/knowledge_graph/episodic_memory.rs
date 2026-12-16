@@ -31,6 +31,7 @@ impl EpisodicMemoryStore {
 
     pub async fn record_skill(&self, issue: &str, resolution_trace: &str) -> Result<(), String> {
         let vector = tokio::task::block_in_place(|| -> Result<Vec<f32>, String> {
+            crate::services::inference_runtime::ensure_available()?;
             let mut model = TextEmbedding::try_new(InitOptions::new(AgentSettings::load().get_embedding_model()))
                 .map_err(|e| e.to_string())?;
             let mut embeddings = model.embed(vec![issue], None).map_err(|e| e.to_string())?;
@@ -54,6 +55,7 @@ impl EpisodicMemoryStore {
 
     pub async fn recall_skills(&self, current_context: &str) -> Result<Vec<String>, String> {
         let query_vec = tokio::task::block_in_place(|| -> Result<Vec<f32>, String> {
+            crate::services::inference_runtime::ensure_available()?;
             let mut model = TextEmbedding::try_new(InitOptions::new(AgentSettings::load().get_embedding_model()))
                 .map_err(|e| e.to_string())?;
             let mut embeddings = model.embed(vec![current_context], None).map_err(|e| e.to_string())?;

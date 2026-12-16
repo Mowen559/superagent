@@ -371,6 +371,7 @@ pub fn stop_and_export(export_path: PathBuf) -> Result<RecordingArtifact, String
     Ok(artifact)
 }
 
+#[cfg(windows)]
 pub async fn install_ffmpeg() -> Result<(), String> {
     let url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip";
 

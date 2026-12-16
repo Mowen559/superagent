@@ -27,6 +27,7 @@ impl ToolRetriever {
         let descriptions: Vec<String> = tools.iter().map(|t| t.description.clone()).collect();
         if !descriptions.is_empty() {
             let embeddings = tokio::task::block_in_place(|| -> Result<Vec<Vec<f32>>, String> {
+                crate::services::inference_runtime::ensure_available()?;
                 let mut model = TextEmbedding::try_new(InitOptions::new(AgentSettings::load().get_embedding_model()))
                     .map_err(|e| format!("Failed to init embedding model: {}", e))?;
                 model.embed(descriptions, None).map_err(|e| e.to_string())
@@ -58,6 +59,7 @@ impl ToolRetriever {
 
         // 3. Embed the prompt
         let query_vec = tokio::task::block_in_place(|| -> Result<Vec<f32>, String> {
+            crate::services::inference_runtime::ensure_available()?;
             let mut model = TextEmbedding::try_new(InitOptions::new(AgentSettings::load().get_embedding_model()))
                 .map_err(|e| e.to_string())?;
             let mut query_embeds = model.embed(vec![prompt], None).map_err(|e| e.to_string())?;

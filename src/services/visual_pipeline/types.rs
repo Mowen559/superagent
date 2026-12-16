@@ -66,11 +66,23 @@ fn settings_schema_version() -> u32 {
 }
 
 fn default_screenshot_provider() -> String {
-    "snow-capture".to_string()
+    if cfg!(all(windows, feature = "vision-snowcapture")) {
+        "snow-capture".into()
+    } else if cfg!(all(feature = "vision-xcap", any(windows, target_os = "macos", feature = "linux-desktop"))) {
+        "xcap".into()
+    } else {
+        String::new()
+    }
 }
 
 fn default_ocr_provider() -> String {
-    "rapid-ocr".to_string()
+    if cfg!(feature = "vision-rapidocr") {
+        "rapid-ocr".into()
+    } else if cfg!(feature = "vision-paddleocr") {
+        "paddleocr-rs".into()
+    } else {
+        String::new()
+    }
 }
 
 fn default_translation_provider() -> String {

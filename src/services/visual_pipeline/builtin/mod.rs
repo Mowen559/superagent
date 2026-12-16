@@ -5,10 +5,12 @@ pub mod translation;
 
 #[cfg(feature = "vision-paddleocr")]
 pub use ocr::PaddleOcrProvider;
+#[cfg(feature = "vision-rapidocr")]
 pub use ocr::RapidOcrProvider;
 
-#[cfg(feature = "vision-xcap")]
+#[cfg(all(feature = "vision-xcap", any(windows, target_os = "macos", feature = "linux-desktop")))]
 pub use screenshot::XcapScreenshotProvider;
+#[cfg(all(windows, feature = "vision-snowcapture"))]
 pub use screenshot::SnowCaptureScreenshotProvider;
 
 pub use translation::{DeepLTranslationProvider, GoogleTranslationProvider, HubLlmTranslationProvider};
