@@ -5,6 +5,7 @@ mod external;
 pub mod ffmpeg_engine;
 #[cfg(all(windows, feature = "win_native_cropper"))]
 pub mod native_cropper;
+#[cfg(all(windows, feature = "win_native_cropper"))]
 pub mod pin_window;
 pub mod record_manager;
 mod settings;
