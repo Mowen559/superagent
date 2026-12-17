@@ -1,15 +1,17 @@
 use std::time::{Duration, Instant};
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use crate::domains::model_gateway::model_attempt_router::ModelErrorClass;
-use crate::domains::model_gateway::routing::{ModelRequirements, ModelRouteRuntime, ProviderAttemptOutcome, ProviderAttemptReceipt, ProviderCandidate};
 use crate::domains::model_gateway::health::{ProviderAdmission, ProviderHealthRuntime};
-use crate::domains::model_gateway::protocols::upstream::{adapter_for_provider, UpstreamAdapter};
+use crate::domains::model_gateway::model_attempt_router::ModelErrorClass;
+use crate::domains::model_gateway::protocols::upstream::{UpstreamAdapter, adapter_for_provider};
+use crate::domains::model_gateway::routing::{
+    ModelRequirements, ModelRouteRuntime, ProviderAttemptOutcome, ProviderAttemptReceipt,
+    ProviderCandidate,
+};
 
-
-use super::*;
 use super::types::*;
+use super::*;
 
 impl LlmProvider {
     /// Analyze a single file with LLM

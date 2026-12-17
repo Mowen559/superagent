@@ -36,22 +36,30 @@ impl TddEvaluator {
             tokio::process::Command::new("cmd")
                 .args(&["/c", cmd])
                 .kill_on_drop(true)
-                .output()
-        ).await;
+                .output(),
+        )
+        .await;
 
         let output = match output_result {
             Ok(Ok(out)) => out,
             Ok(Err(e)) => return Err(format!("Failed to execute verification command: {}", e)),
-            Err(_) => return Err(format!("TDD Verification strictly timed out after {} seconds. The command likely launched a persistent dev server or hung infinitely.", timeout_duration.as_secs())),
+            Err(_) => {
+                return Err(format!(
+                    "TDD Verification strictly timed out after {} seconds. The command likely launched a persistent dev server or hung infinitely.",
+                    timeout_duration.as_secs()
+                ));
+            }
         };
 
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             let stdout = String::from_utf8_lossy(&output.stdout);
-            return Err(format!("TDD Verification Failed. \nSTDOUT:\n{}\nSTDERR:\n{}", stdout, stderr));
+            return Err(format!(
+                "TDD Verification Failed. \nSTDOUT:\n{}\nSTDERR:\n{}",
+                stdout, stderr
+            ));
         }
 
         Ok(())
     }
 }
-

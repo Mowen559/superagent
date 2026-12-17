@@ -1,50 +1,56 @@
-use std::collections::HashMap;
-use std::io;
 use chrono::Utc;
 use futures::StreamExt;
 use serde_json::Value;
+use std::collections::HashMap;
+use std::io;
 
 use crate::config::llm_settings::{LLMAccount, LLMSettings};
 use crate::domains::model_gateway::protocols::upstream::adapter_for_provider;
 
-pub mod policy;
-pub mod types;
-pub mod discovery;
 pub mod assessment;
 pub mod catalog;
-pub mod probe;
-pub mod utils;
+pub mod discovery;
 pub mod eval;
+pub mod policy;
+pub mod probe;
+pub mod types;
+pub mod utils;
 
 #[cfg(test)]
 pub mod tests;
 
 // Explicit facade re-exports
-pub use policy::{
-    CapabilityEvidencePolicy, CapabilityPolicy, CATALOG_TIMEOUT, DEFAULT_CATALOG_TTL_HOURS,
-    DEFAULT_PROBE_TTL_HOURS, MAX_CATALOG_BYTES, MAX_CATALOG_MODELS, MAX_EVIDENCE_TTL_HOURS,
-    MAX_MODEL_ID_CHARS, MAX_PROBE_BYTES, MAX_PROBE_REQUESTS, MAX_PROFILES, MAX_SELECTED_MODELS,
-    MIN_EVIDENCE_TTL_HOURS, PROBE_MAX_TOKENS, PROBE_TIMEOUT, TINY_PNG,
-};
-pub use types::{
-    CapabilityAssessment, CapabilityEvidenceSource, CapabilityFreshness,
-    CapabilityObservation, CapabilityObservationOutcome, CapabilityProfile, CapabilityVerdict,
-    RecertificationItem, RecertificationPlan,
-};
-pub use discovery::{
-    apply_discovery_report, CapabilityDiscoveryError, CapabilityDiscoveryErrorKind,
-    CapabilityDiscoveryReport, CapabilityDiscoveryRequest,
-};
 pub use assessment::{
     assess_context_limit, assess_context_limit_at, assess_model_profile, assess_model_profile_at,
     plan_recertification_for_account,
 };
 pub use catalog::ModelCatalogSnapshot;
+pub use discovery::{
+    CapabilityDiscoveryError, CapabilityDiscoveryErrorKind, CapabilityDiscoveryReport,
+    CapabilityDiscoveryRequest, apply_discovery_report,
+};
+pub use policy::{
+    CATALOG_TIMEOUT, CapabilityEvidencePolicy, CapabilityPolicy, DEFAULT_CATALOG_TTL_HOURS,
+    DEFAULT_PROBE_TTL_HOURS, MAX_CATALOG_BYTES, MAX_CATALOG_MODELS, MAX_EVIDENCE_TTL_HOURS,
+    MAX_MODEL_ID_CHARS, MAX_PROBE_BYTES, MAX_PROBE_REQUESTS, MAX_PROFILES, MAX_SELECTED_MODELS,
+    MIN_EVIDENCE_TTL_HOURS, PROBE_MAX_TOKENS, PROBE_TIMEOUT, TINY_PNG,
+};
+pub use types::{
+    CapabilityAssessment, CapabilityEvidenceSource, CapabilityFreshness, CapabilityObservation,
+    CapabilityObservationOutcome, CapabilityProfile, CapabilityVerdict, RecertificationItem,
+    RecertificationPlan,
+};
 
-use self::catalog::{known_models, normalize_catalog, static_gemini_native_catalog, CatalogAdapter, DiscoveredCatalog};
-use self::discovery::{validate_account, validate_request};
 use self::assessment::{observation, plan_recertification_for_account_at};
-use self::probe::{probe_body, read_bounded, read_probe_body, validate_adapted_probe, validate_probe_response, ProbeFailure};
+use self::catalog::{
+    CatalogAdapter, DiscoveredCatalog, known_models, normalize_catalog,
+    static_gemini_native_catalog,
+};
+use self::discovery::{validate_account, validate_request};
+use self::probe::{
+    ProbeFailure, probe_body, read_bounded, read_probe_body, validate_adapted_probe,
+    validate_probe_response,
+};
 use self::utils::account_settings;
 
 pub struct ProviderCapabilityRuntime {
@@ -124,7 +130,9 @@ impl ProviderCapabilityRuntime {
                     if !known_models.contains(model) {
                         return Err(CapabilityDiscoveryError::new(
                             CapabilityDiscoveryErrorKind::InvalidRequest,
-                            format!("model '{model}' is not present in the configured or discovered catalog"),
+                            format!(
+                                "model '{model}' is not present in the configured or discovered catalog"
+                            ),
                         ));
                     }
                 }
@@ -169,8 +177,12 @@ impl ProviderCapabilityRuntime {
         &self,
         account: &LLMAccount,
     ) -> Result<DiscoveredCatalog, CapabilityDiscoveryError> {
-        let clean_provider = account.provider.to_ascii_lowercase().replace([' ', '-'], "_");
-        let is_gemini_native = clean_provider == "gemini_native" || clean_provider == "google_gemini_native";
+        let clean_provider = account
+            .provider
+            .to_ascii_lowercase()
+            .replace([' ', '-'], "_");
+        let is_gemini_native =
+            clean_provider == "gemini_native" || clean_provider == "google_gemini_native";
 
         let adapter = match CatalogAdapter::for_account(account) {
             Ok(a) => a,
@@ -192,18 +204,15 @@ impl ProviderCapabilityRuntime {
             }
         };
 
-        let response = self
-            .client
-            .get(url)
-            .headers(headers)
-            .send()
-            .await;
+        let response = self.client.get(url).headers(headers).send().await;
 
         match response {
             Ok(resp) if resp.status().is_success() => {
                 if let Ok(bytes) = read_bounded(resp, MAX_CATALOG_BYTES).await {
                     if let Ok(payload) = serde_json::from_slice::<Value>(&bytes) {
-                        if let Ok(catalog) = normalize_catalog(account, payload, self.evidence_policy) {
+                        if let Ok(catalog) =
+                            normalize_catalog(account, payload, self.evidence_policy)
+                        {
                             if !catalog.snapshot.models.is_empty() {
                                 return Ok(catalog);
                             }

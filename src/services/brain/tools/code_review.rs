@@ -1,6 +1,6 @@
 use crate::domains::agent_cognitive::executor::ToolExecutor;
 use crate::domains::code_review::CodeReviewEngine;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::PathBuf;
 
 /// 生产级代码审查工具 (Code Review Tool)
@@ -51,26 +51,33 @@ impl ToolExecutor for CodeReviewTool {
     }
 
     fn execute(&self, args: Value) -> Result<Value, String> {
-        let files: Option<Vec<String>> = args
-            .get("files")
-            .and_then(|v| v.as_array())
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|item| item.as_str().map(String::from))
-                    .collect()
-            });
+        let files: Option<Vec<String>> = args.get("files").and_then(|v| v.as_array()).map(|arr| {
+            arr.iter()
+                .filter_map(|item| item.as_str().map(String::from))
+                .collect()
+        });
 
         let engine = CodeReviewEngine::new(self.workspace_root.clone());
-        if let Some(files)=&files {
-            if files.is_empty() || files.len()>64 {return Err("review requires 1..64 workspace files".into());}
-            let root=std::fs::canonicalize(&self.workspace_root).map_err(|e|e.to_string())?;
+        if let Some(files) = &files {
+            if files.is_empty() || files.len() > 64 {
+                return Err("review requires 1..64 workspace files".into());
+            }
+            let root = std::fs::canonicalize(&self.workspace_root).map_err(|e| e.to_string())?;
             for file in files {
-                let relative=std::path::Path::new(file);
-                if relative.is_absolute() || file.contains(['\\',':']) || !relative.components().all(|c|matches!(c,std::path::Component::Normal(_))) {
+                let relative = std::path::Path::new(file);
+                if relative.is_absolute()
+                    || file.contains(['\\', ':'])
+                    || !relative
+                        .components()
+                        .all(|c| matches!(c, std::path::Component::Normal(_)))
+                {
                     return Err("review files must be workspace-relative without traversal".into());
                 }
-                let actual=std::fs::canonicalize(root.join(relative)).map_err(|e|e.to_string())?;
-                if !actual.starts_with(&root) || !actual.is_file() {return Err("review file escapes execution workspace".into());}
+                let actual =
+                    std::fs::canonicalize(root.join(relative)).map_err(|e| e.to_string())?;
+                if !actual.starts_with(&root) || !actual.is_file() {
+                    return Err("review file escapes execution workspace".into());
+                }
             }
         }
         let report = engine

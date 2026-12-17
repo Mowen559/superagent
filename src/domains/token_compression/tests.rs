@@ -63,9 +63,10 @@ fn test_smart_log_preserves_error_stacks() {
         }
     }
     let res = compress_terminal_output(&log, 30);
-    assert!(res
-        .content
-        .contains("ERROR: Failed to establish database connection"));
+    assert!(
+        res.content
+            .contains("ERROR: Failed to establish database connection")
+    );
     assert!(res.content.contains("at src/db/connect.rs:42"));
     assert!(res.content.contains("[RTK SmartLog omitted"));
     assert!(res.reduction_percent > 0.0);
@@ -81,20 +82,27 @@ fn test_terminal_folding_strips_maven_downloads_and_pins_caused_by() {
         log.push_str(&format!("Progress (1): {} KB\n", i * 10));
         log.push_str(&format!("[INFO] Downloaded from central: https://repo.maven.apache.org/maven2/org/dep{}/1.0/dep{}-1.0.jar\n", i, i));
     }
-    log.push_str("[ERROR] Failed to execute goal org.springframework.boot:spring-boot-maven-plugin:run\n");
-    log.push_str("[ERROR] org.springframework.beans.factory.BeanCreationException: Error creating bean\n");
+    log.push_str(
+        "[ERROR] Failed to execute goal org.springframework.boot:spring-boot-maven-plugin:run\n",
+    );
+    log.push_str(
+        "[ERROR] org.springframework.beans.factory.BeanCreationException: Error creating bean\n",
+    );
     log.push_str("[ERROR] Caused by: java.lang.NullPointerException: datasource url is required\n");
     log.push_str("    at com.example.demo.config.DbConfig.setup(DbConfig.java:45)\n");
-    log.push_str("[INFO] ------------------------------------------------------------------------\n");
+    log.push_str(
+        "[INFO] ------------------------------------------------------------------------\n",
+    );
     log.push_str("[INFO] BUILD FAILURE\n");
     log.push_str("[INFO] Total time: 12.345 s\n");
 
     let res = compress_terminal_output(&log, 40);
     assert!(!res.content.contains("Downloading from central"));
     assert!(!res.content.contains("Progress (1):"));
-    assert!(res
-        .content
-        .contains("Caused by: java.lang.NullPointerException"));
+    assert!(
+        res.content
+            .contains("Caused by: java.lang.NullPointerException")
+    );
     assert!(res.content.contains("BUILD FAILURE"));
     assert!(res.content.contains("[RTK SmartLog omitted"));
     assert!(res.reduction_percent > 50.0);
@@ -118,12 +126,11 @@ Untracked files:
 	scratch/test_notes.txt
 "#;
     let res = compress_git_status(status_raw);
-    assert!(res
-        .content
-        .contains("[Git Status] branch: feature/new-graph"));
-    assert!(res
-        .content
-        .contains("Staged: 2, Modified: 1, Untracked: 1"));
+    assert!(
+        res.content
+            .contains("[Git Status] branch: feature/new-graph")
+    );
+    assert!(res.content.contains("Staged: 2, Modified: 1, Untracked: 1"));
     assert!(res.content.contains("src/services/graph_service.rs"));
     assert!(!res.content.contains("to unstage"));
 }
@@ -149,9 +156,10 @@ index 111..222 100644
  }
 "#;
     let res = compress_git_diff(diff_raw);
-    assert!(res
-        .content
-        .contains("Cargo.lock [Generated/Lockfile diff omitted"));
+    assert!(
+        res.content
+            .contains("Cargo.lock [Generated/Lockfile diff omitted")
+    );
     assert!(res.content.contains("println!(\"new\");"));
 }
 
@@ -170,13 +178,15 @@ fn test_compress_test_output_omits_passing_tests() {
     test_out.push_str("test result: FAILED. 2 failed; 98 passed;\n");
 
     let res = compress_test_output(&test_out);
-    assert!(res
-        .content
-        .contains("[RTK TestFilter] 98 passing tests omitted"));
+    assert!(
+        res.content
+            .contains("[RTK TestFilter] 98 passing tests omitted")
+    );
     assert!(res.content.contains("test tests::test_fail_1 ... FAILED"));
-    assert!(res
-        .content
-        .contains("panicked at 'assertion failed: 1 == 2'"));
+    assert!(
+        res.content
+            .contains("panicked at 'assertion failed: 1 == 2'")
+    );
     assert!(res.content.contains("test result: FAILED"));
     assert!(res.reduction_percent > 50.0);
 }
@@ -241,9 +251,10 @@ FAILED tests/test_basic.py::test_login - AssertionError: assert 401 == 200
 "#;
     let res = compress_pytest_output(raw);
     assert_eq!(res.level, "pytest_output");
-    assert!(res
-        .content
-        .contains("FAILED tests/test_basic.py::test_login"));
+    assert!(
+        res.content
+            .contains("FAILED tests/test_basic.py::test_login")
+    );
     assert!(res.content.contains("AssertionError: assert 401 == 200"));
     assert!(res.reduction_percent > 30.0);
 }

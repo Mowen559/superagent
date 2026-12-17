@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::llm_settings::LLMSettings;
 
-use crate::domains::model_gateway::routing::{ModelRequirements, ModelRouteRuntime};
 use crate::domains::model_gateway::health::{ProviderCircuitState, ProviderHealthRuntime};
+use crate::domains::model_gateway::routing::{ModelRequirements, ModelRouteRuntime};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -108,8 +108,11 @@ impl GatewayEvalRuntime {
             let mut expired_candidates = 0;
             let mut open_circuits = 0;
             for candidate in &route.candidates {
-                let assessment =
-                    crate::domains::model_gateway::routing::capability_assessment(&candidate.account, &settings.model, requirements);
+                let assessment = crate::domains::model_gateway::routing::capability_assessment(
+                    &candidate.account,
+                    &settings.model,
+                    requirements,
+                );
                 match assessment.evidence {
                     crate::domains::model_gateway::routing::ModelCapabilityEvidence::Verified => verified_candidates += 1,
                     crate::domains::model_gateway::routing::ModelCapabilityEvidence::Unknown => unknown_candidates += 1,
@@ -259,8 +262,8 @@ mod tests {
 
     use super::*;
     use crate::domains::model_gateway::{
-        routing::{provider_health_key, ProviderAttemptOutcome},
         health::ProviderHealthPolicy,
+        routing::{ProviderAttemptOutcome, provider_health_key},
     };
 
     fn account(id: &str, supports_tools: bool) -> LLMAccount {
@@ -302,14 +305,18 @@ mod tests {
         let settings = settings(vec![account("same", false), account("same", false)]);
         let report = GatewayEvalRuntime.evaluate(&settings, &ProviderHealthRuntime::default());
         assert!(!report.passed);
-        assert!(report
-            .findings
-            .iter()
-            .any(|finding| finding.code == "duplicate_account_id"));
-        assert!(report
-            .findings
-            .iter()
-            .any(|finding| finding.code == "missing_agent_tools_route"));
+        assert!(
+            report
+                .findings
+                .iter()
+                .any(|finding| finding.code == "duplicate_account_id")
+        );
+        assert!(
+            report
+                .findings
+                .iter()
+                .any(|finding| finding.code == "missing_agent_tools_route")
+        );
     }
 
     #[test]
@@ -337,10 +344,12 @@ mod tests {
             .unwrap();
         assert_eq!(tools.verified_candidates, 1);
         assert_eq!(tools.open_circuits, 1);
-        assert!(report
-            .findings
-            .iter()
-            .any(|finding| finding.code == "all_agent_tools_circuits_open"));
+        assert!(
+            report
+                .findings
+                .iter()
+                .any(|finding| finding.code == "all_agent_tools_circuits_open")
+        );
     }
 
     #[test]
@@ -371,9 +380,11 @@ mod tests {
         assert_eq!(tools.verified_candidates, 0);
         assert_eq!(tools.unknown_candidates, 1);
         assert_eq!(tools.expired_candidates, 1);
-        assert!(report
-            .findings
-            .iter()
-            .any(|finding| finding.code == "expired_agent_tools_capability"));
+        assert!(
+            report
+                .findings
+                .iter()
+                .any(|finding| finding.code == "expired_agent_tools_capability")
+        );
     }
 }

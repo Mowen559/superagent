@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use toml_edit::{value, DocumentMut, Item, Table};
+use toml_edit::{DocumentMut, Item, Table, value};
 
 use super::super::adapter::{
     CliConfigAdapter, CliConfigCapabilities, CliInstallation, ConfigMutationPlan,
@@ -75,7 +75,10 @@ impl CliConfigAdapter for CodexConfigAdapter {
             }
         }
 
-        let revision = format!("sha256:{}", crate::shared_kernel::crypto::sha256_str(&content));
+        let revision = format!(
+            "sha256:{}",
+            crate::shared_kernel::crypto::sha256_str(&content)
+        );
 
         Ok(EffectiveCliConfig {
             requested_model: requested_model.clone(),
@@ -138,8 +141,9 @@ impl CliConfigAdapter for CodexConfigAdapter {
 
             if let Some(p) = provider {
                 if p.is_local_proxy {
-                    let auth_token = crate::services::agent::provider_store::global_provider_store()
-                        .generate_proxy_token(provider_id);
+                    let auth_token =
+                        crate::services::agent::provider_store::global_provider_store()
+                            .generate_proxy_token(provider_id);
 
                     let proxy_provider = toml_edit::Item::Table({
                         let mut t = toml_edit::Table::new();
@@ -158,11 +162,20 @@ impl CliConfigAdapter for CodexConfigAdapter {
                     provider_table.insert("name", value(p.display_name));
                     // Resolve direct connection config based on provider's configured models_endpoint
                     let base_path = p.models_endpoint.trim_end_matches("/models");
-                    let base_url = if base_path.starts_with("http://") || base_path.starts_with("https://") {
-                        base_path.to_string()
-                    } else {
-                        format!("{}{}", hub_base_url, if base_path.is_empty() { "/v1" } else { base_path })
-                    };
+                    let base_url =
+                        if base_path.starts_with("http://") || base_path.starts_with("https://") {
+                            base_path.to_string()
+                        } else {
+                            format!(
+                                "{}{}",
+                                hub_base_url,
+                                if base_path.is_empty() {
+                                    "/v1"
+                                } else {
+                                    base_path
+                                }
+                            )
+                        };
                     provider_table.insert("base_url", value(base_url));
                     let wire_api = match p.upstream_protocol.to_uppercase().as_str() {
                         "OPENAI_RESPONSES" => "responses",
@@ -190,7 +203,11 @@ impl CliConfigAdapter for CodexConfigAdapter {
         Ok(())
     }
 
-    async fn probe(&self, install: &CliInstallation, config: &EffectiveCliConfig) -> Result<ProbeResult, SyncError> {
+    async fn probe(
+        &self,
+        install: &CliInstallation,
+        config: &EffectiveCliConfig,
+    ) -> Result<ProbeResult, SyncError> {
         // Semantic validation: ensure required fields are present
         if config.effective_base_url.is_none() || config.effective_provider.is_none() {
             return Ok(ProbeResult {
@@ -205,7 +222,8 @@ impl CliConfigAdapter for CodexConfigAdapter {
         // CLI Probe
         let cli_probe = match std::process::Command::new(&install.executable)
             .arg("--version")
-            .output() {
+            .output()
+        {
             Ok(output) if output.status.success() => "PASSED".to_string(),
             _ => "FAILED".to_string(),
         };

@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
-use crate::services::brain::context_budget::estimate_json_tokens;
 use super::events::SessionEvent;
+use crate::services::brain::context_budget::estimate_json_tokens;
 
 const DEFAULT_TRIGGER_PERCENT: usize = 55;
 pub const DEFAULT_SOFT_TRIGGER_PERCENT: usize = 60;
@@ -15,9 +15,18 @@ const MAX_EVENT_CHARS: usize = 600;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CompactionThresholdStatus {
-    Normal { used_tokens: usize, limit_tokens: usize },
-    SoftExceeded { used_tokens: usize, limit_tokens: usize },
-    HardExceeded { used_tokens: usize, limit_tokens: usize },
+    Normal {
+        used_tokens: usize,
+        limit_tokens: usize,
+    },
+    SoftExceeded {
+        used_tokens: usize,
+        limit_tokens: usize,
+    },
+    HardExceeded {
+        used_tokens: usize,
+        limit_tokens: usize,
+    },
 }
 
 impl CompactionThresholdStatus {
@@ -259,8 +268,19 @@ impl CompactionRuntime {
         });
         // Terminal receipts and persistence audits remain physical session facts
         // even when their surrounding conversational history is compacted.
-        candidate.extend(events[..keep_start].iter().filter(|e|matches!(e,
-            SessionEvent::RunStarted{..}|SessionEvent::RunFinished{..}|SessionEvent::MemoryPersistenceRecorded{..})).cloned());
+        candidate.extend(
+            events[..keep_start]
+                .iter()
+                .filter(|e| {
+                    matches!(
+                        e,
+                        SessionEvent::RunStarted { .. }
+                            | SessionEvent::RunFinished { .. }
+                            | SessionEvent::MemoryPersistenceRecorded { .. }
+                    )
+                })
+                .cloned(),
+        );
         candidate.extend_from_slice(&events[keep_start..]);
         let after_tokens = projected_tokens(&candidate);
         if after_tokens >= before_tokens {
@@ -280,7 +300,13 @@ impl CompactionRuntime {
 }
 
 fn projected_tokens(events: &[SessionEvent]) -> usize {
-    let projection = Value::Array(events.iter().filter(|e|!matches!(e,SessionEvent::MemoryPersistenceRecorded{..})).map(SessionEvent::to_llm_message).collect());
+    let projection = Value::Array(
+        events
+            .iter()
+            .filter(|e| !matches!(e, SessionEvent::MemoryPersistenceRecorded { .. }))
+            .map(SessionEvent::to_llm_message)
+            .collect(),
+    );
     estimate_json_tokens(&projection)
 }
 
@@ -323,7 +349,7 @@ fn build_checkpoint(events: &[SessionEvent], max_chars: usize) -> String {
 
 fn checkpoint_line(event: &SessionEvent) -> String {
     match event {
-        SessionEvent::MemoryPersistenceRecorded{..} => String::new(),
+        SessionEvent::MemoryPersistenceRecorded { .. } => String::new(),
         SessionEvent::RunStarted { run_id, .. } => format!("run_started: {run_id}"),
         SessionEvent::RunFinished {
             run_id,
@@ -368,11 +394,19 @@ fn checkpoint_line(event: &SessionEvent) -> String {
         SessionEvent::ToolResult { id, result } => format!(
             "tool_result: id={} result={}",
             bounded(id, 120),
-            bounded(&crate::services::brain::events::tool_result_for_model(result).to_string(), MAX_EVENT_CHARS)
+            bounded(
+                &crate::services::brain::events::tool_result_for_model(result).to_string(),
+                MAX_EVENT_CHARS
+            )
         ),
         SessionEvent::SystemWarning(text) => {
             format!("system_warning: {}", bounded(text, MAX_EVENT_CHARS))
         }
+        SessionEvent::ReflexDecisionRecorded { decision, .. } => format!(
+            "reflex_decision: code={} outcome={:?}",
+            bounded(&decision.response_code, 120),
+            decision.outcome
+        ),
         SessionEvent::SupervisorIntervention(text) => {
             format!(
                 "supervisor_intervention: {}",
@@ -386,9 +420,11 @@ fn checkpoint_line(event: &SessionEvent) -> String {
             item_ids.join(","),
             bounded(content, MAX_EVENT_CHARS)
         ),
-        SessionEvent::TraceCheckpoint { turn, snapshot_file, .. } => format!(
-            "trace_checkpoint: turn={turn} file={snapshot_file}"
-        ),
+        SessionEvent::TraceCheckpoint {
+            turn,
+            snapshot_file,
+            ..
+        } => format!("trace_checkpoint: turn={turn} file={snapshot_file}"),
     }
 }
 
@@ -516,9 +552,9 @@ mod tests {
     #[test]
     fn partitions_events_into_frozen_compress_and_active_zones() {
         let runtime = CompactionRuntime::default();
-        let mut events = vec![
-            SessionEvent::UserInput("Initial user instruction".to_string()),
-        ];
+        let mut events = vec![SessionEvent::UserInput(
+            "Initial user instruction".to_string(),
+        )];
         for i in 0..10 {
             events.push(large_thought(&format!("step-{i}")));
         }
@@ -533,6 +569,8 @@ mod tests {
         assert!(matches!(partition.frozen[0], SessionEvent::UserInput(_)));
         assert!(!partition.compress.is_empty());
         assert!(!partition.active.is_empty());
-        assert!(partition.active.iter().any(|e| matches!(e, SessionEvent::RunStarted { run_id, .. } if run_id == "active-run-1")));
+        assert!(partition.active.iter().any(
+            |e| matches!(e, SessionEvent::RunStarted { run_id, .. } if run_id == "active-run-1")
+        ));
     }
 }

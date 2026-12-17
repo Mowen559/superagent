@@ -4,14 +4,14 @@
 //! - `GET /api/openapi.json`: The machine-readable OpenAPI 3.1 specification.
 //! - `GET /api/docs`: An interactive, modern API documentation page.
 
-use std::sync::Arc;
 use axum::{
+    Json, Router,
     http::StatusCode,
     response::{Html, IntoResponse, Response},
     routing::get,
-    Json, Router,
 };
 use serde_json::Value;
+use std::sync::Arc;
 
 use crate::AppState;
 

@@ -38,7 +38,8 @@ fn hash(bytes: &[u8]) -> String {
     crate::shared_kernel::crypto::sha256_hex(bytes)
 }
 fn owner_matches(a: &SubagentHandle, b: &SubagentHandle) -> bool {
-    a.replaces_subagent_id == b.replaces_subagent_id && a.subagent_id == b.subagent_id
+    a.replaces_subagent_id == b.replaces_subagent_id
+        && a.subagent_id == b.subagent_id
         && a.parent_run_id == b.parent_run_id
         && a.parent_session_id == b.parent_session_id
         && a.workspace_path == b.workspace_path
@@ -391,7 +392,7 @@ mod tests {
     use super::*;
     fn owner(root: &Path) -> SubagentHandle {
         SubagentHandle {
-            replaces_subagent_id:None,
+            replaces_subagent_id: None,
             subagent_id: uuid::Uuid::new_v4().to_string(),
             parent_session_id: "owner".into(),
             parent_run_id: "run".into(),

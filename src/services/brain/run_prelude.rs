@@ -52,7 +52,9 @@ impl RunPrelude {
     pub fn prompt_projection(&self) -> &str {
         &self.prompt_projection
     }
-    pub fn project_note_evidence_count(&self) -> usize { self.project_note_evidence_count }
+    pub fn project_note_evidence_count(&self) -> usize {
+        self.project_note_evidence_count
+    }
 }
 
 /// Prepares one bounded, provenance-bearing context package for a Run. The
@@ -78,23 +80,28 @@ impl RunPreludeRuntime {
     pub fn prepare(&self, objective: &str) -> RunPrelude {
         let mut routes = route_objective(objective);
         let knowledge_root = crate::infrastructure::fs_path::resolve_origin_project_from_baseline(
-            std::path::Path::new(&self.project_path), &[]);
+            std::path::Path::new(&self.project_path),
+            &[],
+        );
         let knowledge_path = knowledge_root.to_string_lossy();
-        let recalled = super::project_memory::recall(&self.config, std::path::Path::new(&self.project_path), Some(objective), 5);
+        let recalled = super::project_memory::recall(
+            &self.config,
+            std::path::Path::new(&self.project_path),
+            Some(objective),
+            5,
+        );
         let memory_warning = (!recalled.warnings.is_empty()).then(|| recalled.warnings.join("; "));
         let memories = recalled.hits;
-        let mut project_note_evidence_count=0;
+        let mut project_note_evidence_count = 0;
         if !memories.is_empty() && !routes.contains(&CapabilityRoute::ProjectMemory) {
-            routes.insert(0,CapabilityRoute::ProjectMemory);
+            routes.insert(0, CapabilityRoute::ProjectMemory);
         }
         if !memories.is_empty() && !routes.contains(&CapabilityRoute::KnowledgeRetrieval) {
             routes.push(CapabilityRoute::KnowledgeRetrieval);
         }
 
         let graph_nodes = if routes.contains(&CapabilityRoute::ArchitectureGraph) {
-            let db_path = self
-                .config
-                .codebase_memory_db_path(Some(&knowledge_path));
+            let db_path = self.config.codebase_memory_db_path(Some(&knowledge_path));
             graph_service::search_nodes(&db_path.to_string_lossy(), &graph_query(objective), 8)
                 .unwrap_or_default()
         } else {
@@ -112,7 +119,11 @@ impl RunPreludeRuntime {
             );
         }
         if let Some(error) = memory_warning {
-            push_bounded(&mut projection, &format!("Project memory unavailable: {}\n", sanitize(&error, 400)), MAX_PRELUDE_CHARS);
+            push_bounded(
+                &mut projection,
+                &format!("Project memory unavailable: {}\n", sanitize(&error, 400)),
+                MAX_PRELUDE_CHARS,
+            );
         }
 
         // 1. 注入工作区宏观拓扑感知 (Workspace Topography)
@@ -125,20 +136,41 @@ impl RunPreludeRuntime {
         );
         // Preserve complete, bounded note blocks before optional inventories.
         // This count reflects actual projected history, never tool executions.
-        let mut memory_chars=0;
+        let mut memory_chars = 0;
         for hit in memories {
-            let reliability=super::project_memory::reliability(hit.context.as_ref());
-            let context=serde_json::to_string(&hit.context).unwrap_or_else(|_|"null".into());
-            let memory=hit.record;
-            let source=if !memory.source_label.trim().is_empty() {memory.source_label.clone()}
-                else if !memory.file_path.trim().is_empty() {memory.file_path.clone()} else {format!("memory:{}",memory.id)};
-            let truncated=context.chars().count()>800 || memory.summary.chars().count()>MAX_EVIDENCE_CHARS || memory.name.chars().count()>200;
-            let block=format!("<knowledge-evidence source=\"{}\" name=\"{}\" reliability=\"{}\" truncated=\"{}\">\ncontext: {}\n{}\n</knowledge-evidence>\n",
-                sanitize(&source,400),sanitize(&memory.name,200),reliability,truncated,sanitize(&context,800),sanitize(&memory.summary,MAX_EVIDENCE_CHARS));
-            let chars=block.chars().count();
-            if memory_chars+chars>2_200 || projection.chars().count()+chars>MAX_PRELUDE_CHARS {continue;}
-            projection.push_str(&block);memory_chars+=chars;
-            if hit.context.is_some() && !truncated {project_note_evidence_count+=1;}
+            let reliability = super::project_memory::reliability(hit.context.as_ref());
+            let context = serde_json::to_string(&hit.context).unwrap_or_else(|_| "null".into());
+            let memory = hit.record;
+            let source = if !memory.source_label.trim().is_empty() {
+                memory.source_label.clone()
+            } else if !memory.file_path.trim().is_empty() {
+                memory.file_path.clone()
+            } else {
+                format!("memory:{}", memory.id)
+            };
+            let truncated = context.chars().count() > 800
+                || memory.summary.chars().count() > MAX_EVIDENCE_CHARS
+                || memory.name.chars().count() > 200;
+            let block = format!(
+                "<knowledge-evidence source=\"{}\" name=\"{}\" reliability=\"{}\" truncated=\"{}\">\ncontext: {}\n{}\n</knowledge-evidence>\n",
+                sanitize(&source, 400),
+                sanitize(&memory.name, 200),
+                reliability,
+                truncated,
+                sanitize(&context, 800),
+                sanitize(&memory.summary, MAX_EVIDENCE_CHARS)
+            );
+            let chars = block.chars().count();
+            if memory_chars + chars > 2_200
+                || projection.chars().count() + chars > MAX_PRELUDE_CHARS
+            {
+                continue;
+            }
+            projection.push_str(&block);
+            memory_chars += chars;
+            if hit.context.is_some() && !truncated {
+                project_note_evidence_count += 1;
+            }
         }
         if let Some(topo) = scan_workspace_topography(root_dir) {
             let mut bounded_topo = String::new();
@@ -188,7 +220,19 @@ impl RunPreludeRuntime {
 fn route_objective(objective: &str) -> Vec<CapabilityRoute> {
     let objective = objective.to_ascii_lowercase();
     let mut routes = Vec::new();
-    if contains_any(&objective,&["约定","项目记忆","项目笔记","记录过","记住","memory","remember","convention"]) {
+    if contains_any(
+        &objective,
+        &[
+            "约定",
+            "项目记忆",
+            "项目笔记",
+            "记录过",
+            "记住",
+            "memory",
+            "remember",
+            "convention",
+        ],
+    ) {
         routes.push(CapabilityRoute::ProjectMemory);
     }
     if contains_any(
@@ -422,9 +466,13 @@ pub fn scan_workspace_topography(root: &std::path::Path) -> Option<String> {
 fn scan_recommended_skills(root: &std::path::Path, objective: &str) -> Option<String> {
     use crate::domains::agent_cognitive::capability_scout::CapabilityScout;
     let skills = CapabilityScout::scout_and_match_skills(objective, root);
-    if skills.is_empty() { return None; }
-    Some(format!("<proactively-recommended-skills>\n{}\n</proactively-recommended-skills>\n",
-        CapabilityScout::render_task_skills(objective, &skills, false)))
+    if skills.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "<proactively-recommended-skills>\n{}\n</proactively-recommended-skills>\n",
+        CapabilityScout::render_task_skills(objective, &skills, false)
+    ))
 }
 
 #[cfg(test)]
@@ -447,15 +495,24 @@ mod tests {
             rtk_bin: "unused-rtk".into(),
             sso_api_url: String::new(),
         };
-        for (scope, marker) in [(None, "GLOBAL_DECOY_MARKER"), (Some(project.to_str().unwrap()), "PROJECT_ONLY_MARKER")] {
+        for (scope, marker) in [
+            (None, "GLOBAL_DECOY_MARKER"),
+            (Some(project.to_str().unwrap()), "PROJECT_ONLY_MARKER"),
+        ] {
             let mut data = crate::models::memory::SupermemoryStoreData::default();
-            data.memories.push(serde_json::from_value(serde_json::json!({
-                "id":"canary", "name":"memory canary", "summary":marker,
-                "nodeType":"decision", "sourceLabel":"fixture"
-            })).unwrap());
-            SupermemoryStore::new(&config, scope).save_result(&data).unwrap();
+            data.memories.push(
+                serde_json::from_value(serde_json::json!({
+                    "id":"canary", "name":"memory canary", "summary":marker,
+                    "nodeType":"decision", "sourceLabel":"fixture"
+                }))
+                .unwrap(),
+            );
+            SupermemoryStore::new(&config, scope)
+                .save_result(&data)
+                .unwrap();
         }
-        let prelude = RunPreludeRuntime::new(config, project.to_string_lossy()).prepare("memory canary");
+        let prelude =
+            RunPreludeRuntime::new(config, project.to_string_lossy()).prepare("memory canary");
         assert!(prelude.prompt_projection().contains("PROJECT_ONLY_MARKER"));
         assert!(!prelude.prompt_projection().contains("GLOBAL_DECOY_MARKER"));
     }

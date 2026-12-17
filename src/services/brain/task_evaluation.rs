@@ -99,11 +99,17 @@ impl EvaluationReport {
     pub fn workflow_complete(&self, fixtures: &[EvalCase]) -> bool {
         self.results.len() == fixtures.len().min(3) * 2
             && !self.results.is_empty()
-            && fixtures.iter().take(3).all(|case| ["baseline", "enhanced"].iter().all(|variant| {
-                self.results.iter().any(|result| result.case_id == case.id
-                    && result.variant == *variant && result.status == "planned" && result.valid_plan
-                    && (case.steering.is_none() || result.steering_applied))
-            }))
+            && fixtures.iter().take(3).all(|case| {
+                ["baseline", "enhanced"].iter().all(|variant| {
+                    self.results.iter().any(|result| {
+                        result.case_id == case.id
+                            && result.variant == *variant
+                            && result.status == "planned"
+                            && result.valid_plan
+                            && (case.steering.is_none() || result.steering_applied)
+                    })
+                })
+            })
     }
 }
 
@@ -269,7 +275,11 @@ async fn evaluate_case(
         let budget = format!(
             "Shared evaluation deadline: {MAX_TURNS} model requests total, including the current request; {} requests remain including this one. Batch independent file reads and use supplied excerpts without rereading them. Submit the initial plan promptly. {} Never invent missing facts to meet the deadline.",
             MAX_TURNS + 1 - report.model_turns,
-            if case.steering.is_some() { "Reserve at least one request after the initial plan for an additional user constraint." } else { "Use plan_task once the relevant facts support the plan." },
+            if case.steering.is_some() {
+                "Reserve at least one request after the initial plan for an additional user constraint."
+            } else {
+                "Use plan_task once the relevant facts support the plan."
+            },
         );
         let system = format!(
             "This is a planning-only evaluation. Inspect relevant available workspace facts and submit a concise plan with plan_task. Use the exact relative file names in the available-file list. Do not implement code or claim an implementation is complete. Use existing conventions, observable success criteria and dependency-ordered subgoals.\n{budget}\n{revision_guidance}\n{guidance}\n{context}"
@@ -511,14 +521,20 @@ mod tests {
         assert!(!report.results[0].missing_term_checks.is_empty());
         assert!(!report.same_actual_model);
         assert!(!report.results[0].usage_reported);
-        assert!(report.workflow_complete(&cases()[..1]), "lexical scores are not workflow success");
+        assert!(
+            report.workflow_complete(&cases()[..1]),
+            "lexical scores are not workflow success"
+        );
         // Poor planning is a measured outcome, not evidence of a model change.
         for result in &mut report.results {
             result.actual_models.insert("fixture:test-model".into());
             result.status = "final_without_plan".into();
         }
         assert!(same_model(&report.results, 2));
-        assert!(!report.workflow_complete(&cases()[..1]), "successful provider traffic cannot hide unfinished planning");
+        assert!(
+            !report.workflow_complete(&cases()[..1]),
+            "successful provider traffic cannot hide unfinished planning"
+        );
         report.results[1]
             .actual_models
             .insert("fixture:different-model".into());

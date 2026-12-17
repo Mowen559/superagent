@@ -76,10 +76,19 @@ impl AssertionVerdict {
 
     pub fn summary_message(&self) -> String {
         match self {
-            Self::Passed { message, record_count, .. } => {
+            Self::Passed {
+                message,
+                record_count,
+                ..
+            } => {
                 format!("✓ 断言通过: {} (获取到 {} 条记录)", message, record_count)
             }
-            Self::Failed { reason, error_type, line_number, .. } => {
+            Self::Failed {
+                reason,
+                error_type,
+                line_number,
+                ..
+            } => {
                 if let Some(line) = line_number {
                     format!("✗ 断言失败 [{} 于行 {}]: {}", error_type, line, reason)
                 } else {
@@ -98,7 +107,11 @@ pub fn evaluate_spider_output(
     spec: &SpiderAssertionSpec,
 ) -> AssertionVerdict {
     // 1. 检查是否存在严重语法或运行时错误
-    if exit_code != 0 || stderr.contains("SyntaxError") || stderr.contains("ReferenceError") || stderr.contains("TypeError") {
+    if exit_code != 0
+        || stderr.contains("SyntaxError")
+        || stderr.contains("ReferenceError")
+        || stderr.contains("TypeError")
+    {
         let (err_type, line_num, stack) = parse_javascript_error(stderr, stdout);
         return AssertionVerdict::Failed {
             reason: if !stderr.trim().is_empty() {
@@ -133,7 +146,11 @@ pub fn evaluate_spider_output(
 
                 if arr.len() < spec.min_records {
                     return AssertionVerdict::Failed {
-                        reason: format!("解析结果条数不足：预期至少 {} 条，实际仅获取到 {} 条", spec.min_records, arr.len()),
+                        reason: format!(
+                            "解析结果条数不足：预期至少 {} 条，实际仅获取到 {} 条",
+                            spec.min_records,
+                            arr.len()
+                        ),
                         error_type: "InsufficientRecordsError".to_string(),
                         line_number: None,
                         stack_trace: None,
@@ -149,7 +166,11 @@ pub fn evaluate_spider_output(
                                 match obj.get(req_field) {
                                     None => {
                                         return AssertionVerdict::Failed {
-                                            reason: format!("第 {} 项记录缺少必填字段 '{}'", idx + 1, req_field),
+                                            reason: format!(
+                                                "第 {} 项记录缺少必填字段 '{}'",
+                                                idx + 1,
+                                                req_field
+                                            ),
                                             error_type: "MissingFieldError".to_string(),
                                             line_number: None,
                                             stack_trace: None,
@@ -159,7 +180,11 @@ pub fn evaluate_spider_output(
                                     Some(field_val) => {
                                         if !spec.allow_empty_values && is_value_empty(field_val) {
                                             return AssertionVerdict::Failed {
-                                                reason: format!("第 {} 项记录的必填字段 '{}' 提取值为空！", idx + 1, req_field),
+                                                reason: format!(
+                                                    "第 {} 项记录的必填字段 '{}' 提取值为空！",
+                                                    idx + 1,
+                                                    req_field
+                                                ),
                                                 error_type: "EmptyFieldValueError".to_string(),
                                                 line_number: None,
                                                 stack_trace: None,
@@ -296,10 +321,13 @@ mod tests {
     #[test]
     fn test_assertion_passed_with_records() {
         let spec = SpiderAssertionSpec::default();
-        let stdout = format!("__SPIDER_RESULT__: {}", json!([
-            { "title": "斗破苍穹 第1集", "url": "https://example.com/play/1" },
-            { "title": "斗破苍穹 第2集", "url": "https://example.com/play/2" }
-        ]));
+        let stdout = format!(
+            "__SPIDER_RESULT__: {}",
+            json!([
+                { "title": "斗破苍穹 第1集", "url": "https://example.com/play/1" },
+                { "title": "斗破苍穹 第2集", "url": "https://example.com/play/2" }
+            ])
+        );
 
         let verdict = evaluate_spider_output(0, &stdout, "", &spec);
         assert!(verdict.is_passed());
@@ -323,7 +351,12 @@ mod tests {
         let stderr = "SyntaxError: Unexpected token '}'\n    at eval:12:5";
         let verdict = evaluate_spider_output(1, "", stderr, &spec);
         assert!(!verdict.is_passed());
-        if let AssertionVerdict::Failed { error_type, line_number, .. } = verdict {
+        if let AssertionVerdict::Failed {
+            error_type,
+            line_number,
+            ..
+        } = verdict
+        {
             assert_eq!(error_type, "SyntaxError");
             assert_eq!(line_number, Some(12));
         }

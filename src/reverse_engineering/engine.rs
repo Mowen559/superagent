@@ -1,12 +1,12 @@
 use super::rules;
 use crate::config::runtime::RuntimeConfig;
+use crate::domains::knowledge_graph::understand_service;
+use crate::domains::model_gateway::providers::{self, LlmProvider};
 use crate::models::memory::SupermemoryRecord;
 use crate::models::reverse::*;
-use crate::domains::model_gateway::providers::{self, LlmProvider};
 use crate::services::progress::{ProgressReporter, StepStatus};
 use crate::services::supermemory_store::SupermemoryStore;
-use crate::domains::knowledge_graph::understand_service;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// Execute the full reverse engineering pipeline:
 /// extraction → project context enrichment → blueprint → tasks → persistence.
@@ -279,7 +279,8 @@ async fn extract_schema_via_llm(
     language: Option<&str>,
     project: Option<&str>,
 ) -> Result<RequirementSchema, String> {
-    let (directive, _) = crate::domains::model_gateway::providers::lang_directive(language.unwrap_or("zh-CN"));
+    let (directive, _) =
+        crate::domains::model_gateway::providers::lang_directive(language.unwrap_or("zh-CN"));
     let messages = vec![json!({
         "role": "user",
         "content": format!(

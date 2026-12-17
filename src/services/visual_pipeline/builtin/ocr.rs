@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::domains::model_gateway::providers::LlmProvider;
 
@@ -11,9 +11,8 @@ use crate::services::visual_pipeline::types::{
     TranslationProviderOutput, VisualSettings,
 };
 
-
-use super::*;
 use super::common::*;
+use super::*;
 
 #[cfg(feature = "vision-paddleocr")]
 pub struct PaddleOcrProvider {
@@ -118,7 +117,12 @@ impl OcrProvider for PaddleOcrProvider {
                     (!text.is_empty()).then_some(OcrBlock {
                         text,
                         confidence: Some(block.confidence),
-                        box_: Some(vec![block.x, block.y, block.x + block.width, block.y + block.height]),
+                        box_: Some(vec![
+                            block.x,
+                            block.y,
+                            block.x + block.width,
+                            block.y + block.height,
+                        ]),
                     })
                 })
                 .collect::<Vec<_>>();
@@ -135,7 +139,11 @@ impl OcrProvider for PaddleOcrProvider {
 }
 
 #[cfg(feature = "vision-paddleocr")]
-pub(crate) fn model_signature(detection: &Path, recognition: &Path, keys: &Path) -> Result<String, String> {
+pub(crate) fn model_signature(
+    detection: &Path,
+    recognition: &Path,
+    keys: &Path,
+) -> Result<String, String> {
     [detection, recognition, keys]
         .iter()
         .map(|path| {
@@ -155,9 +163,7 @@ pub(crate) fn model_signature(detection: &Path, recognition: &Path, keys: &Path)
 
 #[cfg(feature = "vision-rapidocr")]
 pub struct RapidOcrProvider {
-    engine: std::sync::Arc<
-        std::sync::Mutex<Option<(String, rapid_ocr_rs::RapidOcrEngine)>>,
-    >,
+    engine: std::sync::Arc<std::sync::Mutex<Option<(String, rapid_ocr_rs::RapidOcrEngine)>>>,
 }
 
 #[cfg(feature = "vision-rapidocr")]
@@ -202,18 +208,19 @@ impl OcrProvider for RapidOcrProvider {
         let recognition = PathBuf::from(settings.paddle_ocr.recognition_model_path.trim());
         let keys = PathBuf::from(settings.paddle_ocr.keys_path.trim());
         let configured = detection.is_file() && recognition.is_file() && keys.is_file();
-        
+
         let image_path = image_path.to_path_buf();
         let engine_cache = self.engine.clone();
-        
+
         tokio::task::spawn_blocking(move || {
             let signature = || -> Result<String, String> {
                 if configured {
                     [detection.as_path(), recognition.as_path(), keys.as_path()]
                         .iter()
                         .map(|path| {
-                            let metadata = std::fs::metadata(path)
-                                .map_err(|error| format!("failed to inspect {}: {error}", path.display()))?;
+                            let metadata = std::fs::metadata(path).map_err(|error| {
+                                format!("failed to inspect {}: {error}", path.display())
+                            })?;
                             let modified = metadata
                                 .modified()
                                 .ok()
@@ -228,7 +235,7 @@ impl OcrProvider for RapidOcrProvider {
                     Ok("default_auto_download".to_string())
                 }
             }()?;
-            
+
             let mut guard = engine_cache
                 .lock()
                 .map_err(|_| "RapidOCR engine cache is unavailable".to_string())?;
@@ -236,11 +243,11 @@ impl OcrProvider for RapidOcrProvider {
             if guard.as_ref().map(|(s, _)| s) != Some(&signature) {
                 let mut config = rapid_ocr_rs::EngineConfig::default();
                 config.global.use_cls = false; // Usually Paddle OCR models don't need cls unless provided
-                
+
                 let engine = if configured {
                     let keys_text = std::fs::read_to_string(&keys)
                         .map_err(|error| format!("failed to read RapidOCR keys: {error}"))?;
-                    
+
                     let sources = rapid_ocr_rs::PipelineSources {
                         det: Some(rapid_ocr_rs::ModelSource::File(&detection)),
                         cls: None,
@@ -250,62 +257,78 @@ impl OcrProvider for RapidOcrProvider {
                             text: &keys_text,
                         }),
                     };
-                    rapid_ocr_rs::RapidOcrEngine::new_with_sources(config, sources)
-                        .map_err(|error| format!("failed to initialize RapidOCR with sources: {:?}", error))?
+                    rapid_ocr_rs::RapidOcrEngine::new_with_sources(config, sources).map_err(
+                        |error| format!("failed to initialize RapidOCR with sources: {:?}", error),
+                    )?
                 } else {
-                    rapid_ocr_rs::RapidOcrEngine::new(config)
-                        .map_err(|error| format!("failed to initialize RapidOCR (auto download): {:?}", error))?
+                    rapid_ocr_rs::RapidOcrEngine::new(config).map_err(|error| {
+                        format!("failed to initialize RapidOCR (auto download): {:?}", error)
+                    })?
                 };
-                
+
                 *guard = Some((signature, engine));
             }
-            
+
             let engine = &mut guard.as_mut().unwrap().1;
-            
+
             let input = rapid_ocr_rs::OcrInput::Path(image_path);
-            let result = engine.run(input, rapid_ocr_rs::RunOptions::default())
+            let result = engine
+                .run(input, rapid_ocr_rs::RunOptions::default())
                 .map_err(|error| format!("RapidOCR recognition failed: {:?}", error))?;
 
             let blocks = match result {
-                rapid_ocr_rs::OcrResult::Full(full) => {
-                    full.lines.into_iter().zip(full.boxes.into_iter()).filter_map(|(line, bx)| {
+                rapid_ocr_rs::OcrResult::Full(full) => full
+                    .lines
+                    .into_iter()
+                    .zip(full.boxes.into_iter())
+                    .filter_map(|(line, bx)| {
                         let text = line.text.trim().to_string();
                         if text.is_empty() {
                             return None;
                         }
-                        
+
                         let x_min = bx.iter().map(|p| p[0]).fold(f32::INFINITY, |a, b| a.min(b));
                         let y_min = bx.iter().map(|p| p[1]).fold(f32::INFINITY, |a, b| a.min(b));
-                        let x_max = bx.iter().map(|p| p[0]).fold(f32::NEG_INFINITY, |a, b| a.max(b));
-                        let y_max = bx.iter().map(|p| p[1]).fold(f32::NEG_INFINITY, |a, b| a.max(b));
-                        
+                        let x_max = bx
+                            .iter()
+                            .map(|p| p[0])
+                            .fold(f32::NEG_INFINITY, |a, b| a.max(b));
+                        let y_max = bx
+                            .iter()
+                            .map(|p| p[1])
+                            .fold(f32::NEG_INFINITY, |a, b| a.max(b));
+
                         Some(OcrBlock {
                             text,
                             confidence: Some(line.score),
                             box_: Some(vec![x_min, y_min, x_max, y_max]),
                         })
-                    }).collect::<Vec<_>>()
-                }
-                rapid_ocr_rs::OcrResult::Rec(rec) => {
-                    rec.lines.into_iter().filter_map(|line| {
+                    })
+                    .collect::<Vec<_>>(),
+                rapid_ocr_rs::OcrResult::Rec(rec) => rec
+                    .lines
+                    .into_iter()
+                    .filter_map(|line| {
                         let text = line.text.trim().to_string();
                         (!text.is_empty()).then_some(OcrBlock {
                             text,
                             confidence: Some(line.score),
                             box_: None,
                         })
-                    }).collect::<Vec<_>>()
-                }
+                    })
+                    .collect::<Vec<_>>(),
                 _ => vec![],
             };
 
-            let text = blocks.iter().map(|b| b.text.as_str()).collect::<Vec<_>>().join("\n");
-            
+            let text = blocks
+                .iter()
+                .map(|b| b.text.as_str())
+                .collect::<Vec<_>>()
+                .join("\n");
+
             Ok(OcrProviderOutput { text, blocks })
         })
         .await
         .map_err(|error| format!("RapidOCR worker failed: {error}"))?
     }
 }
-
-

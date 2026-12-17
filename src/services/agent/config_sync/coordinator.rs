@@ -1,9 +1,6 @@
 use std::sync::Arc;
 
-use super::adapter::{
-    CliConfigAdapter, ProbeResult,
-    ResolvedSyncRequest, SyncError,
-};
+use super::adapter::{CliConfigAdapter, ProbeResult, ResolvedSyncRequest, SyncError};
 use super::transaction::ConfigTransactionManager;
 use serde::Serialize;
 
@@ -95,7 +92,6 @@ impl CliSyncCoordinator {
             return Err(e);
         }
 
-
         // 7. SNAPSHOT
         if let Err(e) = tx.snapshot(&files) {
             return Err(e);
@@ -109,11 +105,13 @@ impl CliSyncCoordinator {
             }
         }
 
-
         // 7. WRITE
         if let Err(write_e) = tx.commit(&plan.files_to_write) {
             if let Err(rb_e) = tx.rollback(Some(&plan.files_to_write)) {
-                return Err(SyncError::RollbackFailed(format!("Original error: {}; Rollback error: {}", write_e, rb_e)));
+                return Err(SyncError::RollbackFailed(format!(
+                    "Original error: {}; Rollback error: {}",
+                    write_e, rb_e
+                )));
             }
             return Err(write_e);
         }
@@ -123,7 +121,10 @@ impl CliSyncCoordinator {
             Ok(c) => c,
             Err(e) => {
                 if let Err(rb_e) = tx.rollback(Some(&plan.files_to_write)) {
-                    return Err(SyncError::RollbackFailed(format!("Readback error: {}; Rollback error: {}", e, rb_e)));
+                    return Err(SyncError::RollbackFailed(format!(
+                        "Readback error: {}; Rollback error: {}",
+                        e, rb_e
+                    )));
                 }
                 return Err(SyncError::ReadBackMismatch);
             }
@@ -137,7 +138,10 @@ impl CliSyncCoordinator {
             Ok(p) => p,
             Err(e) => {
                 if let Err(rb_e) = tx.rollback(Some(&plan.files_to_write)) {
-                    return Err(SyncError::RollbackFailed(format!("Probe error: {}; Rollback error: {}", e, rb_e)));
+                    return Err(SyncError::RollbackFailed(format!(
+                        "Probe error: {}; Rollback error: {}",
+                        e, rb_e
+                    )));
                 }
                 return Err(e);
             }

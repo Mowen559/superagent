@@ -23,7 +23,12 @@ pub struct DiffEntry {
 }
 
 impl DiffEntry {
-    pub fn new(path: impl Into<String>, additions: usize, deletions: usize, status: impl Into<String>) -> Self {
+    pub fn new(
+        path: impl Into<String>,
+        additions: usize,
+        deletions: usize,
+        status: impl Into<String>,
+    ) -> Self {
         Self {
             path: path.into(),
             additions,
@@ -101,7 +106,11 @@ impl TopologyDiffGrouper {
                 let will_exceed_lines = current_lines + file_lines > self.max_lines_per_group;
 
                 if !current_batch.is_empty() && (will_exceed_files || will_exceed_lines) {
-                    groups.push(self.create_group(next_group_id, &scope, std::mem::take(&mut current_batch)));
+                    groups.push(self.create_group(
+                        next_group_id,
+                        &scope,
+                        std::mem::take(&mut current_batch),
+                    ));
                     next_group_id += 1;
                     current_lines = 0;
                 }
@@ -172,7 +181,9 @@ fn estimate_group_tokens(files: &[DiffEntry]) -> usize {
     let diff_lines: usize = files.iter().map(|f| f.total_changed_lines()).sum();
     let file_count = files.len();
 
-    PROMPT_PRELUDE_TOKENS + (diff_lines * TOKENS_PER_DIFF_LINE) + (file_count * CONTEXT_OVERHEAD_PER_FILE)
+    PROMPT_PRELUDE_TOKENS
+        + (diff_lines * TOKENS_PER_DIFF_LINE)
+        + (file_count * CONTEXT_OVERHEAD_PER_FILE)
 }
 
 #[cfg(test)]
@@ -192,8 +203,16 @@ mod tests {
         let groups = grouper.group_diffs(&entries);
         // Should produce clusters based on directory scope
         assert!(groups.len() >= 3);
-        assert!(groups.iter().any(|g| g.directory_scope.contains("src/services")));
-        assert!(groups.iter().any(|g| g.directory_scope.contains("src/config")));
+        assert!(
+            groups
+                .iter()
+                .any(|g| g.directory_scope.contains("src/services"))
+        );
+        assert!(
+            groups
+                .iter()
+                .any(|g| g.directory_scope.contains("src/config"))
+        );
         assert!(groups.iter().any(|g| g.directory_scope.contains("tests")));
     }
 

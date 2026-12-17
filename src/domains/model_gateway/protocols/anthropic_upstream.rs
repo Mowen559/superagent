@@ -1,9 +1,9 @@
 use std::{io, pin::Pin};
 
 use bytes::Bytes;
-use futures::{stream::Stream, StreamExt};
-use reqwest::header::{HeaderMap, HeaderValue, CONTENT_TYPE};
-use serde_json::{json, Map, Value};
+use futures::{StreamExt, stream::Stream};
+use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderValue};
+use serde_json::{Map, Value, json};
 
 use crate::config::llm_settings::LLMSettings;
 
@@ -662,12 +662,17 @@ mod tests {
             ],
             "usage": {"input_tokens": 12, "output_tokens": 20}
         });
-        let converted = AnthropicUpstreamAdapter.response_to_standard(response).unwrap();
+        let converted = AnthropicUpstreamAdapter
+            .response_to_standard(response)
+            .unwrap();
         assert_eq!(
             converted["choices"][0]["message"]["reasoning_content"],
             "Step 1: check invariants."
         );
-        assert_eq!(converted["choices"][0]["message"]["content"], "Verified answer.");
+        assert_eq!(
+            converted["choices"][0]["message"]["content"],
+            "Verified answer."
+        );
 
         let sse_block = "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"Inspecting...\"}}";
         let mut mid = String::new();

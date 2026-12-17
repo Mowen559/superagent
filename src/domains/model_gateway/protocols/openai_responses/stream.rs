@@ -1,10 +1,10 @@
-﻿use std::{collections::BTreeMap, io, pin::Pin};
-use bytes::Bytes;
-use futures::{stream::Stream, StreamExt};
-use serde_json::{json, Map, Value};
-use uuid::Uuid;
 use super::super::sse::{append_utf8_safe, strip_sse_field, take_sse_block};
 use super::response::response_usage;
+use bytes::Bytes;
+use futures::{StreamExt, stream::Stream};
+use serde_json::{Map, Value, json};
+use std::{collections::BTreeMap, io, pin::Pin};
+use uuid::Uuid;
 
 #[derive(Default)]
 struct ResponsesStreamState {

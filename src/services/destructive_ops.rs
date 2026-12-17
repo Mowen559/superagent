@@ -17,7 +17,10 @@ impl<'a> DestructiveOps<'a> {
         kind: RepoKind,
     ) -> Result<(), String> {
         let safe_project = self.guard.project_root();
-        let safe_file = self.guard.resolve_safe(file_path).map_err(|e| format!("Security violation (file): {}", e))?;
+        let safe_file = self
+            .guard
+            .resolve_safe(file_path)
+            .map_err(|e| format!("Security violation (file): {}", e))?;
         let safe_rel_file = safe_file
             .strip_prefix(safe_project)
             .unwrap_or(&safe_file)
@@ -33,7 +36,10 @@ impl<'a> DestructiveOps<'a> {
     }
 
     pub fn shadow_rollback(&self, hash: &str) -> Result<(), String> {
-        let safe_project = self.guard.resolve_safe("").map_err(|e| format!("Security violation (project): {}", e))?;
+        let safe_project = self
+            .guard
+            .resolve_safe("")
+            .map_err(|e| format!("Security violation (project): {}", e))?;
 
         tracing::info!(
             "DESTRUCTIVE OP: shadow rollback in {} to hash {}",
@@ -44,7 +50,10 @@ impl<'a> DestructiveOps<'a> {
     }
 
     pub fn apply_patch(&self, patch_content: &str) -> Result<(), String> {
-        let safe_project = self.guard.resolve_safe("").map_err(|e| format!("Security violation (project): {}", e))?;
+        let safe_project = self
+            .guard
+            .resolve_safe("")
+            .map_err(|e| format!("Security violation (project): {}", e))?;
 
         tracing::info!(
             "DESTRUCTIVE OP: git apply patch in {}",

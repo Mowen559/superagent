@@ -47,9 +47,7 @@ impl EnvBootstrapper {
         for cmd in &candidates {
             if let Ok(output) = Command::new(cmd).arg("--version").output() {
                 if output.status.success() {
-                    let version_str = String::from_utf8_lossy(&output.stdout)
-                        .trim()
-                        .to_string();
+                    let version_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
                     let final_version = if version_str.is_empty() {
                         String::from_utf8_lossy(&output.stderr).trim().to_string()
                     } else {
@@ -79,9 +77,7 @@ impl EnvBootstrapper {
         for cmd in &candidates {
             if let Ok(output) = Command::new(cmd).arg("--version").output() {
                 if output.status.success() {
-                    let version_str = String::from_utf8_lossy(&output.stdout)
-                        .trim()
-                        .to_string();
+                    let version_str = String::from_utf8_lossy(&output.stdout).trim().to_string();
                     return DetectedRuntime {
                         kind: RuntimeKind::Node,
                         available: true,
@@ -128,12 +124,47 @@ impl EnvBootstrapper {
 
         // Python 常用标准库名单 (内置免安装)
         let stdlib: HashSet<&'static str> = [
-            "os", "sys", "re", "json", "time", "datetime", "math", "random", "urllib",
-            "hashlib", "base64", "collections", "itertools", "functools", "pathlib",
-            "shutil", "tempfile", "glob", "typing", "io", "copy", "logging", "asyncio",
-            "threading", "subprocess", "socket", "http", "ssl", "csv", "xml", "html",
-            "unittest", "argparse", "uuid", "sqlite3", "pickle", "traceback", "inspect",
-        ].into_iter().collect();
+            "os",
+            "sys",
+            "re",
+            "json",
+            "time",
+            "datetime",
+            "math",
+            "random",
+            "urllib",
+            "hashlib",
+            "base64",
+            "collections",
+            "itertools",
+            "functools",
+            "pathlib",
+            "shutil",
+            "tempfile",
+            "glob",
+            "typing",
+            "io",
+            "copy",
+            "logging",
+            "asyncio",
+            "threading",
+            "subprocess",
+            "socket",
+            "http",
+            "ssl",
+            "csv",
+            "xml",
+            "html",
+            "unittest",
+            "argparse",
+            "uuid",
+            "sqlite3",
+            "pickle",
+            "traceback",
+            "inspect",
+        ]
+        .into_iter()
+        .collect();
 
         let mut all_vec: Vec<String> = all_imports.iter().cloned().collect();
         all_vec.sort();
@@ -168,10 +199,32 @@ impl EnvBootstrapper {
 
         // Node.js 标准内置库 (免安装)
         let stdlib: HashSet<&'static str> = [
-            "fs", "path", "http", "https", "url", "crypto", "os", "events", "stream",
-            "util", "child_process", "cluster", "net", "dgram", "dns", "readline",
-            "zlib", "buffer", "assert", "querystring", "vm", "perf_hooks", "worker_threads",
-        ].into_iter().collect();
+            "fs",
+            "path",
+            "http",
+            "https",
+            "url",
+            "crypto",
+            "os",
+            "events",
+            "stream",
+            "util",
+            "child_process",
+            "cluster",
+            "net",
+            "dgram",
+            "dns",
+            "readline",
+            "zlib",
+            "buffer",
+            "assert",
+            "querystring",
+            "vm",
+            "perf_hooks",
+            "worker_threads",
+        ]
+        .into_iter()
+        .collect();
 
         let mut all_vec: Vec<String> = all_imports.iter().cloned().collect();
         all_vec.sort();
@@ -201,11 +254,16 @@ impl EnvBootstrapper {
             match kind {
                 RuntimeKind::Python => {
                     let py_cmd = runtime.binary_path.as_deref().unwrap_or("python");
-                    Some(format!("{} -m pip install --quiet {}", py_cmd, third_party.join(" ")))
+                    Some(format!(
+                        "{} -m pip install --quiet {}",
+                        py_cmd,
+                        third_party.join(" ")
+                    ))
                 }
-                RuntimeKind::Node => {
-                    Some(format!("npm install --no-audit --quiet {}", third_party.join(" ")))
-                }
+                RuntimeKind::Node => Some(format!(
+                    "npm install --no-audit --quiet {}",
+                    third_party.join(" ")
+                )),
             }
         } else {
             None

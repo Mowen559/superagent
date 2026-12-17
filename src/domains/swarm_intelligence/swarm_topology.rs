@@ -6,12 +6,12 @@
 //! 3. 拓扑自重构引擎 (Adaptive Swarm Topology Engine)：按需自适应切换 Star/Hierarchical/Mesh/Ring 拓扑；
 //! 4. 任务契约拆解与消息总线分派 (Swarm Task Decomposition & Bus Dispatching)。
 
+use crate::domains::swarm_intelligence::message_bus::{SwarmMessageBus, SwarmTaskItem};
+use crate::domains::swarm_intelligence::swarm::{SwarmNode, SwarmRole, SwarmTopology};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
-use crate::domains::swarm_intelligence::message_bus::{SwarmMessageBus, SwarmTaskItem};
-use crate::domains::swarm_intelligence::swarm::{SwarmNode, SwarmRole, SwarmTopology};
 
 /// 任务复杂度等级
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -127,7 +127,9 @@ impl SwarmTopologyEngine {
         // 逆向/风控/攻坚特征
         let is_adversarial = contains_any(
             &norm,
-            &["反爬", "逆向", "风控", "403", "captcha", "签名", "waf", "decrypt", "reverse"],
+            &[
+                "反爬", "逆向", "风控", "403", "captcha", "签名", "waf", "decrypt", "reverse",
+            ],
         );
         if is_adversarial {
             complexity_score += 0.35;
@@ -136,7 +138,16 @@ impl SwarmTopologyEngine {
         // 重构与端云协同特征
         let is_collaborative = contains_any(
             &norm,
-            &["端云协同", "重构", "解耦", "蜂群", "分布式", "跨模块", "全栈", "pipeline"],
+            &[
+                "端云协同",
+                "重构",
+                "解耦",
+                "蜂群",
+                "分布式",
+                "跨模块",
+                "全栈",
+                "pipeline",
+            ],
         );
         if is_collaborative {
             complexity_score += 0.3;
@@ -154,7 +165,11 @@ impl SwarmTopologyEngine {
             (
                 TaskComplexityLevel::CrossDomainCollaborative,
                 SwarmTopology::Hierarchical,
-                vec!["orchestration".into(), "planning".into(), "architecture".into()],
+                vec![
+                    "orchestration".into(),
+                    "planning".into(),
+                    "architecture".into(),
+                ],
                 format!(
                     "检测到跨跨域复合业务（涉及 {} 个模块），启用层级树状拓扑 (HierarchicalTopology) 统揽分派。",
                     involved_services.len()
@@ -172,7 +187,8 @@ impl SwarmTopologyEngine {
                 TaskComplexityLevel::FocusedLocal,
                 SwarmTopology::Star,
                 vec!["surgical_execution".into(), "file_edit".into()],
-                "单模块或局部聚焦任务，启用星型主从拓扑 (StarTopology)，减少通信开销快速交付。".to_string(),
+                "单模块或局部聚焦任务，启用星型主从拓扑 (StarTopology)，减少通信开销快速交付。"
+                    .to_string(),
             )
         };
 
@@ -214,7 +230,11 @@ impl SwarmTopologyEngine {
             // 1. 能力匹配度评分 (0.0 ~ 50.0 分)
             let mut matched_caps = 0;
             for req in &profile.recommended_lead_capabilities {
-                if node.capabilities.iter().any(|c| c.contains(req) || req.contains(c)) {
+                if node
+                    .capabilities
+                    .iter()
+                    .any(|c| c.contains(req) || req.contains(c))
+                {
                     matched_caps += 1;
                 }
             }
@@ -241,7 +261,8 @@ impl SwarmTopologyEngine {
                 _ => 2.0,
             };
 
-            let total_score = capability_match_score + role_bonus + load_factor_score + status_readiness_score;
+            let total_score =
+                capability_match_score + role_bonus + load_factor_score + status_readiness_score;
 
             candidate_scores.push(CandidateElectionScore {
                 node_id: node.id.clone(),
@@ -254,7 +275,11 @@ impl SwarmTopologyEngine {
         }
 
         // 按得分倒序排序
-        candidate_scores.sort_by(|a, b| b.total_score.partial_cmp(&a.total_score).unwrap_or(std::cmp::Ordering::Equal));
+        candidate_scores.sort_by(|a, b| {
+            b.total_score
+                .partial_cmp(&a.total_score)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
 
         let winner = candidate_scores
             .first()
@@ -263,8 +288,12 @@ impl SwarmTopologyEngine {
         let term_id = format!("term-{}", &uuid::Uuid::new_v4().to_string()[..8]);
         let election_reason = format!(
             "节点 '{}' ({}) 以综合最高分 {:.1} 分当选新任 Lead Agent。优势：能力契合度 {:.1}，负载加权 {:.1}，状态就绪 {:.1}。",
-            winner.node_name, winner.node_id, winner.total_score,
-            winner.capability_match_score, winner.load_factor_score, winner.status_readiness_score
+            winner.node_name,
+            winner.node_id,
+            winner.total_score,
+            winner.capability_match_score,
+            winner.load_factor_score,
+            winner.status_readiness_score
         );
 
         Ok(ElectionReceipt {
@@ -278,7 +307,10 @@ impl SwarmTopologyEngine {
     }
 
     /// 自动将复合任务拆解为带契约依赖的蜂群子任务流
-    pub fn decompose_task(parent_task_id: &str, profile: &TaskTopologyProfile) -> Vec<SwarmSubTask> {
+    pub fn decompose_task(
+        parent_task_id: &str,
+        profile: &TaskTopologyProfile,
+    ) -> Vec<SwarmSubTask> {
         let mut subtasks = Vec::new();
         let now = Utc::now();
 
@@ -433,10 +465,21 @@ mod tests {
         let profile = SwarmTopologyEngine::profile_task(prompt);
 
         assert!(profile.complexity_score >= 0.5);
-        assert_eq!(profile.complexity_level, TaskComplexityLevel::CrossDomainCollaborative);
+        assert_eq!(
+            profile.complexity_level,
+            TaskComplexityLevel::CrossDomainCollaborative
+        );
         assert_eq!(profile.recommended_topology, SwarmTopology::Hierarchical);
-        assert!(profile.involved_services.contains(&"engine-service".to_string()));
-        assert!(profile.involved_services.contains(&"scraper-service".to_string()));
+        assert!(
+            profile
+                .involved_services
+                .contains(&"engine-service".to_string())
+        );
+        assert!(
+            profile
+                .involved_services
+                .contains(&"scraper-service".to_string())
+        );
     }
 
     #[test]
@@ -444,9 +487,16 @@ mod tests {
         let prompt = "分析抖音网页端 403 Forbidden 报错，反爬风控签名生成与 JS 逆向解密";
         let profile = SwarmTopologyEngine::profile_task(prompt);
 
-        assert_eq!(profile.complexity_level, TaskComplexityLevel::DeepAdversarialExploration);
+        assert_eq!(
+            profile.complexity_level,
+            TaskComplexityLevel::DeepAdversarialExploration
+        );
         assert_eq!(profile.recommended_topology, SwarmTopology::Mesh);
-        assert!(profile.recommended_lead_capabilities.contains(&"reverse_engineering".to_string()));
+        assert!(
+            profile
+                .recommended_lead_capabilities
+                .contains(&"reverse_engineering".to_string())
+        );
     }
 
     #[test]
@@ -474,7 +524,11 @@ mod tests {
                 name: "Architect Prime".to_string(),
                 role: SwarmRole::Architect,
                 status: "idle".to_string(),
-                capabilities: vec!["orchestration".into(), "planning".into(), "architecture".into()],
+                capabilities: vec![
+                    "orchestration".into(),
+                    "planning".into(),
+                    "architecture".into(),
+                ],
                 load: 0.05,
                 last_active: Utc::now(),
                 model_override: None,
@@ -510,7 +564,9 @@ mod tests {
         assert_eq!(subtasks.len(), 3);
 
         let bus = Arc::new(LocalQueueBus::default());
-        let count = SwarmTopologyEngine::dispatch_subtasks_via_bus(&subtasks, bus.clone()).await.unwrap();
+        let count = SwarmTopologyEngine::dispatch_subtasks_via_bus(&subtasks, bus.clone())
+            .await
+            .unwrap();
         assert_eq!(count, 3);
 
         // 验证消息已投递至总线

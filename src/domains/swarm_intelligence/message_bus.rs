@@ -3,10 +3,10 @@
 //! 支持点对点任务分发 (Competing Consumers)、主题扇出广播 (Topic Pub/Sub)、
 //! 任务租约超时机制与死信队列 (DLQ)。
 
-use std::collections::HashMap;
-use std::sync::{Arc, RwLock};
 use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::sync::{Arc, RwLock};
 use tokio::sync::broadcast;
 
 use super::swarm_channel::ChannelMessage;
@@ -27,7 +27,11 @@ pub struct SwarmTaskItem {
 }
 
 impl SwarmTaskItem {
-    pub fn new(queue: impl Into<String>, target_role: impl Into<String>, payload: serde_json::Value) -> Self {
+    pub fn new(
+        queue: impl Into<String>,
+        target_role: impl Into<String>,
+        payload: serde_json::Value,
+    ) -> Self {
         Self {
             task_id: format!("tsk-{}", &uuid::Uuid::new_v4().to_string()[..8]),
             queue: queue.into(),
@@ -69,7 +73,11 @@ pub trait SwarmMessageBus: Send + Sync {
     async fn enqueue_task(&self, queue: &str, task: SwarmTaskItem) -> Result<String, String>;
 
     /// 从工作队列拉取待处理任务（自动附带租约锁定，防止并发重入）
-    async fn poll_task(&self, queue: &str, lease_secs: u64) -> Result<Option<SwarmTaskItem>, String>;
+    async fn poll_task(
+        &self,
+        queue: &str,
+        lease_secs: u64,
+    ) -> Result<Option<SwarmTaskItem>, String>;
 
     /// 确认任务成功处理完毕（从队列中彻底移除）
     async fn ack_task(&self, queue: &str, task_id: &str) -> Result<(), String>;
@@ -167,7 +175,11 @@ impl SwarmMessageBus for LocalQueueBus {
         Ok(task_id)
     }
 
-    async fn poll_task(&self, queue: &str, lease_secs: u64) -> Result<Option<SwarmTaskItem>, String> {
+    async fn poll_task(
+        &self,
+        queue: &str,
+        lease_secs: u64,
+    ) -> Result<Option<SwarmTaskItem>, String> {
         let mut map = self.queues.write().unwrap();
         let storage = map.entry(queue.to_string()).or_default();
         let now = Utc::now();
@@ -335,8 +347,10 @@ mod tests {
         let q_name = "swarm.worker.coder";
 
         // 1. 入队高优先级任务
-        let task_low = SwarmTaskItem::new(q_name, "coder", serde_json::json!({ "step": 1 })).with_priority(1);
-        let task_high = SwarmTaskItem::new(q_name, "coder", serde_json::json!({ "step": 2 })).with_priority(10);
+        let task_low =
+            SwarmTaskItem::new(q_name, "coder", serde_json::json!({ "step": 1 })).with_priority(1);
+        let task_high =
+            SwarmTaskItem::new(q_name, "coder", serde_json::json!({ "step": 2 })).with_priority(10);
 
         bus.enqueue_task(q_name, task_low).await.unwrap();
         bus.enqueue_task(q_name, task_high).await.unwrap();

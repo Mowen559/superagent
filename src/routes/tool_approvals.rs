@@ -1,11 +1,11 @@
-use crate::services::brain::tool_approval_store::{ToolApprovalRecord, ToolApprovalStore};
 use crate::AppState;
+use crate::services::brain::tool_approval_store::{ToolApprovalRecord, ToolApprovalStore};
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::io;
 use std::sync::Arc;
 
@@ -17,7 +17,10 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/api/tool-approvals/session-rules", get(list_session_rules))
         .route("/api/tool-approvals/{id}", get(get_approval))
         .route("/api/tool-approvals/{id}/approve", post(approve))
-        .route("/api/tool-approvals/{id}/approve-session", post(approve_session))
+        .route(
+            "/api/tool-approvals/{id}/approve-session",
+            post(approve_session),
+        )
         .route("/api/tool-approvals/{id}/deny", post(deny))
         .route("/api/tool-approvals/{id}/revoke", post(revoke_session_rule))
 }
@@ -93,7 +96,10 @@ async fn revoke_session_rule(
 }
 
 async fn list_session_rules(State(state): State<Arc<AppState>>) -> Result<Json<Value>, ApiError> {
-    let rules = state.approval_store.list_session_rules().map_err(store_error)?;
+    let rules = state
+        .approval_store
+        .list_session_rules()
+        .map_err(store_error)?;
     Ok(Json(json!({ "rules": rules, "count": rules.len() })))
 }
 
@@ -153,7 +159,7 @@ fn not_found() -> ApiError {
 mod tests {
     use super::*;
     use crate::services::brain::tool_policy::ToolRisk;
-    use axum::body::{to_bytes, Body};
+    use axum::body::{Body, to_bytes};
     use axum::http::Request;
     use serde_json::json;
     use tempfile::tempdir;

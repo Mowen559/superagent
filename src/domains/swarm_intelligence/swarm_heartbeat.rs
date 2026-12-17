@@ -106,7 +106,8 @@ impl SwarmHeartbeatMonitor {
 
         // 判定是否需要主动唤醒中枢智能体大脑
         // 条件：存在未处理的求助阻断，或者有工蜂假死需要重新派工
-        let needs_brain_awakening = !zombie_nodes.is_empty() || !urgent_blockers_empty(&urgent_blocker_summaries);
+        let needs_brain_awakening =
+            !zombie_nodes.is_empty() || !urgent_blockers_empty(&urgent_blocker_summaries);
 
         let active_nodes = nodes
             .values()

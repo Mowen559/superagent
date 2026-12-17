@@ -1,4 +1,4 @@
-﻿use serde_json::{json, Value};
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 pub(crate) fn response_usage(usage: Option<&Value>) -> Value {
@@ -89,4 +89,3 @@ fn response_message(text: &str) -> Value {
         "content": [{"type": "output_text", "text": text, "annotations": []}],
     })
 }
-

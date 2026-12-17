@@ -95,4 +95,3 @@ pub fn global_provider_store() -> &'static ProviderStore {
     static STORE: OnceLock<ProviderStore> = OnceLock::new();
     STORE.get_or_init(ProviderStore::new)
 }
-

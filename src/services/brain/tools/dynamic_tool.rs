@@ -130,7 +130,7 @@ impl ToolExecutor for DynamicScriptTool {
                 Some(_) => {
                     break child
                         .wait_with_output()
-                        .map_err(|e| format!("Failed to collect dynamic tool output: {}", e))?
+                        .map_err(|e| format!("Failed to collect dynamic tool output: {}", e))?;
                 }
                 None if Instant::now() >= deadline => {
                     let _ = child.kill();

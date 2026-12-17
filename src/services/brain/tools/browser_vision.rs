@@ -1,7 +1,7 @@
 use crate::domains::agent_cognitive::executor::ToolExecutor;
 use crate::domains::multimodal::browser_driver::BrowserDriver;
 use crate::domains::multimodal::vision_verifier::VisionVerifier;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 pub struct BrowserVisionTool {
@@ -47,11 +47,23 @@ impl ToolExecutor for BrowserVisionTool {
     }
 
     fn execute(&self, args: Value) -> Result<Value, String> {
-        let url_str = args.get("Url").and_then(|v| v.as_str()).ok_or("Missing 'Url'")?;
-        let instruction = args.get("Instruction").and_then(|v| v.as_str()).ok_or("Missing 'Instruction'")?;
-        let _visible = args.get("Visible").and_then(|v| v.as_bool()).unwrap_or(false);
+        let url_str = args
+            .get("Url")
+            .and_then(|v| v.as_str())
+            .ok_or("Missing 'Url'")?;
+        let instruction = args
+            .get("Instruction")
+            .and_then(|v| v.as_str())
+            .ok_or("Missing 'Instruction'")?;
+        let _visible = args
+            .get("Visible")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
 
-        eprintln!("\x1b[36m[BrowserVision] ?? Surfing to {} to check UI...\x1b[0m", url_str);
+        eprintln!(
+            "\x1b[36m[BrowserVision] ?? Surfing to {} to check UI...\x1b[0m",
+            url_str
+        );
 
         // TODO: Map visible flag to BrowserDriver when supported.
         let verifier = VisionVerifier::new(self.driver.clone());
@@ -61,7 +73,9 @@ impl ToolExecutor for BrowserVisionTool {
             tokio::runtime::Handle::current().block_on(async {
                 // Here it just generates the payload.
                 // In a complete implementation, it would dispatch this payload to the model_gateway's Vision model.
-                verifier.prepare_verification_payload(url_str, instruction).await
+                verifier
+                    .prepare_verification_payload(url_str, instruction)
+                    .await
             })
         });
 
@@ -73,9 +87,8 @@ impl ToolExecutor for BrowserVisionTool {
                     "status": "success",
                     "mock_analysis": format!("Screenshot taken and analyzed for '{}'. In real execution, this returns the Vision model's critique.", instruction)
                 }))
-            },
+            }
             Err(e) => Err(format!("Vision Tool Error: {}", e)),
         }
     }
 }
-

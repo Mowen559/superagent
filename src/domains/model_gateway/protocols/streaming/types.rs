@@ -12,10 +12,9 @@ use futures::stream::{Stream, StreamExt};
 
 use serde::{Deserialize, Serialize};
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use std::collections::{HashMap, HashSet};
-
 
 use super::*;
 
@@ -145,4 +144,3 @@ pub(crate) struct ToolBlockState {
 /// 鏃犻檺绌虹櫧 bug 鐨勮繛缁绌虹櫧瀛楃﹂槇?
 
 pub(crate) const INFINITE_WHITESPACE_THRESHOLD: usize = 500;
-

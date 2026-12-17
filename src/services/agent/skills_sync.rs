@@ -1,9 +1,9 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
+use super::AgentKind;
 use super::discovery::get_agent_discovery_spec;
 use super::skills::{AgentsLockInfo, DetectedSkill};
-use super::AgentKind;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

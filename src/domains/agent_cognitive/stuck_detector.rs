@@ -1,5 +1,5 @@
-use std::collections::VecDeque;
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum StuckReason {
@@ -11,9 +11,13 @@ pub enum StuckReason {
 impl std::fmt::Display for StuckReason {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::ConsecutiveIdenticalFailure(tool) => write!(f, "Consecutive identical tool failure for '{}'", tool),
+            Self::ConsecutiveIdenticalFailure(tool) => {
+                write!(f, "Consecutive identical tool failure for '{}'", tool)
+            }
             Self::NoProgressLoop(tool) => write!(f, "No-progress execution loop for '{}'", tool),
-            Self::HighErrorFrequency(count) => write!(f, "High error frequency ({}/5 recent calls failed)", count),
+            Self::HighErrorFrequency(count) => {
+                write!(f, "High error frequency ({}/5 recent calls failed)", count)
+            }
         }
     }
 }
@@ -85,7 +89,12 @@ impl StuckDetector {
         }
 
         // 1. Check for consecutive identical failures
-        let recent = self.call_history.iter().rev().take(self.identical_threshold).collect::<Vec<_>>();
+        let recent = self
+            .call_history
+            .iter()
+            .rev()
+            .take(self.identical_threshold)
+            .collect::<Vec<_>>();
         if recent.len() >= self.identical_threshold {
             let first = &recent[0];
             let all_identical_failures = recent.iter().all(|r| {
@@ -107,7 +116,10 @@ impl StuckDetector {
         if len >= 4 {
             let recent_4 = self.call_history.iter().rev().take(4).collect::<Vec<_>>();
             let first = &recent_4[0];
-            if recent_4.iter().all(|r| r.tool_name == first.tool_name && r.args_hash == first.args_hash) {
+            if recent_4
+                .iter()
+                .all(|r| r.tool_name == first.tool_name && r.args_hash == first.args_hash)
+            {
                 return StuckState::StuckDetected {
                     reason: StuckReason::NoProgressLoop(first.tool_name.clone()),
                     suggested_action: format!(
@@ -148,8 +160,14 @@ mod tests {
     #[test]
     fn test_normal_behavior() {
         let mut detector = StuckDetector::default();
-        assert_eq!(detector.record_call("read_file", "{\"path\": \"a.txt\"}", true), StuckState::Normal);
-        assert_eq!(detector.record_call("grep_search", "{\"pattern\": \"foo\"}", true), StuckState::Normal);
+        assert_eq!(
+            detector.record_call("read_file", "{\"path\": \"a.txt\"}", true),
+            StuckState::Normal
+        );
+        assert_eq!(
+            detector.record_call("grep_search", "{\"pattern\": \"foo\"}", true),
+            StuckState::Normal
+        );
     }
 
     #[test]
@@ -160,7 +178,10 @@ mod tests {
         let res = detector.record_call("run_command", "{\"cmd\": \"cargo test\"}", false);
         match res {
             StuckState::StuckDetected { reason, .. } => {
-                assert!(matches!(reason, StuckReason::ConsecutiveIdenticalFailure(_)));
+                assert!(matches!(
+                    reason,
+                    StuckReason::ConsecutiveIdenticalFailure(_)
+                ));
             }
             _ => panic!("Expected StuckDetected"),
         }
@@ -172,7 +193,10 @@ mod tests {
         detector.record_call("run_command", "{\"cmd\": \"cargo test\"}", false);
         detector.record_call("run_command", "{\"cmd\": \"cargo test\"}", false);
         detector.reset();
-        assert_eq!(detector.record_call("run_command", "{\"cmd\": \"cargo test\"}", false), StuckState::Normal);
+        assert_eq!(
+            detector.record_call("run_command", "{\"cmd\": \"cargo test\"}", false),
+            StuckState::Normal
+        );
     }
 
     #[test]
@@ -180,7 +204,10 @@ mod tests {
         let mut detector = StuckDetector::new(10, 2);
         for file in ["a.rs", "b.rs", "c.rs", "d.rs"] {
             let args = format!("{{\"AbsolutePath\":\"{file}\"}}");
-            assert_eq!(detector.record_call("view_file", &args, true), StuckState::Normal);
+            assert_eq!(
+                detector.record_call("view_file", &args, true),
+                StuckState::Normal
+            );
         }
     }
 }

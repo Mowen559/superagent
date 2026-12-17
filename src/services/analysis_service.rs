@@ -1,19 +1,21 @@
 use crate::config::app_paths::AppPaths;
 use crate::config::runtime::RuntimeConfig;
+use crate::domains::knowledge_graph::understand_service;
+use crate::domains::knowledge_graph::understanding_cache::UnderstandingCache;
+use crate::domains::model_gateway::providers::LlmProvider;
+use crate::domains::project_management::project_inventory::{
+    InventoryLimits, ProjectInventory, inspect_project,
+};
+use crate::domains::project_management::task_manager::TaskManager;
 use crate::models::memory::SupermemoryRecord;
 use crate::models::task::{Task, TaskStatus};
 use crate::services::agent::AgentMessage;
-use crate::domains::model_gateway::providers::LlmProvider;
-use crate::domains::project_management::project_inventory::{inspect_project, InventoryLimits, ProjectInventory};
 use crate::services::supermemory_store::SupermemoryStore;
-use crate::domains::project_management::task_manager::TaskManager;
-use crate::domains::knowledge_graph::understand_service;
-use crate::domains::knowledge_graph::understanding_cache::UnderstandingCache;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
@@ -168,8 +170,16 @@ async fn run_analysis(
         &format!("Starting code graph indexing for {project_path}"),
     );
 
-    let indexer_paths=match crate::services::indexer_paths::IndexerPaths::prepare(&project_root,&cache_dir,&executable){
-        Ok(paths)=>paths,Err(error)=>{fail_task(&task_manager,&task_id,error);return;}
+    let indexer_paths = match crate::services::indexer_paths::IndexerPaths::prepare(
+        &project_root,
+        &cache_dir,
+        &executable,
+    ) {
+        Ok(paths) => paths,
+        Err(error) => {
+            fail_task(&task_manager, &task_id, error);
+            return;
+        }
     };
     let payload = json!({ "repo_path": indexer_paths.project }).to_string();
     let mut child = match Command::new(&executable)
@@ -297,7 +307,11 @@ async fn run_analysis(
     let published = match indexer_paths.publish(&db_path) {
         Ok(index) => index,
         Err(error) => {
-            fail_task(&task_manager, &task_id, format!("Graph publication failed: {error}"));
+            fail_task(
+                &task_manager,
+                &task_id,
+                format!("Graph publication failed: {error}"),
+            );
             return;
         }
     };
@@ -373,7 +387,10 @@ async fn run_analysis(
 
     let mut warnings = Vec::new();
     if published.invalid_edge_metadata != 0 {
-        warnings.push(format!("{} graph edges have invalid indexer metadata; relation endpoints were preserved", published.invalid_edge_metadata));
+        warnings.push(format!(
+            "{} graph edges have invalid indexer metadata; relation endpoints were preserved",
+            published.invalid_edge_metadata
+        ));
     }
     if inventory.truncated {
         warnings.push("Project inventory or fingerprint reached a configured bound".to_string());
@@ -782,7 +799,11 @@ mod tests {
     fn write_success_indexer(root: &Path) -> PathBuf {
         use std::os::unix::fs::PermissionsExt;
         let path = root.join("success-indexer.sh");
-        fs::write(&path, "#!/bin/sh\ncp \"$(dirname \"$0\")/fixture.db\" \"$CBM_CACHE_DIR/fixture.db\"\n").unwrap();
+        fs::write(
+            &path,
+            "#!/bin/sh\ncp \"$(dirname \"$0\")/fixture.db\" \"$CBM_CACHE_DIR/fixture.db\"\n",
+        )
+        .unwrap();
         let mut permissions = fs::metadata(&path).unwrap().permissions();
         permissions.set_mode(0o755);
         fs::set_permissions(&path, permissions).unwrap();

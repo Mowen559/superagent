@@ -24,7 +24,10 @@ impl CostCalculator {
                 (0.15, 0.60, 0.075, 0.15)
             } else if name.starts_with("gpt-4o") {
                 (5.0, 15.0, 2.50, 5.0)
-            } else if name.starts_with("gemini-1.5-pro") || name.starts_with("gemini-2.5-pro") || name.starts_with("gemini-3.1-pro") {
+            } else if name.starts_with("gemini-1.5-pro")
+                || name.starts_with("gemini-2.5-pro")
+                || name.starts_with("gemini-3.1-pro")
+            {
                 (3.50, 10.50, 0.0, 0.0)
             } else if name.starts_with("gemini-1.5-flash")
                 || name.starts_with("gemini-2.0-flash")

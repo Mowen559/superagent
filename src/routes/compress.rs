@@ -2,13 +2,17 @@
 //! file to its structural skeleton (imports + signatures + types), cutting the
 //! tokens that downstream LLM calls would otherwise spend.
 
+use crate::AppState;
+use crate::domains::token_compression;
 use crate::domains::token_compression::FilterLevel;
 use crate::services::file_service;
-use crate::domains::token_compression;
-use crate::AppState;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::{extract::State, routing::{get, post}, Json, Router};
+use axum::{
+    Json, Router,
+    extract::State,
+    routing::{get, post},
+};
 use serde::Deserialize;
 use serde_json::json;
 use std::str::FromStr;
@@ -47,35 +51,40 @@ pub struct CompressPipelineRequest {
     pub custom_rule: Option<crate::services::pipeline_filter::PipelineRule>,
 }
 
-async fn compress_pipeline(
-    Json(body): Json<CompressPipelineRequest>,
-) -> Response {
+async fn compress_pipeline(Json(body): Json<CompressPipelineRequest>) -> Response {
     let rule = if let Some(custom) = body.custom_rule {
         custom
     } else if let Some(ref name) = body.rule_name {
-        match crate::services::pipeline_filter::get_builtin_rules().iter().find(|r| r.name == *name) {
+        match crate::services::pipeline_filter::get_builtin_rules()
+            .iter()
+            .find(|r| r.name == *name)
+        {
             Some(r) => r.clone(),
             None => {
                 return (
                     StatusCode::BAD_REQUEST,
                     Json(json!({ "error": format!("Built-in rule '{}' not found", name) })),
-                ).into_response();
+                )
+                    .into_response();
             }
         }
     } else {
         return (
             StatusCode::BAD_REQUEST,
             Json(json!({ "error": "Either rule_name or custom_rule must be specified" })),
-        ).into_response();
+        )
+            .into_response();
     };
 
-    let filtered = crate::services::pipeline_filter::PipelineFilterEngine::filter(&body.output, &rule);
+    let filtered =
+        crate::services::pipeline_filter::PipelineFilterEngine::filter(&body.output, &rule);
     Json(json!({
         "rule": rule.name,
         "originalBytes": body.output.len(),
         "compressedBytes": filtered.len(),
         "content": filtered,
-    })).into_response()
+    }))
+    .into_response()
 }
 
 async fn get_compress_stats() -> Response {
@@ -83,9 +92,7 @@ async fn get_compress_stats() -> Response {
     Json(stats).into_response()
 }
 
-async fn compress_command(
-    Json(body): Json<CompressCommandRequest>,
-) -> Response {
+async fn compress_command(Json(body): Json<CompressCommandRequest>) -> Response {
     let result = crate::domains::token_compression::compress_by_command(&body.cmd, &body.output);
     Json(result).into_response()
 }
@@ -98,7 +105,7 @@ async fn compress(
         Some(s) => match FilterLevel::from_str(s) {
             Ok(l) => l,
             Err(e) => {
-                return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response()
+                return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response();
             }
         },
         None => FilterLevel::Aggressive,
@@ -116,7 +123,7 @@ async fn compress(
                     StatusCode::BAD_REQUEST,
                     Json(json!({ "error": "Provide either `content`, or `project`+`path`" })),
                 )
-                    .into_response()
+                    .into_response();
             }
         };
         let path = match body.path {
@@ -126,7 +133,7 @@ async fn compress(
                     StatusCode::BAD_REQUEST,
                     Json(json!({ "error": "Missing path" })),
                 )
-                    .into_response()
+                    .into_response();
             }
         };
         match file_service::read_file_content(&project, &path) {
@@ -138,4 +145,3 @@ async fn compress(
     let result = token_compression::compress(&content, &hint, level);
     Json(result).into_response()
 }
-

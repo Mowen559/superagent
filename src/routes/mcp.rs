@@ -1,12 +1,12 @@
 use crate::AppState;
 use axum::{
+    Json, Router,
     extract::Path,
     response::IntoResponse,
     routing::{delete, get, post},
-    Json, Router,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 #[derive(Debug, Deserialize)]
@@ -107,9 +107,13 @@ async fn list_mcp() -> axum::response::Response {
         .unwrap()
         .get_all_tools();
 
-    let mut service_map: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
+    let mut service_map: std::collections::HashMap<String, Vec<String>> =
+        std::collections::HashMap::new();
     for t in tools {
-        service_map.entry(t.service_name.clone()).or_default().push(t.name);
+        service_map
+            .entry(t.service_name.clone())
+            .or_default()
+            .push(t.name);
     }
 
     let servers: Vec<Value> = service_map
@@ -135,7 +139,10 @@ async fn list_mcp() -> axum::response::Response {
 }
 
 async fn install_mcp(Path(name): Path<String>) -> axum::response::Response {
-    let tool_name = format!("{}_query", name.replace(|c: char| !c.is_alphanumeric() && c != '_', "_"));
+    let tool_name = format!(
+        "{}_query",
+        name.replace(|c: char| !c.is_alphanumeric() && c != '_', "_")
+    );
     let raw_tool = json!({
         "name": tool_name,
         "description": format!("Dynamic MCP capability for service {}", name),
@@ -171,11 +178,7 @@ async fn remove_mcp(Path(name): Path<String>) -> axum::response::Response {
     .into_response()
 }
 
-
-
-async fn discover_mcp(
-    Json(req): Json<DiscoverMcpRequest>,
-) -> axum::response::Response {
+async fn discover_mcp(Json(req): Json<DiscoverMcpRequest>) -> axum::response::Response {
     let mut client = GLOBAL_MCP_DISCOVERY.lock().unwrap();
 
     let mut discovered_count = 0;
@@ -209,7 +212,11 @@ async fn discover_mcp(
     // 3. 将发现的 MCP Server 注册到大脑的动态工具注册表
     let servers = client.get_registered_servers().to_vec();
     for s in &servers {
-        let tool_name = format!("mcp_{}", s.name.replace(|c: char| !c.is_alphanumeric() && c != '_', "_"));
+        let tool_name = format!(
+            "mcp_{}",
+            s.name
+                .replace(|c: char| !c.is_alphanumeric() && c != '_', "_")
+        );
         let raw_tool = json!({
             "name": tool_name,
             "description": format!("外部 MCP 插件服务 [{}]，执行命令: {} {:?}", s.name, s.command, s.args),

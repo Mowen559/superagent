@@ -1,20 +1,19 @@
+use crate::AppState;
 use crate::config::llm_settings;
 use crate::domains::model_gateway::capabilities::{
-    apply_discovery_report, plan_recertification_for_account, CapabilityDiscoveryError,
-    CapabilityDiscoveryErrorKind, CapabilityDiscoveryRequest, ProviderCapabilityRuntime,
+    CapabilityDiscoveryError, CapabilityDiscoveryErrorKind, CapabilityDiscoveryRequest,
+    ProviderCapabilityRuntime, apply_discovery_report, plan_recertification_for_account,
 };
-use crate::AppState;
 use axum::{
+    Json, Router,
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
     response::IntoResponse,
     routing::{delete, get, post, put},
-    Json, Router,
 };
 use serde::Deserialize;
 use serde_json::json;
 use std::sync::Arc;
-
 
 pub mod accounts;
 pub mod capabilities;
@@ -32,9 +31,9 @@ pub(crate) use persona::{get_persona, put_persona, reset_persona};
 use routing::update_routing;
 
 #[cfg(test)]
-pub(crate) use types::require_capability_discovery_header;
-#[cfg(test)]
 pub(crate) use llm::{redacted_settings_value, restore_redacted_secrets};
+#[cfg(test)]
+pub(crate) use types::require_capability_discovery_header;
 
 #[cfg(test)]
 mod tests;
@@ -45,15 +44,8 @@ pub fn router() -> Router<Arc<AppState>> {
             "/api/settings/llm",
             get(get_llm_settings).put(put_llm_settings),
         )
-        .route(
-            "/api/settings/persona",
-            get(get_persona).put(put_persona),
-        )
-        .route(
-            "/api/settings/persona/reset",
-            post(reset_persona),
-        )
-
+        .route("/api/settings/persona", get(get_persona).put(put_persona))
+        .route("/api/settings/persona/reset", post(reset_persona))
         .route("/api/settings/models_fetch", get(fetch_models))
         .route(
             "/api/settings/llm/capabilities/discover",
@@ -74,6 +66,4 @@ pub fn router() -> Router<Arc<AppState>> {
         .merge(logs::router())
 }
 
-
 pub mod logs;
-

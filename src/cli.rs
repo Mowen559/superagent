@@ -19,6 +19,15 @@ pub enum Commands {
         #[arg(long)]
         project: Option<std::path::PathBuf>,
     },
+    /// Evaluate one registered structured reflex event without model inference.
+    Reflex {
+        /// JSON file to read; when omitted, read one JSON document from stdin.
+        #[arg(long)]
+        input: Option<std::path::PathBuf>,
+        /// Session ledger identity; must match the event context.
+        #[arg(long)]
+        session_id: Option<String>,
+    },
     /// Build and validate the real native graph for a project (no model calls).
     Index {
         #[arg(long)]
@@ -94,6 +103,11 @@ pub enum Commands {
     Task {
         #[command(subcommand)]
         command: TaskCommand,
+    },
+    /// Validate and activate local symbolic knowledge packages.
+    Knowledge {
+        #[command(subcommand)]
+        command: KnowledgeCommand,
     },
     /// Configuration operations
     Config {
@@ -177,6 +191,22 @@ pub enum TaskCommand {
     List,
     /// Watch a specific task
     Watch { task_id: String },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum KnowledgeCommand {
+    /// Validate one knowledge package without staging or activating it.
+    Validate { file: std::path::PathBuf },
+    /// Save a validated package as an immutable candidate.
+    Stage { file: std::path::PathBuf },
+    /// List candidate packages and the active package fingerprint.
+    List,
+    /// Activate a staged package for the next cognitive process-group start.
+    Activate {
+        package_id: String,
+        #[arg(long)]
+        fingerprint: Option<String>,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -271,40 +301,76 @@ pub fn dispatch() {
     };
 
     match cli.command {
-        Some(Commands::SuperagentWorker { prompt, project, model, resume_session_id, tool_policy, images, thinking_level }) => {
+        Some(Commands::SuperagentWorker {
+            prompt,
+            project,
+            model,
+            resume_session_id,
+            tool_policy,
+            images,
+            thinking_level,
+        }) => {
             let rt = tokio::runtime::Runtime::new().unwrap();
-            rt.block_on(async {
-                crate::services::brain::worker::run_worker(
-                    &prompt,
-                    project,
-                    model,
-                    resume_session_id,
-                    tool_policy,
-                    images,
-                    thinking_level,
-                )
-                .await;
-            });
+            let result = rt.block_on(crate::services::brain::worker::run_worker(
+                &prompt,
+                project,
+                model,
+                resume_session_id,
+                tool_policy,
+                images,
+                thinking_level,
+            ));
+            if let Err(error) = result {
+                eprintln!("[CognitiveUnavailable] {error}");
+                std::process::exit(78);
+            }
             std::process::exit(0);
         }
         Some(Commands::Install) => crate::cli_commands::handle_install(),
         Some(Commands::Doctor { project }) => {
-            let root=project.unwrap_or_else(||std::env::current_dir().unwrap_or_default());
-            let config=crate::config::runtime::RuntimeConfig::from_env(&crate::config::app_paths::AppPaths::new());
-            println!("{}",serde_json::to_string_pretty(&crate::services::brain::native_capabilities::snapshot(&root,&config,None)).unwrap());
+            let root = project.unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
+            let config = crate::config::runtime::RuntimeConfig::from_env(
+                &crate::config::app_paths::AppPaths::new(),
+            );
+            println!(
+                "{}",
+                serde_json::to_string_pretty(
+                    &crate::services::brain::native_capabilities::snapshot(&root, &config, None)
+                )
+                .unwrap()
+            );
+        }
+        Some(Commands::Reflex { input, session_id }) => {
+            let exit_code = crate::services::brain::reflex_runtime::run_cli(input, session_id);
+            if exit_code != 0 {
+                std::process::exit(exit_code);
+            }
         }
         Some(Commands::Index { project }) => {
-            let config=crate::config::runtime::RuntimeConfig::from_env(&crate::config::app_paths::AppPaths::new());
-            match crate::services::indexer_paths::index_project(&config,&project){
-                Ok(result)=>println!("{}",result),
-                Err(error)=>{eprintln!("{}",serde_json::json!({"status":"failed","error":error}));std::process::exit(1);}
+            let config = crate::config::runtime::RuntimeConfig::from_env(
+                &crate::config::app_paths::AppPaths::new(),
+            );
+            match crate::services::indexer_paths::index_project(&config, &project) {
+                Ok(result) => println!("{}", result),
+                Err(error) => {
+                    eprintln!("{}", serde_json::json!({"status":"failed","error":error}));
+                    std::process::exit(1);
+                }
             }
         }
         Some(Commands::Service { port }) => run_service(port),
-        Some(Commands::Chat { model, project, system }) => {
+        Some(Commands::Chat {
+            model,
+            project,
+            system,
+        }) => {
             crate::repl::run_chat(model, project, system);
         }
-        Some(Commands::Ask { prompt, model, project }) => {
+        Some(Commands::Ask {
+            prompt,
+            model,
+            project,
+        }) => {
             crate::cli_commands::handle_ask(prompt, model, project);
         }
         Some(Commands::Models) => {
@@ -313,13 +379,16 @@ pub fn dispatch() {
         Some(Commands::McpServer) => crate::mcp_server::run_mcp(),
         Some(Commands::Agent { command }) => crate::cli_commands::handle_agent(command),
         Some(Commands::Task { command }) => crate::cli_commands::handle_task(command),
+        Some(Commands::Knowledge { command }) => crate::cli_knowledge::dispatch(command),
         Some(Commands::Config { command }) => crate::cli_commands::handle_config(command),
         Some(Commands::Auth { command }) => crate::cli_commands::handle_auth(command),
         Some(Commands::Sync) => crate::cli_commands::handle_sync(),
         Some(Commands::Skill { command }) => crate::cli_commands::handle_skill(command),
         Some(Commands::Mcp { command }) => crate::cli_commands::handle_mcp(command),
         Some(Commands::Sessions { limit }) => crate::cli_commands::handle_sessions(limit),
-        Some(Commands::Resume { session_id, model }) => crate::cli_commands::handle_resume(session_id, model),
+        Some(Commands::Resume { session_id, model }) => {
+            crate::cli_commands::handle_resume(session_id, model)
+        }
         Some(Commands::External(ext)) => {
             if ext.first().map(|s| s.to_string_lossy()) == Some("mcp".into()) && ext.len() == 1 {
                 crate::mcp_server::run_mcp()
@@ -392,4 +461,39 @@ fn run_hook() {
         })
         .expect("failed to spawn hook thread");
     let _ = thread.join().expect("hook thread panicked");
+}
+
+#[cfg(test)]
+mod knowledge_cli_tests {
+    use super::{Cli, Commands, KnowledgeCommand};
+    use clap::Parser;
+
+    #[test]
+    fn knowledge_commands_parse_package_lifecycle_arguments() {
+        let validate =
+            Cli::try_parse_from(["hub", "knowledge", "validate", "candidate.json"]).unwrap();
+        assert!(matches!(
+            validate.command,
+            Some(Commands::Knowledge {
+                command: KnowledgeCommand::Validate { .. }
+            })
+        ));
+
+        let fingerprint = "a".repeat(64);
+        let activate = Cli::try_parse_from([
+            "hub",
+            "knowledge",
+            "activate",
+            "math-extension",
+            "--fingerprint",
+            fingerprint.as_str(),
+        ])
+        .unwrap();
+        assert!(matches!(
+            activate.command,
+            Some(Commands::Knowledge {
+                command: KnowledgeCommand::Activate { .. }
+            })
+        ));
+    }
 }

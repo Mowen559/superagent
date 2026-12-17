@@ -5,7 +5,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::ipc::{send_to_hub, IpcMessage};
+use super::ipc::{IpcMessage, send_to_hub};
 
 pub const MAX_QUESTION_CHARS: usize = 2_000;
 pub const MAX_CHOICE_CHARS: usize = 300;
@@ -155,7 +155,10 @@ impl InteractionRuntime {
         let response = pending
             .response
             .filter(|value| !value.trim().is_empty())
-            .unwrap_or_else(|| "No additional instructions provided. Conclude and deliver final report.".to_string());
+            .unwrap_or_else(|| {
+                "No additional instructions provided. Conclude and deliver final report."
+                    .to_string()
+            });
         Ok(InteractionReceipt {
             request_id: pending.request_id,
             response,
@@ -278,10 +281,24 @@ mod tests {
 
     #[test]
     fn validates_question_choices_and_timeout() {
-        assert!(validate_request("Choose", vec!["A".to_string()], Vec::new(), Duration::from_secs(1)).is_ok());
+        assert!(
+            validate_request(
+                "Choose",
+                vec!["A".to_string()],
+                Vec::new(),
+                Duration::from_secs(1)
+            )
+            .is_ok()
+        );
         assert!(validate_request("", Vec::new(), Vec::new(), Duration::from_secs(1)).is_err());
         assert!(
-            validate_request("Choose", vec!["x".to_string(); 9], Vec::new(), Duration::from_secs(1)).is_err()
+            validate_request(
+                "Choose",
+                vec!["x".to_string(); 9],
+                Vec::new(),
+                Duration::from_secs(1)
+            )
+            .is_err()
         );
         assert!(validate_request("Choose", Vec::new(), Vec::new(), Duration::ZERO).is_err());
     }
@@ -311,13 +328,17 @@ mod tests {
         // 只保留与 choices 对齐的元数据，幽灵选项被剔除
         assert_eq!(request.choice_details.len(), 1);
         assert!(request.choice_details[0].recommended);
-        assert_eq!(request.choice_details[0].description.as_deref(), Some("低风险"));
+        assert_eq!(
+            request.choice_details[0].description.as_deref(),
+            Some("低风险")
+        );
     }
 
     #[test]
     fn response_requires_matching_pending_request() {
         let runtime = InteractionRuntime::default();
-        let request = validate_request("Choose", Vec::new(), Vec::new(), Duration::from_secs(1)).unwrap();
+        let request =
+            validate_request("Choose", Vec::new(), Vec::new(), Duration::from_secs(1)).unwrap();
         runtime.begin(&request).unwrap();
         assert!(!runtime.deliver_response("wrong", "answer"));
         assert!(runtime.deliver_response(&request.request_id, "answer"));

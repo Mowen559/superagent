@@ -20,10 +20,11 @@ pub fn project_identity(project: &Path) -> String {
 
 /// One identity and managed note destination for explicit and automatic notes.
 pub fn managed_scope(config: &RuntimeConfig, workspace: &Path) -> (PathBuf, PathBuf) {
-    let origin=crate::infrastructure::fs_path::resolve_origin_project_from_baseline(workspace,&[]);
-    let project=std::fs::canonicalize(&origin).unwrap_or(origin);
-    let path=config.project_notes_path(&project);
-    (project,path)
+    let origin =
+        crate::infrastructure::fs_path::resolve_origin_project_from_baseline(workspace, &[]);
+    let project = std::fs::canonicalize(&origin).unwrap_or(origin);
+    let path = config.project_notes_path(&project);
+    (project, path)
 }
 
 fn bound_file(root: &Path, relative: &str) -> Result<PathBuf, String> {
@@ -105,7 +106,9 @@ pub fn context_eligible(context: Option<&MemoryContext>, scope: Option<(&Path, &
     let Some(context) = context else {
         return true;
     };
-    if context.source.starts_with("automatic_"){return false;}
+    if context.source.starts_with("automatic_") {
+        return false;
+    }
     if !matches!(context.state.as_str(), "candidate" | "active")
         || !context.confidence.is_finite()
         || !(0.0..=1.0).contains(&context.confidence)
@@ -134,10 +137,23 @@ pub fn context_eligible(context: Option<&MemoryContext>, scope: Option<(&Path, &
     }
 }
 
-pub fn record_eligible(record:&crate::models::memory::SupermemoryRecord,context:Option<&MemoryContext>,scope:Option<(&Path,&Path)>)->bool {
-    if matches!(record.node_type.as_str(),"synthesis"|"reflexion") && matches!(record.source_label.as_str(),"checkpoint"|"PostMortemReflexion") {return false;}
-    if record.node_type=="skill"&&record.tags.iter().any(|t|t=="superagent"){return false;}
-    context_eligible(context,scope)
+pub fn record_eligible(
+    record: &crate::models::memory::SupermemoryRecord,
+    context: Option<&MemoryContext>,
+    scope: Option<(&Path, &Path)>,
+) -> bool {
+    if matches!(record.node_type.as_str(), "synthesis" | "reflexion")
+        && matches!(
+            record.source_label.as_str(),
+            "checkpoint" | "PostMortemReflexion"
+        )
+    {
+        return false;
+    }
+    if record.node_type == "skill" && record.tags.iter().any(|t| t == "superagent") {
+        return false;
+    }
+    context_eligible(context, scope)
 }
 
 pub fn reliability(context: Option<&MemoryContext>) -> &'static str {
@@ -177,7 +193,7 @@ pub fn recall(
         warnings: Vec::new(),
     };
     for path in paths {
-        let path_is_legacy_managed=path==config.legacy_project_notes_path(&project);
+        let path_is_legacy_managed = path == config.legacy_project_notes_path(&project);
         let store = SupermemoryStore::from_path(path);
         let data = match store.load_result() {
             Ok(data) => data,
@@ -203,7 +219,11 @@ pub fn recall(
             data.memories
                 .into_iter()
                 .filter(|m| {
-                    record_eligible(m,data.memory_context.get(&m.id), Some((&project, workspace)))
+                    record_eligible(
+                        m,
+                        data.memory_context.get(&m.id),
+                        Some((&project, workspace)),
+                    )
                 })
                 .map(|record| ScoredMemoryRecord {
                     context: data.memory_context.get(&record.id).cloned(),
@@ -217,22 +237,50 @@ pub fn recall(
         result.hits.extend(
             candidates
                 .into_iter()
-                .map(|mut hit| {if path_is_legacy_managed {hit.record.source_label=format!("legacy_managed_project_notes:{}",hit.record.source_label);} hit})
+                .map(|mut hit| {
+                    if path_is_legacy_managed {
+                        hit.record.source_label =
+                            format!("legacy_managed_project_notes:{}", hit.record.source_label);
+                    }
+                    hit
+                })
                 .filter(|hit| !seen.contains(&hit.record.id)),
         );
         seen.extend(reserved);
     }
     // Use immutable governed payloads, while honoring the original store's
     // tombstone, expiry and source-file binding. Missing copies fail closed.
-    if let Ok(managed)=SupermemoryStore::from_path(config.project_notes_path(&project)).load_result() {
-        for mut record in super::candidate_governance::Governance::new(config,workspace).active_memories() {
-            let Some(mut context)=managed.memory_context.get(&record.id).cloned() else{continue;};
-            if !managed.memories.iter().any(|r|r.id==record.id){continue;}
-            context.source="governed_experience".into();
-            if !context_eligible(Some(&context),Some((&project,workspace))){continue;}
-            if query.is_some_and(|q|!format!("{} {}",record.name,record.summary).to_lowercase().contains(&q.to_lowercase())){continue;}
-            record.source_label=format!("validated_candidate:{}",record.id);
-            result.hits.push(ScoredMemoryRecord{record,context:Some(context),score:1.0,keyword_score:1.0,vector_score:None});
+    if let Ok(managed) =
+        SupermemoryStore::from_path(config.project_notes_path(&project)).load_result()
+    {
+        for mut record in
+            super::candidate_governance::Governance::new(config, workspace).active_memories()
+        {
+            let Some(mut context) = managed.memory_context.get(&record.id).cloned() else {
+                continue;
+            };
+            if !managed.memories.iter().any(|r| r.id == record.id) {
+                continue;
+            }
+            context.source = "governed_experience".into();
+            if !context_eligible(Some(&context), Some((&project, workspace))) {
+                continue;
+            }
+            if query.is_some_and(|q| {
+                !format!("{} {}", record.name, record.summary)
+                    .to_lowercase()
+                    .contains(&q.to_lowercase())
+            }) {
+                continue;
+            }
+            record.source_label = format!("validated_candidate:{}", record.id);
+            result.hits.push(ScoredMemoryRecord {
+                record,
+                context: Some(context),
+                score: 1.0,
+                keyword_score: 1.0,
+                vector_score: None,
+            });
         }
     }
     if query.is_some() {
@@ -278,32 +326,78 @@ pub fn reject_sensitive(value: &impl Serialize) -> Result<(), String> {
 mod tests {
     #[test]
     fn long_natural_query_projects_complete_notes_before_optional_inventory() {
-        let root=tempfile::tempdir().unwrap();let config=config(root.path());
-        let project=root.path().join("project");std::fs::create_dir(&project).unwrap();
-        std::fs::write(project.join("README.md"),"authoritative conventions\n".repeat(200)).unwrap();
-        for i in 0..40 {std::fs::create_dir(project.join(format!("module{i}"))).unwrap();}
-        let store=SupermemoryStore::from_path(config.project_notes_path(&project));
-        store.write_context_memory(record("ticket_reference","unique note value"),new_context(&project,&project,None,None).unwrap()).unwrap();
-        let query="只读查询：本项目 ticket_reference 约定是什么？说明实际来源与验证范围。如果找不到就说找不到；不要猜测或写入记忆。";
-        assert_eq!(recall(&config,&project,Some(query),5).hits.len(),1);
-        let prelude=crate::services::brain::run_prelude::RunPreludeRuntime::new(config.clone(),project.to_string_lossy()).prepare(query);
-        assert_eq!(prelude.project_note_evidence_count(),1);
+        let root = tempfile::tempdir().unwrap();
+        let config = config(root.path());
+        let project = root.path().join("project");
+        std::fs::create_dir(&project).unwrap();
+        std::fs::write(
+            project.join("README.md"),
+            "authoritative conventions\n".repeat(200),
+        )
+        .unwrap();
+        for i in 0..40 {
+            std::fs::create_dir(project.join(format!("module{i}"))).unwrap();
+        }
+        let store = SupermemoryStore::from_path(config.project_notes_path(&project));
+        store
+            .write_context_memory(
+                record("ticket_reference", "unique note value"),
+                new_context(&project, &project, None, None).unwrap(),
+            )
+            .unwrap();
+        let query = "只读查询：本项目 ticket_reference 约定是什么？说明实际来源与验证范围。如果找不到就说找不到；不要猜测或写入记忆。";
+        assert_eq!(recall(&config, &project, Some(query), 5).hits.len(), 1);
+        let prelude = crate::services::brain::run_prelude::RunPreludeRuntime::new(
+            config.clone(),
+            project.to_string_lossy(),
+        )
+        .prepare(query);
+        assert_eq!(prelude.project_note_evidence_count(), 1);
         assert!(prelude.prompt_projection().contains("unique note value"));
-        assert!(prelude.prompt_projection().contains("</knowledge-evidence>"));
-        assert!(prelude.prompt_projection().chars().count()<=6000);
-        let near=recall(&config,&project,Some("这是一个很长的问题，希望核对 ticket_reference_backup 的正式记录，请给出实际已有数据的来源和有效范围，不要用近似标识代替，也不要猜测。"),5);
-        assert!(near.hits.iter().all(|hit|hit.keyword_score<1.0));
+        assert!(
+            prelude
+                .prompt_projection()
+                .contains("</knowledge-evidence>")
+        );
+        assert!(prelude.prompt_projection().chars().count() <= 6000);
+        let near = recall(
+            &config,
+            &project,
+            Some(
+                "这是一个很长的问题，希望核对 ticket_reference_backup 的正式记录，请给出实际已有数据的来源和有效范围，不要用近似标识代替，也不要猜测。",
+            ),
+            5,
+        );
+        assert!(near.hits.iter().all(|hit| hit.keyword_score < 1.0));
         store.revoke_context_memory("ticket_reference").unwrap();
-        assert_eq!(crate::services::brain::run_prelude::RunPreludeRuntime::new(config,project.to_string_lossy()).prepare(query).project_note_evidence_count(),0);
+        assert_eq!(
+            crate::services::brain::run_prelude::RunPreludeRuntime::new(
+                config,
+                project.to_string_lossy()
+            )
+            .prepare(query)
+            .project_note_evidence_count(),
+            0
+        );
     }
     #[test]
     fn partial_note_text_cannot_count_as_complete_automatic_evidence() {
-        let root=tempfile::tempdir().unwrap();let config=config(root.path());
-        let store=SupermemoryStore::from_path(config.project_notes_path(root.path()));
-        store.write_context_memory(record("long_note",&"x".repeat(3000)),new_context(root.path(),root.path(),None,None).unwrap()).unwrap();
-        let prelude=crate::services::brain::run_prelude::RunPreludeRuntime::new(config,root.path().to_string_lossy()).prepare("long_note");
+        let root = tempfile::tempdir().unwrap();
+        let config = config(root.path());
+        let store = SupermemoryStore::from_path(config.project_notes_path(root.path()));
+        store
+            .write_context_memory(
+                record("long_note", &"x".repeat(3000)),
+                new_context(root.path(), root.path(), None, None).unwrap(),
+            )
+            .unwrap();
+        let prelude = crate::services::brain::run_prelude::RunPreludeRuntime::new(
+            config,
+            root.path().to_string_lossy(),
+        )
+        .prepare("long_note");
         assert!(prelude.prompt_projection().contains("truncated=\"true\""));
-        assert_eq!(prelude.project_note_evidence_count(),0);
+        assert_eq!(prelude.project_note_evidence_count(), 0);
     }
     use super::*;
     use crate::models::memory::{SupermemoryRecord, SupermemoryStoreData};
@@ -323,37 +417,141 @@ mod tests {
     #[test]
     fn automatic_and_explicit_notes_share_origin_scope_and_preserve_legacy_files() {
         use crate::domains::agent_cognitive::plan_reflection::ReflectionEngine;
-        let root=tempfile::tempdir().unwrap();let cfg=config(root.path());
-        let origin=root.path().join("origin");std::fs::create_dir(&origin).unwrap();
-        let mut runs=Vec::new();
-        for name in ["one","two"] {let parent=root.path().join(name);let workspace=parent.join("workspace");std::fs::create_dir_all(&workspace).unwrap();std::fs::write(parent.join("baseline.json"),serde_json::json!({"projectPath":origin}).to_string()).unwrap();runs.push(workspace);}
-        let (project,path)=managed_scope(&cfg,&runs[0]);let store=SupermemoryStore::from_path(&path);
-        store.write_context_memory(record("explicit-note","scope_sentinel"),new_context(&project,&runs[0],None,None).unwrap()).unwrap();
-        let legacy=cfg.legacy_project_notes_path(&project);let old=SupermemoryStore::from_path(&legacy);
-        old.write_context_memory(record("old-note","legacy_sentinel"),new_context(&project,&origin,None,None).unwrap()).unwrap();let original=std::fs::read(&legacy).unwrap();
-        let events=crate::services::brain::recovery_candidate::tests::successful_workspace_fixture(&runs[0]);
-        assert_eq!(ReflectionEngine::distill_and_persist(&events,&cfg,Some(&runs[0].to_string_lossy())),1);
-        let mut next=cfg.clone();next.shadow_git_root=root.path().join("different-shadow");next.workspace_root=runs[1].clone();
-        assert_eq!(managed_scope(&next,&runs[1]).1,path,"different Run/cwd must keep one managed destination");
-        let data=SupermemoryStore::from_path(managed_scope(&next,&runs[1]).1).load_result().unwrap();assert_eq!(data.memories.len(),2);
-        assert!(data.memory_context.values().any(|c|c.source=="automatic_reflection"&&c.kind=="experience_candidate"&&c.state=="candidate"&&c.project==project_identity(&origin)));
-        let eligible=recall(&next,&runs[1],None,10);
-        assert_eq!(eligible.hits.iter().map(|h|h.record.id.as_str()).collect::<Vec<_>>(),vec!["explicit-note"],"automatic candidates remain stored but must not be recalled before governance activation");
-        let legacy_hit=recall(&cfg,&runs[1],Some("legacy_sentinel"),10);assert!(legacy_hit.hits.iter().any(|h|h.record.source_label.starts_with("legacy_managed_project_notes:")));
-        assert_eq!(std::fs::read(legacy).unwrap(),original);assert!(!origin.join(".supermemory").exists());
-        let other=root.path().join("other");std::fs::create_dir(&other).unwrap();assert!(recall(&cfg,&other,Some("scope_sentinel"),10).hits.is_empty());
+        let root = tempfile::tempdir().unwrap();
+        let cfg = config(root.path());
+        let origin = root.path().join("origin");
+        std::fs::create_dir(&origin).unwrap();
+        let mut runs = Vec::new();
+        for name in ["one", "two"] {
+            let parent = root.path().join(name);
+            let workspace = parent.join("workspace");
+            std::fs::create_dir_all(&workspace).unwrap();
+            std::fs::write(
+                parent.join("baseline.json"),
+                serde_json::json!({"projectPath":origin}).to_string(),
+            )
+            .unwrap();
+            runs.push(workspace);
+        }
+        let (project, path) = managed_scope(&cfg, &runs[0]);
+        let store = SupermemoryStore::from_path(&path);
+        store
+            .write_context_memory(
+                record("explicit-note", "scope_sentinel"),
+                new_context(&project, &runs[0], None, None).unwrap(),
+            )
+            .unwrap();
+        let legacy = cfg.legacy_project_notes_path(&project);
+        let old = SupermemoryStore::from_path(&legacy);
+        old.write_context_memory(
+            record("old-note", "legacy_sentinel"),
+            new_context(&project, &origin, None, None).unwrap(),
+        )
+        .unwrap();
+        let original = std::fs::read(&legacy).unwrap();
+        let events =
+            crate::services::brain::recovery_candidate::tests::successful_workspace_fixture(
+                &runs[0],
+            );
+        assert_eq!(
+            ReflectionEngine::distill_and_persist(&events, &cfg, Some(&runs[0].to_string_lossy())),
+            1
+        );
+        let mut next = cfg.clone();
+        next.shadow_git_root = root.path().join("different-shadow");
+        next.workspace_root = runs[1].clone();
+        assert_eq!(
+            managed_scope(&next, &runs[1]).1,
+            path,
+            "different Run/cwd must keep one managed destination"
+        );
+        let data = SupermemoryStore::from_path(managed_scope(&next, &runs[1]).1)
+            .load_result()
+            .unwrap();
+        assert_eq!(data.memories.len(), 2);
+        assert!(
+            data.memory_context
+                .values()
+                .any(|c| c.source == "automatic_reflection"
+                    && c.kind == "experience_candidate"
+                    && c.state == "candidate"
+                    && c.project == project_identity(&origin))
+        );
+        let eligible = recall(&next, &runs[1], None, 10);
+        assert_eq!(
+            eligible
+                .hits
+                .iter()
+                .map(|h| h.record.id.as_str())
+                .collect::<Vec<_>>(),
+            vec!["explicit-note"],
+            "automatic candidates remain stored but must not be recalled before governance activation"
+        );
+        let legacy_hit = recall(&cfg, &runs[1], Some("legacy_sentinel"), 10);
+        assert!(legacy_hit.hits.iter().any(|h| {
+            h.record
+                .source_label
+                .starts_with("legacy_managed_project_notes:")
+        }));
+        assert_eq!(std::fs::read(legacy).unwrap(), original);
+        assert!(!origin.join(".supermemory").exists());
+        let other = root.path().join("other");
+        std::fs::create_dir(&other).unwrap();
+        assert!(
+            recall(&cfg, &other, Some("scope_sentinel"), 10)
+                .hits
+                .is_empty()
+        );
     }
 
     #[test]
     fn project_evolution_survives_run_change_and_rejects_foreign_or_unscoped_data() {
-        use super::super::evolution_memory::{EvolutionMemory,EvolutionReport};
-        let root=tempfile::tempdir().unwrap();let cfg=config(root.path());let project=root.path().join("source");let other=root.path().join("other");std::fs::create_dir(&project).unwrap();std::fs::create_dir(&other).unwrap();
-        let old_path=root.path().join("legacy-global.json");let old=EvolutionMemory::new(old_path.clone());let report=EvolutionReport{task_kind:super::super::run_plan::TaskKind::Execution,completed:true,plan_closed:true,replans:0};old.observe(&report).unwrap();let old_bytes=std::fs::read(&old_path).unwrap();
-        let current=EvolutionMemory::for_project(&cfg,&project);assert!(current.list().unwrap().is_empty(),"legacy global must not be silently adopted");current.observe(&report).unwrap();
-        let fresh=EvolutionMemory::for_project(&cfg,&project);assert!(!fresh.list().unwrap().is_empty());assert_eq!(fresh.scope_receipt()["storageKind"],"project_runtime");
-        let destination=cfg.project_notes_path(&other).with_file_name("evolution.json");std::fs::create_dir_all(destination.parent().unwrap()).unwrap();std::fs::copy(cfg.project_notes_path(&project).with_file_name("evolution.json"),&destination).unwrap();
-        assert!(EvolutionMemory::for_project(&cfg,&other).list().is_err(),"copied foreign identity must fail closed");
-        std::fs::write(&destination,&old_bytes).unwrap();assert!(EvolutionMemory::for_project(&cfg,&other).list().is_err(),"unscoped data is historical, not current project evidence");assert_eq!(std::fs::read(old_path).unwrap(),old_bytes);
+        use super::super::evolution_memory::{EvolutionMemory, EvolutionReport};
+        let root = tempfile::tempdir().unwrap();
+        let cfg = config(root.path());
+        let project = root.path().join("source");
+        let other = root.path().join("other");
+        std::fs::create_dir(&project).unwrap();
+        std::fs::create_dir(&other).unwrap();
+        let old_path = root.path().join("legacy-global.json");
+        let old = EvolutionMemory::new(old_path.clone());
+        let report = EvolutionReport {
+            task_kind: super::super::run_plan::TaskKind::Execution,
+            completed: true,
+            plan_closed: true,
+            replans: 0,
+        };
+        old.observe(&report).unwrap();
+        let old_bytes = std::fs::read(&old_path).unwrap();
+        let current = EvolutionMemory::for_project(&cfg, &project);
+        assert!(
+            current.list().unwrap().is_empty(),
+            "legacy global must not be silently adopted"
+        );
+        current.observe(&report).unwrap();
+        let fresh = EvolutionMemory::for_project(&cfg, &project);
+        assert!(!fresh.list().unwrap().is_empty());
+        assert_eq!(fresh.scope_receipt()["storageKind"], "project_runtime");
+        let destination = cfg
+            .project_notes_path(&other)
+            .with_file_name("evolution.json");
+        std::fs::create_dir_all(destination.parent().unwrap()).unwrap();
+        std::fs::copy(
+            cfg.project_notes_path(&project)
+                .with_file_name("evolution.json"),
+            &destination,
+        )
+        .unwrap();
+        assert!(
+            EvolutionMemory::for_project(&cfg, &other).list().is_err(),
+            "copied foreign identity must fail closed"
+        );
+        std::fs::write(&destination, &old_bytes).unwrap();
+        assert!(
+            EvolutionMemory::for_project(&cfg, &other).list().is_err(),
+            "unscoped data is historical, not current project evidence"
+        );
+        assert_eq!(std::fs::read(old_path).unwrap(), old_bytes);
     }
     fn record(key: &str, content: &str) -> SupermemoryRecord {
         serde_json::from_value(
@@ -396,17 +594,26 @@ mod tests {
         assert!(recall(&config, &other, None, 10).hits.is_empty());
         assert!(!project.join(".supermemory").exists());
         assert!(!workspaces[0].join(".supermemory").exists());
-        let status=crate::services::brain::native_capabilities::snapshot(&workspaces[1],&config,None);
-        assert_eq!(status["supermemory"]["project_notes"]["eligible_records"],1);
-        assert_eq!(status["supermemory"]["project_notes"]["validation"],"unverified_history");
+        let status =
+            crate::services::brain::native_capabilities::snapshot(&workspaces[1], &config, None);
+        assert_eq!(
+            status["supermemory"]["project_notes"]["eligible_records"],
+            1
+        );
+        assert_eq!(
+            status["supermemory"]["project_notes"]["validation"],
+            "unverified_history"
+        );
         let prelude = crate::services::brain::run_prelude::RunPreludeRuntime::new(
             config.clone(),
             workspaces[1].to_string_lossy(),
         )
         .prepare("ticket_reference");
-        assert!(prelude
-            .prompt_projection()
-            .contains("unverified_project_note"));
+        assert!(
+            prelude
+                .prompt_projection()
+                .contains("unverified_project_note")
+        );
         assert!(prelude.prompt_projection().contains("native_super_memory"));
         store.revoke_context_memory("ticket_reference").unwrap();
         assert!(recall(&config, &workspaces[1], None, 10).hits.is_empty());
@@ -435,9 +642,11 @@ mod tests {
             1
         );
         std::fs::write(project.join("source.txt"), "changed").unwrap();
-        assert!(recall(&config, &project, Some("boundnote"), 5)
-            .hits
-            .is_empty());
+        assert!(
+            recall(&config, &project, Some("boundnote"), 5)
+                .hits
+                .is_empty()
+        );
         assert!(
             !crate::services::brain::run_prelude::RunPreludeRuntime::new(
                 config.clone(),
@@ -484,9 +693,11 @@ mod tests {
         )
         .prepare("lesson");
         assert!(prelude.prompt_projection().contains("legacy_unverified"));
-        assert!(!prelude
-            .prompt_projection()
-            .contains("distilled-engineering-rules"));
+        assert!(
+            !prelude
+                .prompt_projection()
+                .contains("distilled-engineering-rules")
+        );
         let managed = SupermemoryStore::from_path(config.project_notes_path(&project));
         managed
             .write_context_memory(
@@ -495,9 +706,11 @@ mod tests {
             )
             .unwrap();
         managed.revoke_context_memory("lesson").unwrap();
-        assert!(recall(&config, &project, Some("lesson"), 10)
-            .hits
-            .is_empty());
+        assert!(
+            recall(&config, &project, Some("lesson"), 10)
+                .hits
+                .is_empty()
+        );
         assert_eq!(
             legacy.load_result().unwrap().memories[0].summary,
             "legacy fixture"
@@ -530,10 +743,12 @@ mod tests {
             data.memories.push(record("canary", fake));
             assert!(store.save_result(&data).is_err());
         }
-        assert!(reject_sensitive(
-            &serde_json::json!({"safe":"cloud receipt id and ordinary project conventions"})
-        )
-        .is_ok());
+        assert!(
+            reject_sensitive(
+                &serde_json::json!({"safe":"cloud receipt id and ordinary project conventions"})
+            )
+            .is_ok()
+        );
         assert_ne!(
             config.project_notes_path(root.path()),
             config.supermemory_store_path(Some(&root.path().to_string_lossy()))
@@ -547,13 +762,15 @@ mod tests {
         std::fs::create_dir(&project).unwrap();
         std::fs::write(root.path().join("outside.txt"), "outside").unwrap();
         assert!(new_context(&project, &project, Some("../outside.txt"), None).is_err());
-        assert!(new_context(
-            &project,
-            &project,
-            Some(root.path().join("outside.txt").to_str().unwrap()),
-            None
-        )
-        .is_err());
+        assert!(
+            new_context(
+                &project,
+                &project,
+                Some(root.path().join("outside.txt").to_str().unwrap()),
+                None
+            )
+            .is_err()
+        );
         assert!(new_context(&project, &project, None, Some("invalid")).is_err());
         assert!(new_context(&project, &project, None, Some("2000-01-01T00:00:00Z")).is_err());
         let path = config.project_notes_path(&project);

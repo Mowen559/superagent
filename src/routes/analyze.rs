@@ -1,7 +1,7 @@
 use crate::AppState;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::{extract::State, routing::post, Json, Router};
+use axum::{Json, Router, extract::State, routing::post};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::json;
 use std::sync::Arc;
@@ -32,7 +32,7 @@ async fn get_db_path_and_project(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response())
+                .into_response());
         }
     };
     let db_path = state.runtime_config.codebase_memory_db_path(Some(&project));
@@ -52,7 +52,8 @@ async fn analyze_architecture(
 
     let llm = crate::domains::model_gateway::providers::LlmProvider::new(state.http_client.clone())
         .with_purpose("analyze:layers");
-    let analyzer = crate::domains::code_analysis::architecture_analyzer::ArchitectureAnalyzer::new(llm);
+    let analyzer =
+        crate::domains::code_analysis::architecture_analyzer::ArchitectureAnalyzer::new(llm);
 
     match analyzer
         .analyze_layers(&db_path_str, body.lang.as_deref())
@@ -157,8 +158,9 @@ async fn analyze_wiki(
         Err(err) => return err,
     };
 
-    let project_overview = crate::domains::knowledge_graph::understand_service::understand_project(&db_path_str)
-        .unwrap_or_else(|error| json!({ "indexed": false, "error": error }));
+    let project_overview =
+        crate::domains::knowledge_graph::understand_service::understand_project(&db_path_str)
+            .unwrap_or_else(|error| json!({ "indexed": false, "error": error }));
     let indexed = project_overview
         .get("indexed")
         .and_then(|value| value.as_bool())
@@ -167,7 +169,8 @@ async fn analyze_wiki(
     let symbols = collect_top_symbols(&db_path_str, 24).unwrap_or_default();
     let documents = collect_knowledge_documents(&state, &project);
     let git_status = crate::domains::version_control::git_service::get_status(&project).ok();
-    let ai_history = crate::domains::version_control::git_service::get_ai_history(&project, 12).unwrap_or_default();
+    let ai_history = crate::domains::version_control::git_service::get_ai_history(&project, 12)
+        .unwrap_or_default();
     let changed_files = git_status
         .as_ref()
         .map(|status| {

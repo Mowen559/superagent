@@ -46,7 +46,10 @@ impl ArchitecturalLinter {
             }
 
             // Rule 2: Controller method should have @RequirePermission
-            if (content.contains("@PostMapping") || content.contains("@GetMapping") || content.contains("@PutMapping") || content.contains("@DeleteMapping"))
+            if (content.contains("@PostMapping")
+                || content.contains("@GetMapping")
+                || content.contains("@PutMapping")
+                || content.contains("@DeleteMapping"))
                 && !content.contains("@RequirePermission")
                 && !path_str.contains("/auth/")
                 && !path_str.contains("/internal/")
@@ -73,7 +76,10 @@ impl ArchitecturalLinter {
         }
 
         // Rule 4: MyBatis-Plus hardcoded column strings prohibited
-        if content.contains(".eq(\"") || content.contains(".like(\"") || content.contains(".orderByDesc(\"") {
+        if content.contains(".eq(\"")
+            || content.contains(".like(\"")
+            || content.contains(".orderByDesc(\"")
+        {
             advisories.push(LinterAdvisory {
                 rule_name: "MyBatis-Plus Type Safety",
                 violation: "Detected hardcoded column name strings in QueryWrapper (e.g. .eq(\"status\", ...)).",
@@ -91,7 +97,9 @@ impl ArchitecturalLinter {
         }
 
         // Rule 6: Plaintext credentials prohibited
-        if (content.contains("password = \"") || content.contains("secret = \"") || content.contains("apikey = \""))
+        if (content.contains("password = \"")
+            || content.contains("secret = \"")
+            || content.contains("apikey = \""))
             && !content.contains("vault")
             && !content.contains("secretRef")
             && !path_str.contains("/test/")
@@ -106,12 +114,18 @@ impl ArchitecturalLinter {
 
     fn lint_frontend(path_str: &str, content: &str, advisories: &mut Vec<LinterAdvisory>) {
         // Skip test files
-        if path_str.contains("__tests__") || path_str.contains(".test.") || path_str.contains(".spec.") {
+        if path_str.contains("__tests__")
+            || path_str.contains(".test.")
+            || path_str.contains(".spec.")
+        {
             return;
         }
 
         // Rule 1: Manual checking of response code in pages
-        if content.contains("res.code === \"200\"") || content.contains("res.code === 200") || content.contains("data.code === 200") {
+        if content.contains("res.code === \"200\"")
+            || content.contains("res.code === 200")
+            || content.contains("data.code === 200")
+        {
             advisories.push(LinterAdvisory {
                 rule_name: "Frontend API Unwrapping",
                 violation: "Found manual if (res.code === \"200\") check.",
@@ -121,7 +135,10 @@ impl ArchitecturalLinter {
 
         // Rule 2: Hardcoded fixed Tailwind colors in UI components
         if (path_str.ends_with(".tsx") || path_str.ends_with(".jsx"))
-            && (content.contains("bg-amber-") || content.contains("bg-blue-600") || content.contains("text-red-500") || content.contains("bg-gray-100"))
+            && (content.contains("bg-amber-")
+                || content.contains("bg-blue-600")
+                || content.contains("text-red-500")
+                || content.contains("bg-gray-100"))
         {
             advisories.push(LinterAdvisory {
                 rule_name: "Semantic Tailwind Colors",
@@ -136,7 +153,9 @@ impl ArchitecturalLinter {
             return None;
         }
 
-        let mut out = String::from("\n⚠️ [ARCHITECTURAL LINTER ADVISORY - CONTRACT INTEGRITY CHECK]\nPotential deviations from DeepCloud AGENTS.md detected in this edit:");
+        let mut out = String::from(
+            "\n⚠️ [ARCHITECTURAL LINTER ADVISORY - CONTRACT INTEGRITY CHECK]\nPotential deviations from DeepCloud AGENTS.md detected in this edit:",
+        );
         for adv in advisories {
             out.push_str(&format!(
                 "\n- [{}] {}\n  Fix: {}",
@@ -167,7 +186,8 @@ mod tests {
                 }
             }
         "#;
-        let advisories = ArchitecturalLinter::lint(&PathBuf::from("src/api/JobController.java"), code);
+        let advisories =
+            ArchitecturalLinter::lint(&PathBuf::from("src/api/JobController.java"), code);
         assert_eq!(advisories.len(), 2);
         assert_eq!(advisories[0].rule_name, "Controller Response Contract");
         assert_eq!(advisories[1].rule_name, "Permission Annotation Required");
@@ -179,7 +199,8 @@ mod tests {
             import org.springframework.data.jpa.repository.JpaRepository;
             public interface UserRepository extends JpaRepository<User, Long> {}
         "#;
-        let advisories = ArchitecturalLinter::lint(&PathBuf::from("src/domain/UserRepository.java"), code);
+        let advisories =
+            ArchitecturalLinter::lint(&PathBuf::from("src/domain/UserRepository.java"), code);
         assert_eq!(advisories.len(), 1);
         assert_eq!(advisories[0].rule_name, "Forbidden ORM Technology (JPA)");
     }
@@ -193,7 +214,8 @@ mod tests {
                 }
             }
         "#;
-        let advisories = ArchitecturalLinter::lint(&PathBuf::from("src/components/UserBadge.tsx"), code);
+        let advisories =
+            ArchitecturalLinter::lint(&PathBuf::from("src/components/UserBadge.tsx"), code);
         assert_eq!(advisories.len(), 2);
         assert_eq!(advisories[0].rule_name, "Frontend API Unwrapping");
         assert_eq!(advisories[1].rule_name, "Semantic Tailwind Colors");

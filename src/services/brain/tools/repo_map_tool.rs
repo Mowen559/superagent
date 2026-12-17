@@ -1,4 +1,4 @@
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::PathBuf;
 
 use crate::domains::agent_cognitive::executor::ToolExecutor;
@@ -56,7 +56,10 @@ impl ToolExecutor for RepoMapTool {
     fn execute(&self, args: Value) -> Result<Value, String> {
         let focus_path = args.get("focus_path").and_then(|v| v.as_str());
         let query = args.get("query").and_then(|v| v.as_str());
-        let max_symbols = args.get("max_symbols").and_then(|v| v.as_u64()).unwrap_or(35) as usize;
+        let max_symbols = args
+            .get("max_symbols")
+            .and_then(|v| v.as_u64())
+            .unwrap_or(35) as usize;
 
         let app_paths = crate::config::app_paths::AppPaths::new();
         let config = crate::config::runtime::RuntimeConfig::from_env(&app_paths);

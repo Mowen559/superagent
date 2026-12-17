@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 
 use crate::services::agent::backend::{AgentBackend, BackendError, BackendResult};
-use crate::services::agent::models::{cached_discovery, Model};
+use crate::services::agent::models::{Model, cached_discovery};
 use crate::services::agent::stream_json::{self, StreamJsonSpec};
 use crate::services::agent::types::{AgentSession, ExecOptions};
 use regex::Regex;
@@ -18,7 +18,9 @@ impl AgentBackend for CursorBackend {
         opts: ExecOptions,
         cancel_rx: tokio::sync::watch::Receiver<bool>,
         _control_rx: Option<
-            tokio::sync::mpsc::UnboundedReceiver<crate::domains::project_management::task_manager::TaskControl>,
+            tokio::sync::mpsc::UnboundedReceiver<
+                crate::domains::project_management::task_manager::TaskControl,
+            >,
         >,
     ) -> BackendResult<AgentSession> {
         stream_json::run(

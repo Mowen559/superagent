@@ -53,7 +53,10 @@ pub enum SubagentControl {
         workspace_mode: Option<String>,
         timeout_seconds: Option<u64>,
     },
-    Retry { parent_run_id:String, subagent_id:String },
+    Retry {
+        parent_run_id: String,
+        subagent_id: String,
+    },
     Cancel {
         parent_run_id: String,
         subagent_id: String,
@@ -103,7 +106,7 @@ impl SubagentLaunchRequest {
         prompt: impl Into<String>,
     ) -> Self {
         Self {
-            replaces_subagent_id:None,
+            replaces_subagent_id: None,
             expected_parent_run: None,
             parent_session_id: parent_session_id.into(),
             correlation_id: None,
@@ -121,8 +124,8 @@ impl SubagentLaunchRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SubagentHandle {
-    #[serde(default,skip_serializing_if="Option::is_none")]
-    pub replaces_subagent_id:Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaces_subagent_id: Option<String>,
     pub subagent_id: String,
     pub parent_session_id: String,
     pub correlation_id: Option<String>,
@@ -166,7 +169,7 @@ pub struct SubagentSnapshot {
 }
 
 struct Record {
-    recipe:Option<SubagentLaunchRequest>,
+    recipe: Option<SubagentLaunchRequest>,
     process_birth: Option<String>,
     workspace: Option<Arc<super::subagent_workspace::OwnedWorkspace>>,
     handle: SubagentHandle,
@@ -287,7 +290,7 @@ impl SubagentRuntime {
             records.insert(
                 s.handle.subagent_id.clone(),
                 Arc::new(Mutex::new(Record {
-                    recipe:None,
+                    recipe: None,
                     handle: s.handle,
                     state: s.state,
                     updated_at: s.updated_at,
@@ -336,7 +339,12 @@ impl SubagentRuntime {
             SubagentControl::Retry { subagent_id, .. } => format!("retry:{subagent_id}"),
         };
         let outcome = match control {
-            SubagentControl::Retry {parent_run_id,subagent_id} => self.retry(&parent_run_id,&subagent_id).map(|h|serde_json::json!({"handle":h})),
+            SubagentControl::Retry {
+                parent_run_id,
+                subagent_id,
+            } => self
+                .retry(&parent_run_id, &subagent_id)
+                .map(|h| serde_json::json!({"handle":h})),
             SubagentControl::Collect {
                 parent_run_id,
                 subagent_id,
@@ -593,23 +601,54 @@ impl SubagentRuntime {
                     && record.handle.correlation_id.as_deref() == Some(correlation_id)
             }) {
                 let record = record.lock().unwrap_or_else(|e| e.into_inner());
-                if record.request_identity != request_identity || record.handle.replaces_subagent_id != request.replaces_subagent_id {
+                if record.request_identity != request_identity
+                    || record.handle.replaces_subagent_id != request.replaces_subagent_id
+                {
                     return Err("correlation ID already used with different task input".into());
                 }
                 return Ok(record.handle.clone());
             }
         }
-        if let Some(old_id)=request.replaces_subagent_id.as_deref() {
-            let old=records.get(old_id).ok_or("replacement predecessor unavailable")?.lock().unwrap_or_else(|e|e.into_inner());
-            let readonly_purpose=old.recipe.as_ref().is_some_and(|recipe| {
-                super::cognitive_runtime::CognitiveRuntime::begin(&recipe.prompt).task_progress().lock().unwrap_or_else(|e|e.into_inner()).is_read_only_scope()
+        if let Some(old_id) = request.replaces_subagent_id.as_deref() {
+            let old = records
+                .get(old_id)
+                .ok_or("replacement predecessor unavailable")?
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            let readonly_purpose = old.recipe.as_ref().is_some_and(|recipe| {
+                super::cognitive_runtime::CognitiveRuntime::begin(&recipe.prompt)
+                    .task_progress()
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .is_read_only_scope()
             });
-            if readonly_purpose {return Err("read-only review/investigation purpose cannot be replaced by this implementation retry".into());}
-            if old.handle.parent_run_id!=parent.id || old.handle.parent_session_id!=self.owner_session_id || !old.state.is_terminal() || !old.process_reaped || old.state==SubagentState::Succeeded || old.handle.replaces_subagent_id.is_some() || old.handle.tool_policy==WorkMode::Plan || old.workspace.is_none() || old.request_identity!=request_identity || policy!=old.handle.tool_policy {
+            if readonly_purpose {
+                return Err("read-only review/investigation purpose cannot be replaced by this implementation retry".into());
+            }
+            if old.handle.parent_run_id != parent.id
+                || old.handle.parent_session_id != self.owner_session_id
+                || !old.state.is_terminal()
+                || !old.process_reaped
+                || old.state == SubagentState::Succeeded
+                || old.handle.replaces_subagent_id.is_some()
+                || old.handle.tool_policy == WorkMode::Plan
+                || old.workspace.is_none()
+                || old.request_identity != request_identity
+                || policy != old.handle.tool_policy
+            {
                 return Err("replacement requires the same frozen owned implementation task, terminal failure and reaped isolated process; review/replacement chains are forbidden".into());
             }
             drop(old);
-            if records.values().any(|r|r.lock().unwrap_or_else(|e|e.into_inner()).handle.replaces_subagent_id.as_deref()==Some(old_id)) {return Err("predecessor already has a replacement".into());}
+            if records.values().any(|r| {
+                r.lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .handle
+                    .replaces_subagent_id
+                    .as_deref()
+                    == Some(old_id)
+            }) {
+                return Err("predecessor already has a replacement".into());
+            }
         }
         let running_global = records
             .values()
@@ -643,7 +682,7 @@ impl SubagentRuntime {
 
         let now = Utc::now().timestamp_millis();
         let handle = SubagentHandle {
-            replaces_subagent_id:request.replaces_subagent_id.clone(),
+            replaces_subagent_id: request.replaces_subagent_id.clone(),
             subagent_id: Uuid::new_v4().to_string(),
             parent_session_id: request.parent_session_id.clone(),
             correlation_id: request.correlation_id.clone(),
@@ -657,7 +696,7 @@ impl SubagentRuntime {
         };
         let (cancel_tx, cancel_rx) = watch::channel(false);
         let record = Arc::new(Mutex::new(Record {
-                    recipe:Some(request.clone()),
+            recipe: Some(request.clone()),
             process_birth: None,
             workspace: None,
             handle: handle.clone(),
@@ -700,8 +739,14 @@ impl SubagentRuntime {
         Ok(handle)
     }
 
-    pub fn bind_delivery_progress(self: &Arc<Self>, progress: &super::task_progress::SharedTaskProgress) {
-        progress.lock().unwrap_or_else(|e| e.into_inner()).bind_subagents(Arc::downgrade(self));
+    pub fn bind_delivery_progress(
+        self: &Arc<Self>,
+        progress: &super::task_progress::SharedTaskProgress,
+    ) {
+        progress
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .bind_subagents(Arc::downgrade(self));
         *self
             .delivery_progress
             .write()
@@ -710,56 +755,127 @@ impl SubagentRuntime {
 
     /// Projection only: child/process/journal facts remain owned by this runtime.
     pub fn delivery_projection(&self, parent_run: &str) -> serde_json::Value {
-        let children: Vec<_> = self.list(None).into_iter().filter(|c| c.handle.parent_run_id == parent_run).collect();
+        let children: Vec<_> = self
+            .list(None)
+            .into_iter()
+            .filter(|c| c.handle.parent_run_id == parent_run)
+            .collect();
         let mut gap = None;
         let mut needs_verification = false;
         for child in &children {
             if !child.process_reaped || !child.state.is_terminal() {
-                gap.get_or_insert_with(|| format!("child {} has not settled", child.handle.subagent_id));
-            } else if child.state != SubagentState::Succeeded && !children.iter().any(|next|next.handle.replaces_subagent_id.as_deref()==Some(&child.handle.subagent_id)&&next.state==SubagentState::Succeeded&&next.process_reaped) {
+                gap.get_or_insert_with(|| {
+                    format!("child {} has not settled", child.handle.subagent_id)
+                });
+            } else if child.state != SubagentState::Succeeded
+                && !children.iter().any(|next| {
+                    next.handle.replaces_subagent_id.as_deref() == Some(&child.handle.subagent_id)
+                        && next.state == SubagentState::Succeeded
+                        && next.process_reaped
+                })
+            {
                 gap.get_or_insert_with(|| format!("child {} ended {:?}; delivery rejected; preserve failure. A reaped isolated implementation can use retry_subagent once; reviews or unavailable recipes require a new bounded Run", child.handle.subagent_id, child.state));
             }
             needs_verification |= child.handle.tool_policy != WorkMode::Plan;
-            if child.workspace_identity.is_some() && child.state == SubagentState::Succeeded && child.process_reaped {
+            if child.workspace_identity.is_some()
+                && child.state == SubagentState::Succeeded
+                && child.process_reaped
+            {
                 if let Ok(record) = self.record(&child.handle.subagent_id) {
-                    let workspace = record.lock().unwrap_or_else(|e|e.into_inner()).workspace.clone();
-                    match workspace.ok_or_else(|| "owned artifact workspace unavailable".to_string()).and_then(|w| w.inspect(&child.handle)) {
+                    let workspace = record
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .workspace
+                        .clone();
+                    match workspace
+                        .ok_or_else(|| "owned artifact workspace unavailable".to_string())
+                        .and_then(|w| w.inspect(&child.handle))
+                    {
                         Ok(inspection) => {
-                            let changed = inspection["changes"]["files"].as_array().is_some_and(|f| !f.is_empty());
+                            let changed = inspection["changes"]["files"]
+                                .as_array()
+                                .is_some_and(|f| !f.is_empty());
                             needs_verification |= changed;
                             if changed && child.collection_receipt.is_none() {
                                 gap.get_or_insert_with(|| format!("child {} has uncollected artifacts; inspect/apply before parent validation", child.handle.subagent_id));
                             }
                         }
-                        Err(error) => {gap.get_or_insert_with(|| format!("child artifact inspection failed: {error}"));}
+                        Err(error) => {
+                            gap.get_or_insert_with(|| {
+                                format!("child artifact inspection failed: {error}")
+                            });
+                        }
                     }
                 }
             }
         }
         let mut epoch_children=children.iter().map(|c|serde_json::json!({"id":c.handle.subagent_id,"replaces":c.handle.replaces_subagent_id,"state":c.state,"reaped":c.process_reaped,"collection":c.collection_receipt})).collect::<Vec<_>>();
-        epoch_children.sort_by_key(|c|c["id"].as_str().unwrap_or("").to_string());
-        let epoch=crate::shared_kernel::crypto::sha256_hex(serde_json::to_string(&epoch_children).unwrap().as_bytes());
+        epoch_children.sort_by_key(|c| c["id"].as_str().unwrap_or("").to_string());
+        let epoch = crate::shared_kernel::crypto::sha256_hex(
+            serde_json::to_string(&epoch_children).unwrap().as_bytes(),
+        );
         serde_json::json!({"evidenceEpoch":epoch,"parentRunId":parent_run,"childCount":children.len(),"requiresParentVerification":needs_verification,
             "gap":gap,"state":if gap.is_some(){"blocked"}else if needs_verification{"awaiting_parent_verification"}else{"settled"},
             "children":children.iter().map(|c|serde_json::json!({"subagentId":c.handle.subagent_id,"replacesSubagentId":c.handle.replaces_subagent_id,"replacementSubagentId":children.iter().find(|n|n.handle.replaces_subagent_id.as_deref()==Some(c.handle.subagent_id.as_str())).map(|n|n.handle.subagent_id.clone()),"state":c.state,"processReaped":c.process_reaped,"collected":c.collection_receipt.is_some()})).collect::<Vec<_>>(),"businessVerified":false})
     }
 
     pub fn completion_gap(&self) -> Option<String> {
-        let run = self.parent_run.read().unwrap_or_else(|e|e.into_inner()).as_ref()?.id.clone();
-        if self.delivery_projection(&run)["childCount"] == 0 {return None;}
-        let progress = self.delivery_progress.read().unwrap_or_else(|e|e.into_inner()).as_ref().and_then(|p|p.upgrade());
-        match progress { Some(p) => p.lock().unwrap_or_else(|e|e.into_inner()).delivery_gate_gap(), None => Some("parent delivery evidence is unavailable for delegated work".into()) }
+        let run = self
+            .parent_run
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()?
+            .id
+            .clone();
+        if self.delivery_projection(&run)["childCount"] == 0 {
+            return None;
+        }
+        let progress = self
+            .delivery_progress
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .and_then(|p| p.upgrade());
+        match progress {
+            Some(p) => p
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .delivery_gate_gap(),
+            None => Some("parent delivery evidence is unavailable for delegated work".into()),
+        }
     }
 
-    pub fn retry(self:&Arc<Self>,parent_run:&str,id:&str)->Result<SubagentHandle,String> {
-        let allowed=self.parent_run.read().unwrap_or_else(|e|e.into_inner()).as_ref().is_some_and(|p|
-            p.id==parent_run && super::tool_policy::ToolPolicy::new(p.policy.policy_mode()).evaluate("retry_subagent",&serde_json::json!({})).1==super::tool_policy::ToolPolicyDecision::Allow);
-        if !allowed {return Err("active parent policy does not permit retry without approval".into());}
-        let old=self.record(id)?;
-        let mut request={let r=old.lock().unwrap_or_else(|e|e.into_inner());
-            if r.handle.parent_run_id!=parent_run || r.handle.parent_session_id!=self.owner_session_id {return Err("predecessor is not owned by parent Run".into());}
-            r.recipe.clone().ok_or("original frozen recipe unavailable after recovery; start a new bounded Run")?};
-        request.replaces_subagent_id=Some(id.into());request.correlation_id=Some(format!("retry:{id}"));request.expected_parent_run=Some(parent_run.into());
+    pub fn retry(self: &Arc<Self>, parent_run: &str, id: &str) -> Result<SubagentHandle, String> {
+        let allowed = self
+            .parent_run
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .is_some_and(|p| {
+                p.id == parent_run
+                    && super::tool_policy::ToolPolicy::new(p.policy.policy_mode())
+                        .evaluate("retry_subagent", &serde_json::json!({}))
+                        .1
+                        == super::tool_policy::ToolPolicyDecision::Allow
+            });
+        if !allowed {
+            return Err("active parent policy does not permit retry without approval".into());
+        }
+        let old = self.record(id)?;
+        let mut request = {
+            let r = old.lock().unwrap_or_else(|e| e.into_inner());
+            if r.handle.parent_run_id != parent_run
+                || r.handle.parent_session_id != self.owner_session_id
+            {
+                return Err("predecessor is not owned by parent Run".into());
+            }
+            r.recipe.clone().ok_or(
+                "original frozen recipe unavailable after recovery; start a new bounded Run",
+            )?
+        };
+        request.replaces_subagent_id = Some(id.into());
+        request.correlation_id = Some(format!("retry:{id}"));
+        request.expected_parent_run = Some(parent_run.into());
         self.launch(request)
     }
 
@@ -834,8 +950,13 @@ impl SubagentRuntime {
                 Ok(())
             },
         )?;
-        if result["alreadyApplied"] != true && ["appliedFiles","deletedFiles"].iter().any(|key|
-            result["receipt"]["apply"][*key].as_array().is_some_and(|files|!files.is_empty())) {
+        if result["alreadyApplied"] != true
+            && ["appliedFiles", "deletedFiles"].iter().any(|key| {
+                result["receipt"]["apply"][*key]
+                    .as_array()
+                    .is_some_and(|files| !files.is_empty())
+            })
+        {
             // Management API collection bypasses the model tool gateway. It
             // must invalidate the same existing workflow/physical receipts.
             progress.note_requirement_update();
@@ -1380,7 +1501,10 @@ fn resolve_child_model_with_settings(
     settings: &crate::config::llm_settings::LLMSettings,
 ) -> Option<String> {
     let key = role.trim().to_ascii_lowercase();
-    let env_key = format!("SUPERAGENT_{}_MODEL", key.to_ascii_uppercase().replace('-', "_"));
+    let env_key = format!(
+        "SUPERAGENT_{}_MODEL",
+        key.to_ascii_uppercase().replace('-', "_")
+    );
     if let Ok(env_val) = std::env::var(&env_key) {
         if !env_val.trim().is_empty() {
             return Some(env_val);
@@ -1572,7 +1696,7 @@ mod tests {
     #[test]
     fn terminal_state_cannot_be_overwritten() {
         let handle = SubagentHandle {
-            replaces_subagent_id:None,
+            replaces_subagent_id: None,
             subagent_id: "child".to_string(),
             parent_session_id: "parent".to_string(),
             correlation_id: None,
@@ -1586,7 +1710,7 @@ mod tests {
         };
         let (cancel_tx, _) = watch::channel(false);
         let record = Arc::new(Mutex::new(Record {
-                    recipe:None,
+            recipe: None,
             process_birth: None,
             workspace: None,
             handle,
@@ -1620,18 +1744,27 @@ mod tests {
         let mut settings = crate::config::llm_settings::LLMSettings::default();
         settings.model = "gemini-3.8-flash-medium".into();
         settings.fast_model = Some("gemini-3.8-flash-low".into());
-        settings.role_models.insert("coder".into(), "claude-sonnet-4-6".into());
+        settings
+            .role_models
+            .insert("coder".into(), "claude-sonnet-4-6".into());
 
         assert_eq!(
-            resolve_child_model_with_settings(Some("gemini-3.8-flash-medium"), "coder", &settings).as_deref(),
+            resolve_child_model_with_settings(Some("gemini-3.8-flash-medium"), "coder", &settings)
+                .as_deref(),
             Some("claude-sonnet-4-6")
         );
         assert_eq!(
-            resolve_child_model_with_settings(Some("gemini-3.8-flash-medium"), "tester", &settings).as_deref(),
+            resolve_child_model_with_settings(Some("gemini-3.8-flash-medium"), "tester", &settings)
+                .as_deref(),
             Some("gemini-3.8-flash-low")
         );
         assert_eq!(
-            resolve_child_model_with_settings(Some("gemini-3.8-flash-medium"), "reviewer", &settings).as_deref(),
+            resolve_child_model_with_settings(
+                Some("gemini-3.8-flash-medium"),
+                "reviewer",
+                &settings
+            )
+            .as_deref(),
             Some("gemini-3.8-flash-medium")
         );
     }

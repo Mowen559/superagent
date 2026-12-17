@@ -1,26 +1,26 @@
-﻿use std::path::PathBuf;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::extract::{Path, Query, State};
-use axum::http::{header, StatusCode};
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
+use crate::AppState;
 use crate::services::visual_pipeline::ffmpeg_engine::AudioConfig;
 use crate::services::visual_pipeline::types::{
     CaptureRequest, OcrRequest, PipelineRequest, TranslationRequest, VisualSettings,
 };
-use crate::AppState;
 
 #[cfg(target_os = "windows")]
 use std::mem;
 #[cfg(target_os = "windows")]
 use windows_sys::Win32::Foundation::{HWND, RECT};
 #[cfg(target_os = "windows")]
-use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
+use windows_sys::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
 
 type ApiError = (StatusCode, Json<Value>);
 
@@ -28,7 +28,10 @@ pub fn router() -> Router<Arc<AppState>> {
     Router::new()
         .route("/api/vision/providers", get(providers))
         .route("/api/vision/providers/reload", post(reload_providers))
-        .route("/api/vision/settings", get(get_settings).put(update_settings))
+        .route(
+            "/api/vision/settings",
+            get(get_settings).put(update_settings),
+        )
         .route("/api/vision/monitors", get(monitors))
         .route("/api/vision/windows", get(windows))
         .route("/api/vision/capture", post(capture))
@@ -116,7 +119,7 @@ async fn windows() -> Result<Json<Value>, ApiError> {
                 if title.is_empty() {
                     continue;
                 }
-                
+
                 let mut x = w.x().unwrap_or_default();
                 let mut y = w.y().unwrap_or_default();
                 let mut calc_width = width;
@@ -171,16 +174,14 @@ pub async fn interactive_capture(
         .map_err(provider_error)?;
 
     match result {
-        Some((artifact, action, x, y, width, height)) => {
-            Ok(Json(json!({
-                "artifact": artifact,
-                "action": action,
-                "x": x,
-                "y": y,
-                "width": width,
-                "height": height
-            })))
-        }
+        Some((artifact, action, x, y, width, height)) => Ok(Json(json!({
+            "artifact": artifact,
+            "action": action,
+            "x": x,
+            "y": y,
+            "width": width,
+            "height": height
+        }))),
         None => Ok(Json(json!({ "artifact": null, "action": "cancel" }))),
     }
 }
@@ -313,15 +314,23 @@ async fn element(
     State(_state): State<Arc<AppState>>,
     Query(request): Query<ElementRequest>,
 ) -> Result<Json<Value>, ApiError> {
-    let rects = tokio::task::spawn_blocking(move || -> Result<Option<Vec<snow_ui_selector::ElementRect>>, String> {
-        let mut service = snow_ui_selector::ElementRegionService::new().map_err(|e| e.to_string())?;
-        let p = windows::Win32::Foundation::POINT { x: request.x, y: request.y };
-        service.hit_test_point(p, snow_ui_selector::HitTestMode::UiElement).map_err(|e| e.to_string())
-    })
+    let rects = tokio::task::spawn_blocking(
+        move || -> Result<Option<Vec<snow_ui_selector::ElementRect>>, String> {
+            let mut service =
+                snow_ui_selector::ElementRegionService::new().map_err(|e| e.to_string())?;
+            let p = windows::Win32::Foundation::POINT {
+                x: request.x,
+                y: request.y,
+            };
+            service
+                .hit_test_point(p, snow_ui_selector::HitTestMode::UiElement)
+                .map_err(|e| e.to_string())
+        },
+    )
     .await
     .map_err(|e| internal(e.to_string()))?
     .map_err(|e| internal(e))?;
-    
+
     let mut results = Vec::new();
     if let Some(rs) = rects {
         for r in rs {
@@ -333,7 +342,7 @@ async fn element(
             });
         }
     }
-    
+
     Ok(Json(json!({ "elements": results })))
 }
 
@@ -350,7 +359,11 @@ pub async fn record_start(
     State(state): State<Arc<AppState>>,
     Json(payload): Json<RecordStartRequest>,
 ) -> impl IntoResponse {
-    if payload.width <= 0 || payload.height <= 0 || payload.x.checked_add(payload.width).is_none() || payload.y.checked_add(payload.height).is_none() {
+    if payload.width <= 0
+        || payload.height <= 0
+        || payload.x.checked_add(payload.width).is_none()
+        || payload.y.checked_add(payload.height).is_none()
+    {
         return bad_request("Invalid recording region".into()).into_response();
     }
     let output_dir = state.visual_pipeline.artifact_dir().to_path_buf();
@@ -358,9 +371,16 @@ pub async fn record_start(
 
     match tokio::task::spawn_blocking(move || {
         crate::services::visual_pipeline::record_manager::start_recording(
-            payload.x, payload.y, payload.width, payload.height, output_dir, audio_config,
+            payload.x,
+            payload.y,
+            payload.width,
+            payload.height,
+            output_dir,
+            audio_config,
         )
-    }).await {
+    })
+    .await
+    {
         Ok(Ok(())) => (StatusCode::OK, Json(json!({ "status": "started" }))).into_response(),
         Ok(Err(e)) => internal(e).into_response(),
         Err(e) => internal(format!("Recording worker failed: {e}")).into_response(),
@@ -369,42 +389,54 @@ pub async fn record_start(
 
 pub async fn record_pause() -> Result<Json<Value>, ApiError> {
     tokio::task::spawn_blocking(crate::services::visual_pipeline::record_manager::pause_recording)
-        .await.map_err(|e| internal(e.to_string()))?
+        .await
+        .map_err(|e| internal(e.to_string()))?
         .map(|_| Json(json!({ "status": "paused" })))
         .map_err(internal)
 }
 
 pub async fn record_resume() -> Result<Json<Value>, ApiError> {
     tokio::task::spawn_blocking(crate::services::visual_pipeline::record_manager::resume_recording)
-        .await.map_err(|e| internal(e.to_string()))?
+        .await
+        .map_err(|e| internal(e.to_string()))?
         .map(|_| Json(json!({ "status": "resumed" })))
         .map_err(internal)
 }
 
-pub async fn record_stop(
-    State(state): State<Arc<AppState>>,
-) -> axum::response::Response {
+pub async fn record_stop(State(state): State<Arc<AppState>>) -> axum::response::Response {
     let id = uuid::Uuid::new_v4().to_string();
-    let export_path = state.visual_pipeline.artifact_dir().join(format!("{id}.mp4"));
+    let export_path = state
+        .visual_pipeline
+        .artifact_dir()
+        .join(format!("{id}.mp4"));
     let result = tokio::task::spawn_blocking(move || {
         crate::services::visual_pipeline::record_manager::stop_and_export(export_path)
-    }).await.unwrap_or_else(|e| Err(format!("Recording worker failed: {e}")));
+    })
+    .await
+    .unwrap_or_else(|e| Err(format!("Recording worker failed: {e}")));
 
     match result {
         Ok(artifact) => Json(json!({
             "success": true,
             "video_path": artifact.path.to_string_lossy().to_string(),
             "artifact": artifact,
-        })).into_response(),
-        Err(e) => (axum::http::StatusCode::INTERNAL_SERVER_ERROR, Json(json!({
-            "error": format!("Failed to stop recording: {e}"),
-            "active": crate::services::visual_pipeline::record_manager::has_session(),
-        }))).into_response(),
+        }))
+        .into_response(),
+        Err(e) => (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({
+                "error": format!("Failed to stop recording: {e}"),
+                "active": crate::services::visual_pipeline::record_manager::has_session(),
+            })),
+        )
+            .into_response(),
     }
 }
 
 pub async fn record_status() -> Json<Value> {
-    Json(json!(crate::services::visual_pipeline::record_manager::current_status()))
+    Json(json!(
+        crate::services::visual_pipeline::record_manager::current_status()
+    ))
 }
 
 pub async fn install_ffmpeg() -> Result<Json<Value>, ApiError> {
@@ -434,17 +466,27 @@ pub async fn stitch_images(Json(payload): Json<StitchRequest>) -> Result<Json<Va
         let paths: Vec<PathBuf> = payload.files.iter().map(PathBuf::from).collect();
         let options = snow_stitch_images::StitchOptions::default();
         let res = snow_stitch_images::stitch_files(&paths, options).map_err(|e| e.to_string())?;
-        
+
         let frame = res.image;
-        frame.encode(std::path::Path::new(&payload.output_path)).map_err(|e| e.to_string())?;
+        frame
+            .encode(std::path::Path::new(&payload.output_path))
+            .map_err(|e| e.to_string())?;
         Ok(payload.output_path)
     })
     .await
-    .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))))?;
+    .map_err(|e| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e.to_string() })),
+        )
+    })?;
 
     match result {
         Ok(path) => Ok(Json(json!({ "status": "success", "outputPath": path }))),
-        Err(e) => Err((StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e })))),
+        Err(e) => Err((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e })),
+        )),
     }
 }
 
@@ -492,6 +534,3 @@ fn provider_error(error: String) -> ApiError {
         })),
     )
 }
-
-
-

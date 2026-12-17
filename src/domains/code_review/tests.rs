@@ -5,26 +5,50 @@ use tempfile::TempDir;
 #[test]
 fn test_five_gate_filtering() {
     // 门 0: 忽略目录
-    assert!(!CodeReviewEngine::is_file_eligible_for_review("target/debug/app.rs"));
-    assert!(!CodeReviewEngine::is_file_eligible_for_review("node_modules/pkg/index.js"));
-    assert!(!CodeReviewEngine::is_file_eligible_for_review(".git/config"));
+    assert!(!CodeReviewEngine::is_file_eligible_for_review(
+        "target/debug/app.rs"
+    ));
+    assert!(!CodeReviewEngine::is_file_eligible_for_review(
+        "node_modules/pkg/index.js"
+    ));
+    assert!(!CodeReviewEngine::is_file_eligible_for_review(
+        ".git/config"
+    ));
 
     // 门 1: 二进制与静态资源
-    assert!(!CodeReviewEngine::is_file_eligible_for_review("assets/logo.png"));
-    assert!(!CodeReviewEngine::is_file_eligible_for_review("doc/spec.pdf"));
+    assert!(!CodeReviewEngine::is_file_eligible_for_review(
+        "assets/logo.png"
+    ));
+    assert!(!CodeReviewEngine::is_file_eligible_for_review(
+        "doc/spec.pdf"
+    ));
     assert!(!CodeReviewEngine::is_file_eligible_for_review("Cargo.lock"));
 
     // 门 2: 测试文件排除
-    assert!(!CodeReviewEngine::is_file_eligible_for_review("src/domain_test.rs"));
-    assert!(!CodeReviewEngine::is_file_eligible_for_review("pkg/auth/login_test.go"));
-    assert!(!CodeReviewEngine::is_file_eligible_for_review("web/components/Button.test.tsx"));
-    assert!(!CodeReviewEngine::is_file_eligible_for_review("src/tests/integration.rs"));
+    assert!(!CodeReviewEngine::is_file_eligible_for_review(
+        "src/domain_test.rs"
+    ));
+    assert!(!CodeReviewEngine::is_file_eligible_for_review(
+        "pkg/auth/login_test.go"
+    ));
+    assert!(!CodeReviewEngine::is_file_eligible_for_review(
+        "web/components/Button.test.tsx"
+    ));
+    assert!(!CodeReviewEngine::is_file_eligible_for_review(
+        "src/tests/integration.rs"
+    ));
 
     // 门 3: 白名单代码文件
     assert!(CodeReviewEngine::is_file_eligible_for_review("src/main.rs"));
-    assert!(CodeReviewEngine::is_file_eligible_for_review("internal/service/order.go"));
-    assert!(CodeReviewEngine::is_file_eligible_for_review("src/components/Header.tsx"));
-    assert!(CodeReviewEngine::is_file_eligible_for_review("scripts/deploy.py"));
+    assert!(CodeReviewEngine::is_file_eligible_for_review(
+        "internal/service/order.go"
+    ));
+    assert!(CodeReviewEngine::is_file_eligible_for_review(
+        "src/components/Header.tsx"
+    ));
+    assert!(CodeReviewEngine::is_file_eligible_for_review(
+        "scripts/deploy.py"
+    ));
 }
 
 #[test]
@@ -44,8 +68,16 @@ fn process(id: &str) {
     let comments = engine.scan_file_content("vulnerable.rs", code);
 
     assert!(comments.len() >= 2);
-    assert!(comments.iter().any(|c| c.rule_id == Some("SEC-SQLI-001".to_string())));
-    assert!(comments.iter().any(|c| c.rule_id == Some("BUG-NPE-001".to_string())));
+    assert!(
+        comments
+            .iter()
+            .any(|c| c.rule_id == Some("SEC-SQLI-001".to_string()))
+    );
+    assert!(
+        comments
+            .iter()
+            .any(|c| c.rule_id == Some("BUG-NPE-001".to_string()))
+    );
 }
 
 #[test]
@@ -56,7 +88,9 @@ fn test_review_workspace_report() {
     fs::write(&file_path, code).unwrap();
 
     let engine = CodeReviewEngine::new(temp.path().to_path_buf());
-    let report = engine.review_workspace(Some(&["service.rs".to_string()])).unwrap();
+    let report = engine
+        .review_workspace(Some(&["service.rs".to_string()]))
+        .unwrap();
 
     assert_eq!(report.mode, "workspace");
     assert_eq!(report.total_files_analyzed, 1);
@@ -69,6 +103,9 @@ fn test_review_current_project_workspace() {
     let engine = CodeReviewEngine::new(cwd);
     let report = engine.review_workspace(None).unwrap();
     assert_eq!(report.mode, "workspace");
-    assert!(report.total_files_analyzed > 0 || report.filtered_files_count > 0 || !report.summary.is_empty());
+    assert!(
+        report.total_files_analyzed > 0
+            || report.filtered_files_count > 0
+            || !report.summary.is_empty()
+    );
 }
-

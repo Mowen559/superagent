@@ -1,7 +1,7 @@
+use fastembed::EmbeddingModel;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
-use fastembed::EmbeddingModel;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentSettings {
@@ -25,7 +25,9 @@ impl Default for AgentSettings {
 impl AgentSettings {
     pub fn get_path() -> PathBuf {
         let app_paths = crate::config::app_paths::AppPaths::new();
-        app_paths.ensure_data_dir(&["config"]).join("agent_settings.json")
+        app_paths
+            .ensure_data_dir(&["config"])
+            .join("agent_settings.json")
     }
 
     pub fn load() -> Self {
@@ -52,4 +54,3 @@ impl AgentSettings {
         }
     }
 }
-

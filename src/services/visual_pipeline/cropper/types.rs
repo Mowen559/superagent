@@ -1,8 +1,8 @@
-use std::sync::mpsc::Sender;
-use std::sync::Arc;
-use windows::Win32::Foundation::{POINT, RECT};
-use snow_ui_selector::ElementRegionService;
 use crate::services::visual_pipeline::VisualPipelineRuntime;
+use snow_ui_selector::ElementRegionService;
+use std::sync::Arc;
+use std::sync::mpsc::Sender;
+use windows::Win32::Foundation::{POINT, RECT};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
@@ -168,7 +168,6 @@ pub enum DragMode {
     ResizeBottomRight,
 }
 
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum RecordAudioMode {
     System,
@@ -181,7 +180,8 @@ pub struct AppState {
     pub record_audio_mode: RecordAudioMode,
 
     pub analysis_job: Option<super::analysis::AnalysisJob>,
-    pub record_job: Option<std::sync::mpsc::Receiver<Result<super::actions::RecordOutcome, String>>>,
+    pub record_job:
+        Option<std::sync::mpsc::Receiver<Result<super::actions::RecordOutcome, String>>>,
     pub text_lines: Vec<super::text_selection::TextLine>,
     pub selected_spans: Vec<super::text_selection::SelectedSpan>,
     pub status_text: String,
@@ -212,7 +212,7 @@ pub struct AppState {
     pub result_tx: Option<Sender<Option<CroppedResult>>>,
     pub ui_service: Option<ElementRegionService>,
     pub vp: Option<Arc<VisualPipelineRuntime>>,
-    
+
     // OCR & Translation State
     pub is_selecting_text: bool,
     pub text_selection_start: POINT,
@@ -220,19 +220,17 @@ pub struct AppState {
     pub ocr_blocks: Option<Vec<OcrBox>>,
     pub translated_lines: Option<Vec<TranslatedBox>>,
     pub loading_text: String,
-    
+
     // Screen Recording State
     pub recording_session: Option<RecordingState>,
-    
+
     // In-place text input buffer
     pub active_text_input: Option<(POINT, String)>,
 }
 
 pub const PREDEFINED_COLORS: [u32; 14] = [
-    0x00000000, 0x00808080, 0x000000FF, 0x0000FFFF,
-    0x0000FF00, 0x00FFFF00, 0x00FF0000, 0x00FF00FF,
-    0x00FFFFFF, 0x00C0C0C0, 0x00000080, 0x00008080,
-    0x00008000, 0x00800000,
+    0x00000000, 0x00808080, 0x000000FF, 0x0000FFFF, 0x0000FF00, 0x00FFFF00, 0x00FF0000, 0x00FF00FF,
+    0x00FFFFFF, 0x00C0C0C0, 0x00000080, 0x00008080, 0x00008000, 0x00800000,
 ];
 
 pub fn pt_in_rect(rect: &RECT, pt: POINT) -> bool {
@@ -245,20 +243,38 @@ pub fn hit_test_resize(rect: &RECT, pt: POINT, threshold: i32) -> Option<DragMod
     let on_right = (pt.x - rect.right).abs() <= threshold;
     let on_top = (pt.y - rect.top).abs() <= threshold;
     let on_bottom = (pt.y - rect.bottom).abs() <= threshold;
-    
+
     // Check corners first
-    if on_top && on_left { return Some(DragMode::ResizeTopLeft); }
-    if on_top && on_right { return Some(DragMode::ResizeTopRight); }
-    if on_bottom && on_left { return Some(DragMode::ResizeBottomLeft); }
-    if on_bottom && on_right { return Some(DragMode::ResizeBottomRight); }
-    
+    if on_top && on_left {
+        return Some(DragMode::ResizeTopLeft);
+    }
+    if on_top && on_right {
+        return Some(DragMode::ResizeTopRight);
+    }
+    if on_bottom && on_left {
+        return Some(DragMode::ResizeBottomLeft);
+    }
+    if on_bottom && on_right {
+        return Some(DragMode::ResizeBottomRight);
+    }
+
     // Check edges
-    if on_left && pt.y >= rect.top && pt.y <= rect.bottom { return Some(DragMode::ResizeLeft); }
-    if on_right && pt.y >= rect.top && pt.y <= rect.bottom { return Some(DragMode::ResizeRight); }
-    if on_top && pt.x >= rect.left && pt.x <= rect.right { return Some(DragMode::ResizeTop); }
-    if on_bottom && pt.x >= rect.left && pt.x <= rect.right { return Some(DragMode::ResizeBottom); }
-    
-    if in_rect { return Some(DragMode::Move); }
+    if on_left && pt.y >= rect.top && pt.y <= rect.bottom {
+        return Some(DragMode::ResizeLeft);
+    }
+    if on_right && pt.y >= rect.top && pt.y <= rect.bottom {
+        return Some(DragMode::ResizeRight);
+    }
+    if on_top && pt.x >= rect.left && pt.x <= rect.right {
+        return Some(DragMode::ResizeTop);
+    }
+    if on_bottom && pt.x >= rect.left && pt.x <= rect.right {
+        return Some(DragMode::ResizeBottom);
+    }
+
+    if in_rect {
+        return Some(DragMode::Move);
+    }
     None
 }
 

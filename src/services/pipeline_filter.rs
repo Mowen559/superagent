@@ -182,10 +182,7 @@ pub fn get_builtin_rules() -> &'static [PipelineRule] {
                     r"✨\s+Done in".to_string(),
                     "eslint: ok (0 errors)".to_string(),
                 )],
-                strip_lines_matching: vec![
-                    r"^\s*$".to_string(),
-                    r"^\s*info\s+".to_string(),
-                ],
+                strip_lines_matching: vec![r"^\s*$".to_string(), r"^\s*info\s+".to_string()],
                 keep_lines_matching: Vec::new(),
                 truncate_lines_at: Some(180),
                 tail_lines: None,

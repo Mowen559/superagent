@@ -1,5 +1,5 @@
-use std::path::Path;
 use super::types::{ReviewCategory, ReviewRule, ReviewSeverity};
+use std::path::Path;
 
 pub struct RuleRegistry {
     rules: Vec<ReviewRule>,

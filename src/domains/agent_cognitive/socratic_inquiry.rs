@@ -91,7 +91,11 @@ impl SocraticInquiryPayload {
 
             out.push_str("#### ② 【技术方案权衡矩阵】(Trade-Off Matrix)\n");
             for opt in &q.options {
-                let rec_badge = if opt.is_recommended { " `(强烈推荐)`" } else { "" };
+                let rec_badge = if opt.is_recommended {
+                    " `(强烈推荐)`"
+                } else {
+                    ""
+                };
                 out.push_str(&format!(
                     "- **【方案 {}】{}**{}\n  - **核心设计**: {}\n  - **优势**: {}\n  - **代价/风险**: {}\n",
                     opt.key, opt.title, rec_badge, opt.description, opt.pros, opt.cons
@@ -121,9 +125,22 @@ impl SocraticInquiryEngine {
         let words_count = prompt.chars().count();
 
         // 纯闲聊、只读查询或极详细的精确命令跳过主动推敲
-        if contains_any(&norm, &["查看", "分析", "有哪些", "帮我查", "explain", "where", "list", "show"])
-            && !contains_any(&norm, &["实现", "开发", "做个", "新增", "重构", "添加", "编写"])
-        {
+        if contains_any(
+            &norm,
+            &[
+                "查看",
+                "分析",
+                "有哪些",
+                "帮我查",
+                "explain",
+                "where",
+                "list",
+                "show",
+            ],
+        ) && !contains_any(
+            &norm,
+            &["实现", "开发", "做个", "新增", "重构", "添加", "编写"],
+        ) {
             return None;
         }
 
@@ -131,9 +148,28 @@ impl SocraticInquiryEngine {
         if contains_any(
             &norm,
             &[
-                "海阔", "规则", "视界", "hiker", "hikerview", "写规则", "转为", "做规则",
-                "生成规则", "做成规则", "做成小程序", "小程序规则", "腾讯视频", "爱奇艺", "优酷", "b站",
-                "短剧", "免嗅", "口令", "爬虫脚本", "spider rule", "scraper rule",
+                "海阔",
+                "规则",
+                "视界",
+                "hiker",
+                "hikerview",
+                "写规则",
+                "转为",
+                "做规则",
+                "生成规则",
+                "做成规则",
+                "做成小程序",
+                "小程序规则",
+                "腾讯视频",
+                "爱奇艺",
+                "优酷",
+                "b站",
+                "短剧",
+                "免嗅",
+                "口令",
+                "爬虫脚本",
+                "spider rule",
+                "scraper rule",
             ],
         ) {
             return None;
@@ -146,9 +182,24 @@ impl SocraticInquiryEngine {
         let has_service = contains_any(
             &norm,
             &[
-                "engine", "iam", "system", "social", "media", "model",
-                "scraper", "notification", "gateway", "super-agent",
-                "采集", "认证", "用户", "权限", "通知", "社交", "媒体", "爬虫"
+                "engine",
+                "iam",
+                "system",
+                "social",
+                "media",
+                "model",
+                "scraper",
+                "notification",
+                "gateway",
+                "super-agent",
+                "采集",
+                "认证",
+                "用户",
+                "权限",
+                "通知",
+                "社交",
+                "媒体",
+                "爬虫",
             ],
         );
         if !has_service {
@@ -157,24 +208,69 @@ impl SocraticInquiryEngine {
         }
 
         // 2. 持久化判定：提到记录/存储/数据，但未指定介质
-        let mentions_data = contains_any(&norm, &["存", "记录", "保存", "历史", "数据", "表", "store", "save", "data", "history"]);
-        let specifies_storage = contains_any(&norm, &["mysql", "redis", "sqlite", "mybatis", "实体", "do表", "内存", "缓存"]);
+        let mentions_data = contains_any(
+            &norm,
+            &[
+                "存", "记录", "保存", "历史", "数据", "表", "store", "save", "data", "history",
+            ],
+        );
+        let specifies_storage = contains_any(
+            &norm,
+            &[
+                "mysql", "redis", "sqlite", "mybatis", "实体", "do表", "内存", "缓存",
+            ],
+        );
         if mentions_data && !specifies_storage {
             missing_dimensions.push(InquiryDimension::DataPersistence);
             ambiguity_score += 0.25;
         }
 
         // 3. 契约协议判定：提到推送/通知/接口，但未指定通信模型
-        let mentions_delivery = contains_any(&norm, &["通知", "推送", "下发", "事件", "消息", "接口", "api", "notify", "push", "message"]);
-        let specifies_protocol = contains_any(&norm, &["http", "rest", "rabbitmq", "mq", "websocket", "sse", "feign", "ipc"]);
+        let mentions_delivery = contains_any(
+            &norm,
+            &[
+                "通知", "推送", "下发", "事件", "消息", "接口", "api", "notify", "push", "message",
+            ],
+        );
+        let specifies_protocol = contains_any(
+            &norm,
+            &[
+                "http",
+                "rest",
+                "rabbitmq",
+                "mq",
+                "websocket",
+                "sse",
+                "feign",
+                "ipc",
+            ],
+        );
         if mentions_delivery && !specifies_protocol {
             missing_dimensions.push(InquiryDimension::DeliveryContract);
             ambiguity_score += 0.25;
         }
 
         // 4. 容错与重试判定：提到爬虫/采集/外部调用
-        let mentions_external = contains_any(&norm, &["爬虫", "抓取", "采集", "请求外部", "三方", "spider", "scrape", "crawl", "fetch"]);
-        let specifies_tolerance = contains_any(&norm, &["重试", "超时", "熔断", "降级", "代理", "风控", "retry", "timeout"]);
+        let mentions_external = contains_any(
+            &norm,
+            &[
+                "爬虫",
+                "抓取",
+                "采集",
+                "请求外部",
+                "三方",
+                "spider",
+                "scrape",
+                "crawl",
+                "fetch",
+            ],
+        );
+        let specifies_tolerance = contains_any(
+            &norm,
+            &[
+                "重试", "超时", "熔断", "降级", "代理", "风控", "retry", "timeout",
+            ],
+        );
         if mentions_external && !specifies_tolerance {
             missing_dimensions.push(InquiryDimension::FailureTolerance);
             ambiguity_score += 0.20;
@@ -338,8 +434,14 @@ mod tests {
 
         let res = payload.unwrap();
         assert!(res.ambiguity_score >= 0.5);
-        assert!(res.missing_dimensions.contains(&InquiryDimension::DeliveryContract));
-        assert!(res.missing_dimensions.contains(&InquiryDimension::DataPersistence));
+        assert!(
+            res.missing_dimensions
+                .contains(&InquiryDimension::DeliveryContract)
+        );
+        assert!(
+            res.missing_dimensions
+                .contains(&InquiryDimension::DataPersistence)
+        );
 
         let rendered = res.render_socratic_prompt();
         assert!(rendered.contains("【已查实的代码事实】"));

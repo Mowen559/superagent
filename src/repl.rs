@@ -1,7 +1,7 @@
 use crate::domains::model_gateway::providers::LlmProvider;
 use reqwest::Client;
-use rustyline::error::ReadlineError;
 use rustyline::DefaultEditor;
+use rustyline::error::ReadlineError;
 use serde_json::json;
 use std::fs;
 use std::path::PathBuf;
@@ -20,7 +20,15 @@ pub fn run_chat(
 
     runtime.block_on(async {
         let client = Client::new();
-        let mut llm = LlmProvider::with_model_override(client, model_override.clone());
+        let mut llm = match LlmProvider::with_model_override(client, model_override.clone())
+            .with_cognitive_process()
+        {
+            Ok(provider) => provider,
+            Err(error) => {
+                eprintln!("[CognitiveUnavailable] {error}");
+                std::process::exit(78);
+            }
+        };
 
         println!("\x1b[36m============================================================\x1b[0m");
         println!("\x1b[1;36m  🤖 DeepCloud Hub Super Agent CLI Interactive Chat\x1b[0m");
@@ -298,8 +306,13 @@ async fn execute_chat_turn(
     };
 
     let proj_path = project_override.as_deref().map(PathBuf::from);
-    if let Some(instructions) = crate::services::project_context::load_project_instructions(proj_path.as_deref()) {
-        system_prompt.push_str(&format!("\n\n[Project Instructions from .deepcloud.md]:\n{}", instructions));
+    if let Some(instructions) =
+        crate::services::project_context::load_project_instructions(proj_path.as_deref())
+    {
+        system_prompt.push_str(&format!(
+            "\n\n[Project Instructions from .deepcloud.md]:\n{}",
+            instructions
+        ));
     }
 
     conversation_history.push(json!({ "role": "user", "content": text }));
@@ -307,7 +320,10 @@ async fn execute_chat_turn(
 
     print!("\x1b[90mThinking...\x1b[0m\r");
 
-    match llm.chat(conversation_history.clone(), Some(&system_prompt)).await {
+    match llm
+        .chat(conversation_history.clone(), Some(&system_prompt))
+        .await
+    {
         Ok((response, usage)) => {
             *total_prompt_tokens += usage.prompt_tokens as u64;
             *total_completion_tokens += usage.completion_tokens as u64;
@@ -316,7 +332,12 @@ async fn execute_chat_turn(
             println!("\r\x1b[K\n{}\n", response);
             println!(
                 "\x1b[90m[Model: {} | Tokens: In {}, Out {} | Cost: ${:.4} | Time: {}ms | Session Total: ${:.4}]\x1b[0m",
-                llm.current_model(), usage.prompt_tokens, usage.completion_tokens, usage.cost, usage.duration_ms, total_cost
+                llm.current_model(),
+                usage.prompt_tokens,
+                usage.completion_tokens,
+                usage.cost,
+                usage.duration_ms,
+                total_cost
             );
             conversation_history.push(json!({ "role": "assistant", "content": response }));
         }
@@ -330,13 +351,19 @@ async fn execute_chat_turn(
 fn print_help_menu() {
     println!("\x1b[1mAvailable REPL Commands:\x1b[0m");
     println!("  \x1b[36m/model\x1b[0m            - Show current active model & provider");
-    println!("  \x1b[36m/model <name>\x1b[0m     - Switch active model immediately (e.g. /model gpt-4o)");
+    println!(
+        "  \x1b[36m/model <name>\x1b[0m     - Switch active model immediately (e.g. /model gpt-4o)"
+    );
     println!("  \x1b[36m/models\x1b[0m           - List all available models configured in system");
     println!("  \x1b[36m/fast\x1b[0m             - Switch to configured Fast Brain model");
     println!("  \x1b[36m/temp <val>\x1b[0m       - Set temperature (0.0 - 2.0, e.g. /temp 0.3)");
-    println!("  \x1b[36m/status\x1b[0m           - Show session statistics, tokens and estimated cost");
+    println!(
+        "  \x1b[36m/status\x1b[0m           - Show session statistics, tokens and estimated cost"
+    );
     println!("  \x1b[36m/undo\x1b[0m             - Revert the last user query and AI answer");
-    println!("  \x1b[36m/save [path]\x1b[0m      - Export current conversation history to Markdown");
+    println!(
+        "  \x1b[36m/save [path]\x1b[0m      - Export current conversation history to Markdown"
+    );
     println!("  \x1b[36m/clear\x1b[0m            - Clear current conversation history");
     println!("  \x1b[36m\"\"\"\x1b[0m               - Enter / exit multiline code pasting mode");
     println!("  \x1b[36m/exit\x1b[0m             - Exit the interactive chat");

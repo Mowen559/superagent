@@ -1,15 +1,15 @@
 //! Local Claude Code CLI endpoints: availability probe, settings CRUD, and
 //! headless prompt runs (background tasks polled via /api/tasks).
 
+use crate::AppState;
 use crate::config::claude_settings;
 use crate::services::claude_cli;
-use crate::AppState;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{
+    Json, Router,
     extract::State,
     routing::{get, post},
-    Json, Router,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -90,7 +90,7 @@ async fn run(State(state): State<Arc<AppState>>, Json(body): Json<ClaudeRunBody>
                     StatusCode::FORBIDDEN,
                     Json(json!({ "error": e.to_string() })),
                 )
-                    .into_response()
+                    .into_response();
             }
         }
     };

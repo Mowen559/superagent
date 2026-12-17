@@ -1,5 +1,5 @@
-use serde::{Deserialize, Serialize};
 use crate::domains::agent_cognitive::agent_tracing::{AgentSpan, SpanKind};
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EvalCriteria {
@@ -30,13 +30,20 @@ pub struct AgentEvaluator;
 
 impl AgentEvaluator {
     pub fn evaluate(spans: &[AgentSpan], criteria: &EvalCriteria) -> EvalOutcome {
-        let tool_spans: Vec<&AgentSpan> = spans.iter().filter(|s| s.kind == SpanKind::ToolCall).collect();
+        let tool_spans: Vec<&AgentSpan> = spans
+            .iter()
+            .filter(|s| s.kind == SpanKind::ToolCall)
+            .collect();
 
         // 1. Max allowed tool calls assertion
         if let Some(max_calls) = criteria.max_allowed_tool_calls {
             if tool_spans.len() > max_calls {
                 return EvalOutcome::Failed {
-                    reason: format!("Exceeded max allowed tool calls: {} > {}", tool_spans.len(), max_calls),
+                    reason: format!(
+                        "Exceeded max allowed tool calls: {} > {}",
+                        tool_spans.len(),
+                        max_calls
+                    ),
                 };
             }
         }
@@ -82,12 +89,19 @@ impl AgentEvaluator {
         // 4. Execution duration assertion
         if let Some(max_time) = criteria.max_execution_time_ms {
             let start = spans.iter().map(|s| s.start_time_ms).min().unwrap_or(0);
-            let end = spans.iter().filter_map(|s| s.end_time_ms).max().unwrap_or(start);
+            let end = spans
+                .iter()
+                .filter_map(|s| s.end_time_ms)
+                .max()
+                .unwrap_or(start);
             let duration = end - start;
 
             if duration > max_time {
                 return EvalOutcome::Failed {
-                    reason: format!("Exceeded max execution time: {}ms > {}ms", duration, max_time),
+                    reason: format!(
+                        "Exceeded max execution time: {}ms > {}ms",
+                        duration, max_time
+                    ),
                 };
             }
         }

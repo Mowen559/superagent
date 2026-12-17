@@ -2,7 +2,7 @@
 
 use crate::domains::agent_cognitive::executor::ToolExecutor;
 use crate::infrastructure::fs_path::resolve_safe_path;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::fs;
 use std::path::PathBuf;
 
@@ -148,8 +148,11 @@ impl ToolExecutor for ReadFileTool {
                 let mut content = numbered_content;
                 let mut rtk_metrics = json!({});
                 if filter_level != crate::domains::token_compression::FilterLevel::None {
-                    let comp =
-                        crate::domains::token_compression::compress(&full_content, path_str, filter_level);
+                    let comp = crate::domains::token_compression::compress(
+                        &full_content,
+                        path_str,
+                        filter_level,
+                    );
                     crate::domains::token_compression::TokenSavingsTracker::global()
                         .record_savings(&comp);
                     content = comp.content;
@@ -486,10 +489,7 @@ impl ToolExecutor for ViewOutlineTool {
         let content = std::fs::read_to_string(&resolved)
             .map_err(|e| format!("Failed to read file: {}", e))?;
 
-        let ext = resolved
-            .extension()
-            .and_then(|s| s.to_str())
-            .unwrap_or("");
+        let ext = resolved.extension().and_then(|s| s.to_str()).unwrap_or("");
 
         let outline_lines = extract_symbol_outline(&content, ext);
         let outline_text = outline_lines.join("\n");

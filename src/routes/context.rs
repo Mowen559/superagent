@@ -1,11 +1,11 @@
-use crate::domains::knowledge_graph::{graph_service, vector_service};
 use crate::AppState;
+use crate::domains::knowledge_graph::{graph_service, vector_service};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{
+    Json, Router,
     extract::{Query, State},
     routing::get,
-    Json, Router,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -43,7 +43,7 @@ async fn context_search(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let query = params.q.unwrap_or_default();
@@ -74,7 +74,7 @@ async fn context_semantic(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let query = params.q.unwrap_or_default();
@@ -113,7 +113,7 @@ async fn context_hybrid(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let query = params.q.unwrap_or_default();
@@ -150,7 +150,7 @@ async fn context_project(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 

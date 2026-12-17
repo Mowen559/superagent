@@ -1,6 +1,6 @@
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
-use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,7 +34,12 @@ impl AgentTracingRecorder {
         Self::default()
     }
 
-    pub fn start_span(&self, name: impl Into<String>, kind: SpanKind, parent_span_id: Option<String>) -> String {
+    pub fn start_span(
+        &self,
+        name: impl Into<String>,
+        kind: SpanKind,
+        parent_span_id: Option<String>,
+    ) -> String {
         let span_id = format!("span-{}", Uuid::new_v4());
         let span = AgentSpan {
             span_id: span_id.clone(),

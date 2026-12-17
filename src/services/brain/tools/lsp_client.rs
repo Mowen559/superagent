@@ -2,7 +2,7 @@
 //! 用于与 rust-analyzer / tsserver 等基于 stdin/stdout 的 Language Server 通信
 
 use lazy_static::lazy_static;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
@@ -82,8 +82,12 @@ impl LspClient {
                             if let Some(method) = json_val.get("method").and_then(|m| m.as_str()) {
                                 if method == "textDocument/publishDiagnostics" {
                                     if let Some(params) = json_val.get("params") {
-                                        if let Some(uri) = params.get("uri").and_then(|u| u.as_str()) {
-                                            if let Some(diags) = params.get("diagnostics").and_then(|d| d.as_array()) {
+                                        if let Some(uri) =
+                                            params.get("uri").and_then(|u| u.as_str())
+                                        {
+                                            if let Some(diags) =
+                                                params.get("diagnostics").and_then(|d| d.as_array())
+                                            {
                                                 if let Ok(mut map) = diagnostics_clone.lock() {
                                                     map.insert(uri.to_string(), diags.clone());
                                                 }
@@ -217,4 +221,3 @@ pub fn get_global_diagnostics_for_file(file_path: &str) -> Vec<Value> {
     }
     Vec::new()
 }
-

@@ -1,20 +1,19 @@
+use crate::AppState;
 use crate::config::llm_settings;
 use crate::domains::model_gateway::capabilities::{
-    apply_discovery_report, plan_recertification_for_account, CapabilityDiscoveryError,
-    CapabilityDiscoveryErrorKind, CapabilityDiscoveryRequest, ProviderCapabilityRuntime,
+    CapabilityDiscoveryError, CapabilityDiscoveryErrorKind, CapabilityDiscoveryRequest,
+    ProviderCapabilityRuntime, apply_discovery_report, plan_recertification_for_account,
 };
-use crate::AppState;
 use axum::{
+    Json, Router,
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
     response::IntoResponse,
     routing::{delete, get, post, put},
-    Json, Router,
 };
 use serde::Deserialize;
 use serde_json::json;
 use std::sync::Arc;
-
 
 use super::llm::redacted_settings_value;
 use super::types::*;
@@ -69,7 +68,6 @@ pub(crate) async fn remove_account(Path(account_id): Path<String>) -> axum::resp
     Json(json!({"success": true, "settings": redacted_settings_value(updated)})).into_response()
 }
 
-
 pub(crate) async fn get_accounts(Query(query): Query<AccountQuery>) -> Json<serde_json::Value> {
     let settings = llm_settings::read_llm_settings();
     let mut accounts = settings.accounts.clone();
@@ -109,5 +107,3 @@ pub(crate) async fn get_accounts(Query(query): Query<AccountQuery>) -> Json<serd
         "limit": limit
     }))
 }
-
-

@@ -1,9 +1,9 @@
-use crate::services::brain::capabilities::certification::CapabilityState;
 use crate::AppState;
+use crate::services::brain::capabilities::certification::CapabilityState;
 use axum::{
+    Json, Router,
     extract::{Path, State},
     routing::get,
-    Json, Router,
 };
 use serde_json::json;
 use std::sync::Arc;

@@ -108,7 +108,9 @@ impl SwarmMessageBus for CloudHybridBus {
                 }
                 if let Ok(resp) = req.send().await {
                     if let Ok(body) = resp.json::<serde_json::Value>().await {
-                        if let Some(dispatch_id) = body.pointer("/data/dispatchId").and_then(|v| v.as_str()) {
+                        if let Some(dispatch_id) =
+                            body.pointer("/data/dispatchId").and_then(|v| v.as_str())
+                        {
                             self.cloud_dispatch_ids
                                 .lock()
                                 .unwrap()
@@ -121,7 +123,11 @@ impl SwarmMessageBus for CloudHybridBus {
         Ok(local_id)
     }
 
-    async fn poll_task(&self, queue: &str, lease_secs: u64) -> Result<Option<SwarmTaskItem>, String> {
+    async fn poll_task(
+        &self,
+        queue: &str,
+        lease_secs: u64,
+    ) -> Result<Option<SwarmTaskItem>, String> {
         self.local.poll_task(queue, lease_secs).await
     }
 
@@ -149,7 +155,9 @@ impl SwarmMessageBus for CloudHybridBus {
                 let mut req = self
                     .http_client
                     .post(format!("{base}/api/v1/engine/swarm/dispatches/{did}/ack"))
-                    .json(&serde_json::json!({ "succeeded": false, "leaseOwner": "superagent-edge" }));
+                    .json(
+                        &serde_json::json!({ "succeeded": false, "leaseOwner": "superagent-edge" }),
+                    );
                 if let Some(ref token) = self.auth_token {
                     req = req.bearer_auth(token);
                 }
@@ -177,9 +185,21 @@ mod tests {
     #[test]
     fn enforces_edge_cloud_boundary_by_role_and_execution_target() {
         let bus = CloudHybridBus::new(Some("http://127.0.0.1:8080".into()), None);
-        let local_coder = SwarmTaskItem::new("q", "coder", serde_json::json!({"executionTarget": "CLOUD"}));
-        let local_explicit = SwarmTaskItem::new("q", "reviewer", serde_json::json!({"executionTarget": "LOCAL"}));
-        let cloud_reviewer = SwarmTaskItem::new("q", "reviewer", serde_json::json!({"executionTarget": "CLOUD"}));
+        let local_coder = SwarmTaskItem::new(
+            "q",
+            "coder",
+            serde_json::json!({"executionTarget": "CLOUD"}),
+        );
+        let local_explicit = SwarmTaskItem::new(
+            "q",
+            "reviewer",
+            serde_json::json!({"executionTarget": "LOCAL"}),
+        );
+        let cloud_reviewer = SwarmTaskItem::new(
+            "q",
+            "reviewer",
+            serde_json::json!({"executionTarget": "CLOUD"}),
+        );
 
         assert!(!bus.should_offload_to_cloud(&local_coder));
         assert!(!bus.should_offload_to_cloud(&local_explicit));

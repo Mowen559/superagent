@@ -4,7 +4,7 @@
 use crate::config::app_paths::AppPaths;
 use crate::config::persona_settings::{self, PersonaUpdatePatch};
 use crate::domains::agent_cognitive::executor::ToolExecutor;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub struct UpdateSelfPersonaTool {
     app_paths: AppPaths,
@@ -89,7 +89,6 @@ impl ToolExecutor for UpdateSelfPersonaTool {
             "reflection": reflection_note,
             "message": "Your personal identity profile and prompt directives have been updated and persisted."
         }))
-
     }
 }
 

@@ -1,16 +1,15 @@
 use crate::config::llm_settings::{self, LLMAccount};
 use axum::{
+    Router,
     extract::{Query, State},
     response::{Html, IntoResponse},
     routing::get,
-    Router,
 };
 use reqwest::Client;
 use serde::Deserialize;
 use std::net::SocketAddr;
 use tokio::sync::oneshot;
 use uuid::Uuid;
-
 
 use super::flow::TokenRes;
 
@@ -107,7 +106,7 @@ pub(crate) async fn execute_pkce_flow(
                 let _ = shutdown_tx.send(());
                 return Err("Server channel closed unexpectedly".to_string());
             }
-        }
+        },
     };
 
     println!("[Auth] Received callback. Exchanging code for token...");
@@ -158,24 +157,34 @@ pub(crate) async fn handle_callback(
     if let Some(tx) = tx_guard.take() {
         if let Some(err) = query.error {
             let _ = tx.send(Err(err));
-            return Html("<html><body><h1>Login Failed</h1><p>Check the terminal.</p></body><script>window.close()</script></html>");
+            return Html(
+                "<html><body><h1>Login Failed</h1><p>Check the terminal.</p></body><script>window.close()</script></html>",
+            );
         }
 
         let req_state = query.state.unwrap_or_default();
         if req_state != state.expected_state {
             let _ = tx.send(Err("State mismatch. Possible CSRF attack.".into()));
-            return Html("<html><body><h1>Login Failed</h1><p>State mismatch.</p></body><script>window.close()</script></html>");
+            return Html(
+                "<html><body><h1>Login Failed</h1><p>State mismatch.</p></body><script>window.close()</script></html>",
+            );
         }
 
         if let Some(code) = query.code {
             let _ = tx.send(Ok(code));
-            return Html("<html><body><h1>Login Successful!</h1><p>You can close this tab and return to the terminal.</p></body><script>window.close()</script></html>");
+            return Html(
+                "<html><body><h1>Login Successful!</h1><p>You can close this tab and return to the terminal.</p></body><script>window.close()</script></html>",
+            );
         }
 
         let _ = tx.send(Err("No code found in callback".into()));
-        Html("<html><body><h1>Login Failed</h1><p>No code found.</p></body><script>window.close()</script></html>")
+        Html(
+            "<html><body><h1>Login Failed</h1><p>No code found.</p></body><script>window.close()</script></html>",
+        )
     } else {
-        Html("<html><body><p>Login already processed. You can close this tab.</p></body><script>window.close()</script></html>")
+        Html(
+            "<html><body><p>Login already processed. You can close this tab.</p></body><script>window.close()</script></html>",
+        )
     }
 }
 
@@ -254,18 +263,25 @@ pub(crate) async fn handle_deepcloud_callback(
     if let Some(tx) = tx_guard.take() {
         if let Some(err) = query.error {
             let _ = tx.send(Err(err));
-            return Html("<html><body><h1>Login Failed</h1><p>Check the terminal.</p></body><script>window.close()</script></html>");
+            return Html(
+                "<html><body><h1>Login Failed</h1><p>Check the terminal.</p></body><script>window.close()</script></html>",
+            );
         }
 
         if let Some(token) = query.token {
             let _ = tx.send(Ok(token));
-            return Html("<html><body><h1>Login Successful!</h1><p>You can close this tab and return to the terminal.</p></body><script>window.close()</script></html>");
+            return Html(
+                "<html><body><h1>Login Successful!</h1><p>You can close this tab and return to the terminal.</p></body><script>window.close()</script></html>",
+            );
         }
 
         let _ = tx.send(Err("No token found in callback".into()));
-        Html("<html><body><h1>Login Failed</h1><p>No token found.</p></body><script>window.close()</script></html>")
+        Html(
+            "<html><body><h1>Login Failed</h1><p>No token found.</p></body><script>window.close()</script></html>",
+        )
     } else {
-        Html("<html><body><p>Login already processed. You can close this tab.</p></body><script>window.close()</script></html>")
+        Html(
+            "<html><body><p>Login already processed. You can close this tab.</p></body><script>window.close()</script></html>",
+        )
     }
 }
-

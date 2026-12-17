@@ -4,8 +4,8 @@
 //! patterns and programming paradigms across codebases and graph nodes (e.g.
 //! Dependency Injection, Observer, Middleware, Singleton, Repository, Concurrency, etc.).
 
-use serde::{Deserialize, Serialize};
 use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct LanguageConcept {
@@ -35,31 +35,72 @@ const CONCEPT_PATTERNS: &[ConceptPattern] = &[
         name: "Dependency Injection",
         category: "Architectural Pattern",
         description: "Decouples component construction from usage via container or injection points.",
-        keywords: &["inject", "provider", "container", "autowired", "@inject", "@autowired", "di_container", "provide"],
+        keywords: &[
+            "inject",
+            "provider",
+            "container",
+            "autowired",
+            "@inject",
+            "@autowired",
+            "di_container",
+            "provide",
+        ],
     },
     ConceptPattern {
         name: "Observer Pattern / Event Driven",
         category: "Behavioral Pattern",
         description: "Enables loose coupling through publish-subscribe or listener mechanisms.",
-        keywords: &["subscribe", "publish", "event", "observable", "listener", "emit", "receiver", "sender", "eventbus"],
+        keywords: &[
+            "subscribe",
+            "publish",
+            "event",
+            "observable",
+            "listener",
+            "emit",
+            "receiver",
+            "sender",
+            "eventbus",
+        ],
     },
     ConceptPattern {
         name: "Middleware Pipeline",
         category: "Structural Pattern",
         description: "Composes requests/commands through an extensible pipeline of interceptors.",
-        keywords: &["middleware", "interceptor", "pipeline", "filter_chain", "tower::layer", "handle_request"],
+        keywords: &[
+            "middleware",
+            "interceptor",
+            "pipeline",
+            "filter_chain",
+            "tower::layer",
+            "handle_request",
+        ],
     },
     ConceptPattern {
         name: "Singleton / Shared Instance",
         category: "Creational Pattern",
         description: "Ensures a type has only one instance and provides global or shared access.",
-        keywords: &["singleton", "shared_instance", "lazy_static", "once_cell", "arc_swap", "get_instance"],
+        keywords: &[
+            "singleton",
+            "shared_instance",
+            "lazy_static",
+            "once_cell",
+            "arc_swap",
+            "get_instance",
+        ],
     },
     ConceptPattern {
         name: "Repository / DAO Pattern",
         category: "Data Access Pattern",
         description: "Mediates between domain logic and data mapping layers via collection-like interface.",
-        keywords: &["repository", "dao", "mapper", "store", "find_by_", "save(", "delete("],
+        keywords: &[
+            "repository",
+            "dao",
+            "mapper",
+            "store",
+            "find_by_",
+            "save(",
+            "delete(",
+        ],
     },
     ConceptPattern {
         name: "Builder Pattern",
@@ -71,25 +112,58 @@ const CONCEPT_PATTERNS: &[ConceptPattern] = &[
         name: "Concurrency & Channels",
         category: "Concurrency Paradigm",
         description: "Coordinates concurrent tasks using message passing channels or shared-memory primitives.",
-        keywords: &["async", "await", "channel", "mpsc", "tokio::spawn", "thread", "mutex", "rwlock", "select!"],
+        keywords: &[
+            "async",
+            "await",
+            "channel",
+            "mpsc",
+            "tokio::spawn",
+            "thread",
+            "mutex",
+            "rwlock",
+            "select!",
+        ],
     },
     ConceptPattern {
         name: "Error Handling & Result Pattern",
         category: "Language Idiom",
         description: "Encodes operation outcomes explicitly as values (Result/Either/Error) rather than unchecked panics.",
-        keywords: &["result<", "either<", "try_catch", "errorhandler", "err(", "unwrap_or"],
+        keywords: &[
+            "result<",
+            "either<",
+            "try_catch",
+            "errorhandler",
+            "err(",
+            "unwrap_or",
+        ],
     },
     ConceptPattern {
         name: "Type Narrowing & Pattern Matching",
         category: "Language Idiom",
         description: "Employs algebraic data types, discriminated unions or structural pattern matching.",
-        keywords: &["match ", "pattern", "type_guard", "discriminated", "exhaustive_match", "switch"],
+        keywords: &[
+            "match ",
+            "pattern",
+            "type_guard",
+            "discriminated",
+            "exhaustive_match",
+            "switch",
+        ],
     },
     ConceptPattern {
         name: "Streams & Reactive Data Flow",
         category: "Data Processing",
         description: "Transforms sequential or asynchronous events via chained stream operators.",
-        keywords: &["stream", "pipe", "transform", "readable", "writable", "flow", "flux", "mono"],
+        keywords: &[
+            "stream",
+            "pipe",
+            "transform",
+            "readable",
+            "writable",
+            "flow",
+            "flux",
+            "mono",
+        ],
     },
 ];
 
@@ -118,12 +192,19 @@ pub fn detect_concepts_in_content(content: &str, _ext: &str) -> Vec<LanguageConc
         }
     }
 
-    detected.sort_by(|a, b| b.confidence.partial_cmp(&a.confidence).unwrap_or(std::cmp::Ordering::Equal));
+    detected.sort_by(|a, b| {
+        b.confidence
+            .partial_cmp(&a.confidence)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     detected
 }
 
 /// Scans the graph database nodes (functions, classes, modules, summaries) to detect project-wide concepts
-pub fn detect_project_concepts(db_path: &str, sample_limit: usize) -> Result<LanguageLessonReport, String> {
+pub fn detect_project_concepts(
+    db_path: &str,
+    sample_limit: usize,
+) -> Result<LanguageLessonReport, String> {
     let path = std::path::Path::new(db_path);
     if !path.exists() {
         return Ok(LanguageLessonReport {
@@ -136,19 +217,22 @@ pub fn detect_project_concepts(db_path: &str, sample_limit: usize) -> Result<Lan
     let conn = Connection::open_with_flags(
         path,
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    ).map_err(|e| e.to_string())?;
+    )
+    .map_err(|e| e.to_string())?;
 
     let mut stmt = conn.prepare(
         "SELECT name, label, properties FROM nodes WHERE label IN ('Function', 'Method', 'Class', 'Interface', 'Module') LIMIT ?1"
     ).map_err(|e| e.to_string())?;
 
     let mut symbol_corpus = String::new();
-    let rows = stmt.query_map(rusqlite::params![sample_limit as i64], |row| {
-        let name: String = row.get(0)?;
-        let label: String = row.get(1)?;
-        let props: Option<String> = row.get(2).ok();
-        Ok(format!("{} {} {}", label, name, props.unwrap_or_default()))
-    }).map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map(rusqlite::params![sample_limit as i64], |row| {
+            let name: String = row.get(0)?;
+            let label: String = row.get(1)?;
+            let props: Option<String> = row.get(2).ok();
+            Ok(format!("{} {} {}", label, name, props.unwrap_or_default()))
+        })
+        .map_err(|e| e.to_string())?;
 
     for item in rows.flatten() {
         symbol_corpus.push_str(&item);

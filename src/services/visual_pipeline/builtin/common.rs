@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::domains::model_gateway::providers::LlmProvider;
 
@@ -10,7 +10,6 @@ use crate::services::visual_pipeline::types::{
     ProviderDescriptor, ProviderKind, ScreenshotProvider, TranslationInput, TranslationProvider,
     TranslationProviderOutput, VisualSettings,
 };
-
 
 use super::*;
 
@@ -36,5 +35,3 @@ pub(crate) fn descriptor(
         capabilities,
     }
 }
-
-

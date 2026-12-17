@@ -68,7 +68,10 @@ impl PluginRegistry {
         for tool in remote_tools {
             let tool_name = tool.name().to_string();
             self.register(tool);
-            eprintln!("[PluginRegistry] Mounted dynamic remote MCP tool: {}", tool_name);
+            eprintln!(
+                "[PluginRegistry] Mounted dynamic remote MCP tool: {}",
+                tool_name
+            );
         }
     }
 }

@@ -2,7 +2,7 @@
 //! 赋予大脑 B 通过网络拉取网页内容的能力
 
 use crate::domains::agent_cognitive::executor::ToolExecutor;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// 网页内容拉取工具
 pub struct WebFetchTool;

@@ -11,7 +11,6 @@ fn default_weight() -> f32 {
     1.0
 }
 
-
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum ModelCategory {
@@ -159,7 +158,10 @@ impl LLMSettings {
     /// 根据蜂群角色解析对应的专属模型，若未特别指定则回退到主脑模型 (self.model)
     pub fn resolved_role_model(&self, role_name: &str) -> String {
         let key = role_name.to_ascii_lowercase();
-        let env_key = format!("SUPERAGENT_{}_MODEL", key.to_ascii_uppercase().replace('-', "_"));
+        let env_key = format!(
+            "SUPERAGENT_{}_MODEL",
+            key.to_ascii_uppercase().replace('-', "_")
+        );
         if let Ok(env_val) = std::env::var(&env_key) {
             if !env_val.trim().is_empty() {
                 return env_val;
@@ -446,11 +448,19 @@ mod tests {
         assert_eq!(settings.resolved_role_model("tester"), "gpt-4o-mini");
 
         // 3. 显式绑定 coder 专属模型
-        settings.role_models.insert("coder".to_string(), "deepseek-coder".to_string());
+        settings
+            .role_models
+            .insert("coder".to_string(), "deepseek-coder".to_string());
         assert_eq!(settings.resolved_role_model("coder"), "deepseek-coder");
 
         // 4. 显式绑定 spider_copilot 专属模型
-        settings.role_models.insert("spider_copilot".to_string(), "claude-3-5-sonnet".to_string());
-        assert_eq!(settings.resolved_role_model("spider_copilot"), "claude-3-5-sonnet");
+        settings.role_models.insert(
+            "spider_copilot".to_string(),
+            "claude-3-5-sonnet".to_string(),
+        );
+        assert_eq!(
+            settings.resolved_role_model("spider_copilot"),
+            "claude-3-5-sonnet"
+        );
     }
 }

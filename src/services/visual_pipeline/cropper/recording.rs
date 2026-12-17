@@ -1,13 +1,15 @@
-use std::path::PathBuf;
-use std::time::Instant;
 use crate::services::visual_pipeline::ffmpeg_engine::AudioConfig;
 use crate::services::visual_pipeline::record_manager;
+use std::path::PathBuf;
+use std::time::Instant;
 
 use super::types::{AppMode, AppState, RecordingState};
 
 /// 在当前截取矩形选区内开启屏幕录像
 pub fn start_crop_recording(state: &mut AppState) -> Result<(), String> {
-    let rect = state.crop_rect.ok_or_else(|| "No crop region selected".to_string())?;
+    let rect = state
+        .crop_rect
+        .ok_or_else(|| "No crop region selected".to_string())?;
     let x = rect.left;
     let y = rect.top;
     let width = (rect.right - rect.left).max(16);
@@ -50,13 +52,19 @@ pub fn toggle_pause_recording(state: &mut AppState) -> Result<(), String> {
 
 /// 停止并导出当前录制的视频
 pub fn stop_and_save_recording(state: &mut AppState) -> Result<PathBuf, String> {
-    let session = state.recording_session.take().ok_or_else(|| "No active recording session".to_string())?;
+    let session = state
+        .recording_session
+        .take()
+        .ok_or_else(|| "No active recording session".to_string())?;
     let export_dir = if let Some(vp) = &state.vp {
         vp.artifact_dir().to_path_buf()
     } else {
         std::env::temp_dir()
     };
-    let filename = format!("recording_{}.mp4", chrono::Local::now().format("%Y%m%d_%H%M%S"));
+    let filename = format!(
+        "recording_{}.mp4",
+        chrono::Local::now().format("%Y%m%d_%H%M%S")
+    );
     let export_path = export_dir.join(filename);
 
     record_manager::stop_and_export(export_path.clone())?;

@@ -3,9 +3,9 @@
 //! 自动化提炼、格式化并持久化为规范的工程技能包（SKILL.md），
 //! 形成“实战踩坑 -> 自愈攻坚 -> 自动结晶为技能 -> 下次遇同类问题秒解”的飞轮闭环。
 
-use std::path::Path;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
+use std::path::Path;
 
 use crate::services::brain::events::SessionEvent;
 
@@ -26,15 +26,34 @@ impl AutoSkillCrystallizer {
         events: &[SessionEvent],
         workspace_root: &Path,
     ) -> Option<CrystallizedSkillInfo> {
-        let _=task_goal;
-        let evidence=crate::services::brain::recovery_candidate::extract(events,false).into_iter().next()?;
-        if !crate::services::brain::recovery_candidate::is_current(&evidence,workspace_root){return None;}
-        let config=crate::config::runtime::RuntimeConfig::from_env(&crate::config::app_paths::AppPaths::new());
-        let description="未验证的恢复流程候选；需要不同目标的独立裁判验证";
-        let markdown=format!("---\nname: observed-recovery\ndescription: {}\n---\n\n# 恢复流程候选\n\n{}\n\n适用条件及未验证项：\n{}\n",description,evidence.summary(),serde_json::to_string_pretty(&evidence).ok()?);
-        let store=crate::services::brain::candidate_governance::Governance::new(&config,workspace_root);
-        let candidate=store.propose_skill("observed-recovery",description,&markdown).ok()?;
-        Some(CrystallizedSkillInfo{name:candidate.name.clone(),description:description.into(),path:store.payload_path(&candidate).to_string_lossy().into(),trigger_pattern:"unverified_candidate".into()})
+        let _ = task_goal;
+        let evidence = crate::services::brain::recovery_candidate::extract(events, false)
+            .into_iter()
+            .next()?;
+        if !crate::services::brain::recovery_candidate::is_current(&evidence, workspace_root) {
+            return None;
+        }
+        let config = crate::config::runtime::RuntimeConfig::from_env(
+            &crate::config::app_paths::AppPaths::new(),
+        );
+        let description = "未验证的恢复流程候选；需要不同目标的独立裁判验证";
+        let markdown = format!(
+            "---\nname: observed-recovery\ndescription: {}\n---\n\n# 恢复流程候选\n\n{}\n\n适用条件及未验证项：\n{}\n",
+            description,
+            evidence.summary(),
+            serde_json::to_string_pretty(&evidence).ok()?
+        );
+        let store =
+            crate::services::brain::candidate_governance::Governance::new(&config, workspace_root);
+        let candidate = store
+            .propose_skill("observed-recovery", description, &markdown)
+            .ok()?;
+        Some(CrystallizedSkillInfo {
+            name: candidate.name.clone(),
+            description: description.into(),
+            path: store.payload_path(&candidate).to_string_lossy().into(),
+            trigger_pattern: "unverified_candidate".into(),
+        })
     }
 
     /// 根据用户任务目标生成安全、可读的 kebab-case 技能标识符
@@ -60,7 +79,10 @@ impl AutoSkillCrystallizer {
         }
 
         if slug.is_empty() {
-            slug = format!("auto-skill-{}", &uuid::Uuid::new_v4().simple().to_string()[..8]);
+            slug = format!(
+                "auto-skill-{}",
+                &uuid::Uuid::new_v4().simple().to_string()[..8]
+            );
         }
 
         if !slug.starts_with("auto-") && !slug.starts_with("skill-") {
@@ -130,7 +152,9 @@ impl AutoSkillCrystallizer {
         } else {
             md.push_str("* 必须执行对应的单元测试套件，退出码必须为 0。\n");
         }
-        md.push_str("* **质量闸门准则**：严禁口头虚假交付，未见物理机评通过日志一律视为任务未完成。\n");
+        md.push_str(
+            "* **质量闸门准则**：严禁口头虚假交付，未见物理机评通过日志一律视为任务未完成。\n",
+        );
 
         md
     }
@@ -142,11 +166,13 @@ mod tests {
 
     #[test]
     fn test_generate_skill_slug() {
-        let slug1 = AutoSkillCrystallizer::generate_skill_slug("修复 iam-service 接口 401 权限问题");
+        let slug1 =
+            AutoSkillCrystallizer::generate_skill_slug("修复 iam-service 接口 401 权限问题");
         assert!(slug1.starts_with("auto-"));
         assert!(slug1.contains("iam-service"));
 
-        let slug2 = AutoSkillCrystallizer::generate_skill_slug("Fix Mybatis Plus Paging Query Error");
+        let slug2 =
+            AutoSkillCrystallizer::generate_skill_slug("Fix Mybatis Plus Paging Query Error");
         assert_eq!(slug2, "auto-fix-mybatis-plus-paging-query-error");
     }
 
@@ -159,9 +185,8 @@ mod tests {
         let files = vec!["iam-service/src/main/java/TenantAspect.java".to_string()];
         let cmds = vec!["mvn test -pl iam-service".to_string()];
 
-        let md = AutoSkillCrystallizer::render_skill_markdown(
-            name, desc, goal, &errors, &files, &cmds,
-        );
+        let md =
+            AutoSkillCrystallizer::render_skill_markdown(name, desc, goal, &errors, &files, &cmds);
 
         assert!(md.starts_with("---\n"));
         assert!(md.contains("name: \"auto-mybatis-plus-tenant-fix\""));

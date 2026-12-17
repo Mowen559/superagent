@@ -1,6 +1,6 @@
-use std::path::Path;
-use serde::{Deserialize, Serialize};
 use crate::domains::code_analysis::architecture_analyzer::ArchitectureAnalyzer;
+use serde::{Deserialize, Serialize};
+use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -44,7 +44,10 @@ pub struct WorkflowCommand {
 pub struct OnboardService;
 
 impl OnboardService {
-    pub fn generate_guide(project_root: &Path, db_path: Option<&str>) -> Result<OnboardingGuide, String> {
+    pub fn generate_guide(
+        project_root: &Path,
+        db_path: Option<&str>,
+    ) -> Result<OnboardingGuide, String> {
         let project_name = project_root
             .file_name()
             .and_then(|n| n.to_str())
@@ -66,11 +69,17 @@ impl OnboardService {
                     let count = layer.file_count;
                     let examples: Vec<String> = layer.files.iter().take(3).cloned().collect();
                     let desc = match layer.name.as_str() {
-                        "API" => "HTTP controllers, REST endpoints, and external RPC entry surfaces",
-                        "Service" => "Application business use cases and process orchestration services",
+                        "API" => {
+                            "HTTP controllers, REST endpoints, and external RPC entry surfaces"
+                        }
+                        "Service" => {
+                            "Application business use cases and process orchestration services"
+                        }
                         "Domain" => "Core domain models, aggregates, and business entities",
                         "Data" => "Data persistence, SQL repositories, and mappers",
-                        "Infrastructure" => "External system adapters, messaging, and cloud drivers",
+                        "Infrastructure" => {
+                            "External system adapters, messaging, and cloud drivers"
+                        }
                         "UI" => "Frontend views, components, and user interaction logic",
                         _ => "Utility routines and cross-cutting helpers",
                     };
@@ -120,7 +129,8 @@ impl OnboardService {
                 } else {
                     "README.md".to_string()
                 },
-                purpose: "Understand core dependencies and project dependencies overview".to_string(),
+                purpose: "Understand core dependencies and project dependencies overview"
+                    .to_string(),
             });
         }
 
@@ -214,7 +224,11 @@ mod tests {
     fn test_onboarding_guide_generation() {
         let dir = tempfile::tempdir().unwrap();
         let cargo_toml = dir.path().join("Cargo.toml");
-        std::fs::write(&cargo_toml, "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n").unwrap();
+        std::fs::write(
+            &cargo_toml,
+            "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n",
+        )
+        .unwrap();
         let src_dir = dir.path().join("src");
         std::fs::create_dir_all(&src_dir).unwrap();
         let main_rs = src_dir.join("main.rs");
@@ -224,8 +238,10 @@ mod tests {
         assert!(guide.tech_stack.iter().any(|s| s.contains("Rust")));
         assert!(!guide.entry_points.is_empty());
         assert!(!guide.recommended_reading_order.is_empty());
-        assert_eq!(guide.recommended_reading_order[0].target_file, "src/main.rs");
+        assert_eq!(
+            guide.recommended_reading_order[0].target_file,
+            "src/main.rs"
+        );
         assert!(!guide.development_workflows.is_empty());
     }
 }
-

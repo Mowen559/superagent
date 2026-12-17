@@ -10,5 +10,5 @@
 mod discovery;
 mod runner;
 
-pub use discovery::{discover_acp_models, AcpDiscoveryProvider};
-pub use runner::{run, AcpSpec};
+pub use discovery::{AcpDiscoveryProvider, discover_acp_models};
+pub use runner::{AcpSpec, run};

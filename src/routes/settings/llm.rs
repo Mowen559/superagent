@@ -1,20 +1,19 @@
+use crate::AppState;
 use crate::config::llm_settings;
 use crate::domains::model_gateway::capabilities::{
-    apply_discovery_report, plan_recertification_for_account, CapabilityDiscoveryError,
-    CapabilityDiscoveryErrorKind, CapabilityDiscoveryRequest, ProviderCapabilityRuntime,
+    CapabilityDiscoveryError, CapabilityDiscoveryErrorKind, CapabilityDiscoveryRequest,
+    ProviderCapabilityRuntime, apply_discovery_report, plan_recertification_for_account,
 };
-use crate::AppState;
 use axum::{
+    Json, Router,
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
     response::IntoResponse,
     routing::{delete, get, post, put},
-    Json, Router,
 };
 use serde::Deserialize;
 use serde_json::json;
 use std::sync::Arc;
-
 
 use super::capabilities::commit_capability_report;
 use super::types::*;
@@ -100,7 +99,8 @@ pub(crate) async fn test_llm(Json(body): Json<TestLlmBody>) -> axum::response::R
         "stream": true
     });
 
-    let adapter = crate::domains::model_gateway::protocols::upstream::adapter_for_provider(&settings);
+    let adapter =
+        crate::domains::model_gateway::protocols::upstream::adapter_for_provider(&settings);
 
     let (url, headers, request_body) = match adapter.prepare_request(&settings, standard_body) {
         Ok(req) => req,
@@ -221,7 +221,10 @@ pub(crate) async fn test_llm(Json(body): Json<TestLlmBody>) -> axum::response::R
                     if accumulated_raw.is_empty() {
                         "连接成功 (Connection successful, but empty stream response)".to_string()
                     } else {
-                        format!("连接成功 (Connection successful, but failed to parse stream). Raw response:\n{}", accumulated_raw.chars().take(2000).collect::<String>())
+                        format!(
+                            "连接成功 (Connection successful, but failed to parse stream). Raw response:\n{}",
+                            accumulated_raw.chars().take(2000).collect::<String>()
+                        )
                     }
                 } else {
                     parsed_text
@@ -304,7 +307,12 @@ pub(crate) async fn test_models(
         }
     }
 
-    if base_url.as_ref().map(|s| s.trim().is_empty()).unwrap_or(false) && body.provider == "gemini_native" {
+    if base_url
+        .as_ref()
+        .map(|s| s.trim().is_empty())
+        .unwrap_or(false)
+        && body.provider == "gemini_native"
+    {
         base_url = Some("https://generativelanguage.googleapis.com".to_string());
     }
 
@@ -367,7 +375,6 @@ pub(crate) async fn test_models(
     }
 }
 
-
 pub(crate) fn redact_api_key(key: &str) -> String {
     if key.is_empty() {
         return String::new();
@@ -383,7 +390,9 @@ pub(crate) async fn get_llm_settings() -> Json<serde_json::Value> {
     Json(redacted_settings_value(llm_settings::read_llm_settings()))
 }
 
-pub(crate) async fn put_llm_settings(Json(mut body): Json<serde_json::Value>) -> Json<serde_json::Value> {
+pub(crate) async fn put_llm_settings(
+    Json(mut body): Json<serde_json::Value>,
+) -> Json<serde_json::Value> {
     restore_redacted_secrets(&mut body, &llm_settings::read_llm_settings());
     let updated = llm_settings::write_llm_settings(body);
     Json(redacted_settings_value(updated))
@@ -437,7 +446,9 @@ pub(crate) async fn fetch_models(
     })))
 }
 
-pub(crate) fn redacted_settings_value(mut settings: llm_settings::LLMSettings) -> serde_json::Value {
+pub(crate) fn redacted_settings_value(
+    mut settings: llm_settings::LLMSettings,
+) -> serde_json::Value {
     settings.api_key = redact_api_key(&settings.api_key);
     for account in &mut settings.accounts {
         account.api_key = redact_api_key(&account.api_key);
@@ -446,7 +457,10 @@ pub(crate) fn redacted_settings_value(mut settings: llm_settings::LLMSettings) -
     serde_json::to_value(settings).unwrap_or_default()
 }
 
-pub(crate) fn restore_redacted_secrets(body: &mut serde_json::Value, current: &llm_settings::LLMSettings) {
+pub(crate) fn restore_redacted_secrets(
+    body: &mut serde_json::Value,
+    current: &llm_settings::LLMSettings,
+) {
     let Some(object) = body.as_object_mut() else {
         return;
     };
@@ -506,7 +520,6 @@ pub(crate) fn restore_redacted_secrets(body: &mut serde_json::Value, current: &l
     }
 }
 
-
 pub(crate) async fn fetch_quota() -> axum::response::Response {
     // For now we run the terminal task in the background and return a 202 accepted
     // since handle_quota() currently prints to stdout instead of returning data.
@@ -517,5 +530,3 @@ pub(crate) async fn fetch_quota() -> axum::response::Response {
     Json(json!({"message": "Quota check started. Please check the server logs for the output."}))
         .into_response()
 }
-
-

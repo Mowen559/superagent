@@ -18,7 +18,11 @@ use serde::{Deserialize, Serialize};
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum AgentMessage {
     /// Real-time token context usage broadcast.
-    ContextUsage { percentage: f32, prompt_tokens: u32, max_tokens: u32 },
+    ContextUsage {
+        percentage: f32,
+        prompt_tokens: u32,
+        max_tokens: u32,
+    },
     /// Turn-by-turn whitebox cognitive trace snapshot
     TraceSnapshot {
         turn: usize,
@@ -89,7 +93,9 @@ pub struct InteractionChoiceView {
     pub recommended: bool,
 }
 
-fn deserialize_interaction_choices<'de, D>(deserializer: D) -> Result<Vec<InteractionChoiceView>, D::Error>
+fn deserialize_interaction_choices<'de, D>(
+    deserializer: D,
+) -> Result<Vec<InteractionChoiceView>, D::Error>
 where
     D: serde::Deserializer<'de>,
 {

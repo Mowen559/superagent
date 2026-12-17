@@ -6,7 +6,7 @@ use super::diagnostics::{
 };
 use crate::domains::agent_cognitive::executor::ToolExecutor;
 use crate::infrastructure::fs_path::resolve_safe_path;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::fs;
 use std::path::PathBuf;
 
@@ -93,7 +93,10 @@ impl ToolExecutor for WriteFileTool {
                         .filter(|d| d.get("severity").and_then(|s| s.as_str()) == Some("error"))
                         .map(|d| {
                             let line = d.get("line").and_then(|l| l.as_u64()).unwrap_or(0);
-                            let m = d.get("message").and_then(|m| m.as_str()).unwrap_or("syntax error");
+                            let m = d
+                                .get("message")
+                                .and_then(|m| m.as_str())
+                                .unwrap_or("syntax error");
                             format!("- Line {}: {}", line, m)
                         })
                         .collect();
@@ -219,7 +222,11 @@ impl ToolExecutor for ReplaceInFileTool {
         let impact_warning =
             analyze_symbol_impact_radar(&self.workspace_root, &path, &actual_search);
 
-        let mut msg = format!("Successfully replaced text in {}{}", path.display(), repair_msg);
+        let mut msg = format!(
+            "Successfully replaced text in {}{}",
+            path.display(),
+            repair_msg
+        );
         if let Some(adv_text) = format_arch_advisories(&path, &content) {
             msg.push_str(&adv_text);
         }
@@ -233,7 +240,10 @@ impl ToolExecutor for ReplaceInFileTool {
                 .filter(|d| d.get("severity").and_then(|s| s.as_str()) == Some("error"))
                 .map(|d| {
                     let line = d.get("line").and_then(|l| l.as_u64()).unwrap_or(0);
-                    let m = d.get("message").and_then(|m| m.as_str()).unwrap_or("syntax error");
+                    let m = d
+                        .get("message")
+                        .and_then(|m| m.as_str())
+                        .unwrap_or("syntax error");
                     format!("- Line {}: {}", line, m)
                 })
                 .collect();
@@ -366,7 +376,10 @@ impl ToolExecutor for MultiReplaceTool {
         std::fs::write(&path, &staged).map_err(|e| format!("Failed to write file: {}", e))?;
         let content = staged;
         let diagnostics = collect_file_diagnostics(&path, &content);
-        let mut msg = format!("Successfully applied {} refactoring blocks.", replaced_count);
+        let mut msg = format!(
+            "Successfully applied {} refactoring blocks.",
+            replaced_count
+        );
         if let Some(adv_text) = format_arch_advisories(&path, &content) {
             msg.push_str(&adv_text);
         }

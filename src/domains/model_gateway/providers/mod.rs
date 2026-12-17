@@ -1,25 +1,27 @@
 use std::time::{Duration, Instant};
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::{
     config::llm_settings::{self, LLMAccount, LLMSettings},
-    services::brain::context_budget::ContextBudget,
     domains::model_gateway::{
-        model_attempt_router::ModelErrorClass,
-        routing::{ModelRequirements, ModelRouteRuntime, ProviderAttemptOutcome, ProviderAttemptReceipt, ProviderCandidate},
         health::{ProviderAdmission, ProviderHealthRuntime},
-        protocols::upstream::{adapter_for_provider, UpstreamAdapter},
-    }
+        model_attempt_router::ModelErrorClass,
+        protocols::upstream::{UpstreamAdapter, adapter_for_provider},
+        routing::{
+            ModelRequirements, ModelRouteRuntime, ProviderAttemptOutcome, ProviderAttemptReceipt,
+            ProviderCandidate,
+        },
+    },
+    services::brain::context_budget::ContextBudget,
 };
-
 
 use super::*;
 
 pub mod analysis;
 pub mod types;
 
-pub use types::{lang_directive, strip_code_fences, TokenUsage};
+pub use types::{TokenUsage, lang_directive, strip_code_fences};
 pub(crate) use types::{
     elapsed_ms, failed_route_message, failure_receipt, max_context_chars_for, render_receipts,
     usage_from_standard,
@@ -33,8 +35,8 @@ pub struct LlmProvider {
     model_override: Option<String>,
     purpose: Option<String>,
     fixed_settings: bool,
+    cognitive_process: bool,
 }
-
 
 impl LlmProvider {
     pub fn new(client: reqwest::Client) -> Self {
@@ -44,6 +46,7 @@ impl LlmProvider {
             model_override: None,
             purpose: None,
             fixed_settings: false,
+            cognitive_process: false,
         }
     }
 
@@ -59,6 +62,7 @@ impl LlmProvider {
             model_override,
             purpose: None,
             fixed_settings: false,
+            cognitive_process: false,
         }
     }
 
@@ -67,22 +71,38 @@ impl LlmProvider {
         self
     }
 
+    pub fn with_cognitive_process(mut self) -> Result<Self, String> {
+        crate::services::brain::cognitive_process::CognitiveProcessClient::shared()?;
+        self.cognitive_process = true;
+        Ok(self)
+    }
+
     /// Snapshot configuration for reproducible, explicitly invoked evaluations.
     /// Normal Agent traffic continues to reload live settings each turn.
     pub fn with_fixed_settings(client: reqwest::Client, settings: LLMSettings) -> Self {
-        Self { settings, client, model_override: None, purpose: None, fixed_settings: true }
+        Self {
+            settings,
+            client,
+            model_override: None,
+            purpose: None,
+            fixed_settings: true,
+            cognitive_process: false,
+        }
     }
 
     /// 根据蜂群角色（如 coordinator, coder, reviewer, tester, spider_copilot）自动构建专属模型网关实例
     pub fn for_swarm_role(client: reqwest::Client, role_name: &str) -> Self {
         let settings = llm_settings::read_llm_settings();
         let model = settings.resolved_role_model(role_name);
-        Self::with_model_override(client, Some(model))
-            .with_purpose(format!("swarm:{}", role_name))
+        Self::with_model_override(client, Some(model)).with_purpose(format!("swarm:{}", role_name))
     }
 
     fn effective_settings(&self) -> LLMSettings {
-        let mut settings = if self.fixed_settings { self.settings.clone() } else { llm_settings::read_llm_settings() };
+        let mut settings = if self.fixed_settings {
+            self.settings.clone()
+        } else {
+            llm_settings::read_llm_settings()
+        };
         if let Some(model) = &self.model_override {
             settings.model = model.clone();
         }
@@ -118,7 +138,9 @@ impl LlmProvider {
     }
 
     pub fn current_model(&self) -> &str {
-        self.model_override.as_deref().unwrap_or(&self.settings.model)
+        self.model_override
+            .as_deref()
+            .unwrap_or(&self.settings.model)
     }
 
     pub fn set_temperature(&mut self, temp: f64) {
@@ -164,6 +186,11 @@ impl LlmProvider {
         system: Option<&str>,
         tools: Option<Value>,
     ) -> Result<(Value, TokenUsage), String> {
+        if self.cognitive_process {
+            return self
+                .chat_via_cognitive_process(messages, system, tools)
+                .await;
+        }
         // Reload on every autonomous step so account switching does not require
         // restarting a long-running agent session.
         let settings = self.effective_settings();
@@ -202,6 +229,50 @@ impl LlmProvider {
 
         self.execute_route(&settings, route.candidates, msgs, tools)
             .await
+    }
+
+    async fn chat_via_cognitive_process(
+        &self,
+        messages: Vec<Value>,
+        system: Option<&str>,
+        tools: Option<Value>,
+    ) -> Result<(Value, TokenUsage), String> {
+        let process = crate::services::brain::cognitive_process::CognitiveProcessClient::shared()?;
+        let context = self.cognitive_request_context(&process);
+        process
+            .chat_with_tools(
+                context,
+                self.model_override.clone(),
+                self.purpose.clone(),
+                self.effective_settings().temperature,
+                messages,
+                system.map(str::to_string),
+                tools,
+            )
+            .await
+    }
+
+    fn cognitive_request_context(
+        &self,
+        process: &crate::services::brain::cognitive_process::CognitiveProcessClient,
+    ) -> crate::domains::agent_cognitive::contracts::CognitiveRequestContext {
+        use crate::domains::agent_cognitive::contracts::{
+            COGNITIVE_IPC_SCHEMA_VERSION, CognitiveRequestContext,
+        };
+        let request_id = uuid::Uuid::new_v4().to_string();
+        CognitiveRequestContext {
+            schema_version: COGNITIVE_IPC_SCHEMA_VERSION,
+            request_id: request_id.clone(),
+            runtime_instance_id: process.runtime_instance_id().to_string(),
+            session_id: std::env::var("HUB_AGENT_SESSION_ID").ok(),
+            run_id: std::env::var("HUB_PARENT_RUN_ID").ok(),
+            task_id: std::env::var("HUB_TASK_ID").ok(),
+            deadline_at: (chrono::Utc::now() + chrono::Duration::seconds(300)).to_rfc3339(),
+            cancellation_id: format!("cancel-{request_id}"),
+            build_fingerprint: process.build_fingerprint().to_string(),
+            evidence_fingerprint: None,
+            idempotency_key: request_id,
+        }
     }
 
     /// Send a chat completion request
@@ -247,6 +318,28 @@ impl LlmProvider {
         messages: Vec<Value>,
         system: Option<&str>,
     ) -> Result<(String, TokenUsage), String> {
+        if self.cognitive_process {
+            let process =
+                crate::services::brain::cognitive_process::CognitiveProcessClient::shared()?;
+            let (message, usage) = process
+                .chat_raw(
+                    self.cognitive_request_context(&process),
+                    self.model_override.clone(),
+                    self.purpose.clone(),
+                    self.effective_settings().temperature,
+                    messages,
+                    system.map(str::to_string),
+                )
+                .await?;
+            return Ok((
+                message
+                    .get("content")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string(),
+                usage,
+            ));
+        }
         let settings = self.effective_settings();
         let mut msgs = Vec::new();
         if let Some(sys) = system {
@@ -267,7 +360,9 @@ impl LlmProvider {
             );
         }
 
-        let (response, usage) = self.execute_route(&settings, route.candidates, msgs, None).await?;
+        let (response, usage) = self
+            .execute_route(&settings, route.candidates, msgs, None)
+            .await?;
         let text = response
             .get("content")
             .and_then(Value::as_str)
@@ -319,7 +414,10 @@ impl LlmProvider {
             let mut refresh_attempted = false;
 
             loop {
-                if let Err(e) = crate::services::cli_auth::AuthRuntime::global().get_valid_token(&mut candidate.account, &self.client).await {
+                if let Err(e) = crate::services::cli_auth::AuthRuntime::global()
+                    .get_valid_token(&mut candidate.account, &self.client)
+                    .await
+                {
                     receipts.push(ProviderAttemptReceipt::new(
                         &candidate,
                         attempt,
@@ -327,12 +425,14 @@ impl LlmProvider {
                         ModelErrorClass::Authentication.into(),
                         Some(401),
                     ));
-                    if runtime.should_try_next(ModelErrorClass::Authentication, attempt < candidate_count) {
+                    if runtime
+                        .should_try_next(ModelErrorClass::Authentication, attempt < candidate_count)
+                    {
                         break;
                     }
                     return Err(format!("Auth error: {}", e));
                 }
-                
+
                 let mut standard_body = json!({
                     "model": candidate.resolved_model,
                     "max_tokens": request_budget.completion_tokens,
@@ -439,13 +539,16 @@ impl LlmProvider {
                         );
                     }
 
-                    receipts.push(failure_receipt(
-                        &candidate,
-                        attempt,
-                        attempt_started,
-                        class,
-                        Some(status.as_u16()),
-                    ).with_proxy_diagnostic(&provider_error));
+                    receipts.push(
+                        failure_receipt(
+                            &candidate,
+                            attempt,
+                            attempt_started,
+                            class,
+                            Some(status.as_u16()),
+                        )
+                        .with_proxy_diagnostic(&provider_error),
+                    );
                     if runtime.should_try_next(class, attempt < candidate_count) {
                         break;
                     }
@@ -539,36 +642,49 @@ impl LlmProvider {
                     let full = serde_json::to_string(&json!({
                         "messages": messages,
                         "tools": tools,
-                    })).unwrap_or_default();
-                    Some(crate::shared_kernel::text::truncate_with_suffix(&full, 200_000, "\n... truncated ..."))
+                    }))
+                    .unwrap_or_default();
+                    Some(crate::shared_kernel::text::truncate_with_suffix(
+                        &full,
+                        200_000,
+                        "\n... truncated ...",
+                    ))
                 };
                 let resp_summary = {
                     let full = serde_json::to_string(&message).unwrap_or_default();
-                    Some(crate::shared_kernel::text::truncate_with_suffix(&full, 200_000, "\n... truncated ..."))
+                    Some(crate::shared_kernel::text::truncate_with_suffix(
+                        &full,
+                        200_000,
+                        "\n... truncated ...",
+                    ))
                 };
 
                 let path_tag = format!("/agent/{}", self.purpose.as_deref().unwrap_or("cognition"));
-                crate::services::usage_tracker::record_api_call(crate::services::usage_tracker::ApiUsageRecord {
-                    account_id: candidate.account.id.clone(),
-                    model: candidate.resolved_model.clone(),
-                    protocol: crate::routes::proxy::audit::protocol_label(&candidate.account.provider),
-                    method: "POST".to_string(),
-                    path: path_tag,
-                    status: status.as_u16(),
-                    duration_ms: elapsed_ms(started),
-                    ttft_ms: Some(elapsed_ms(started)),
-                    prompt_tokens: usage.prompt_tokens,
-                    completion_tokens: usage.completion_tokens,
-                    reasoning_tokens: 0,
-                    cached_tokens: usage.cached_tokens,
-                    cache_write_tokens: usage.cache_write_tokens,
-                    total_cost: usage.cost,
-                    request_body: req_summary,
-                    response_body: resp_summary,
-                    attempt_receipts: Some(
-                        serde_json::to_value(&receipts).unwrap_or(Value::Null),
-                    ),
-                });
+                crate::services::usage_tracker::record_api_call(
+                    crate::services::usage_tracker::ApiUsageRecord {
+                        account_id: candidate.account.id.clone(),
+                        model: candidate.resolved_model.clone(),
+                        protocol: crate::routes::proxy::audit::protocol_label(
+                            &candidate.account.provider,
+                        ),
+                        method: "POST".to_string(),
+                        path: path_tag,
+                        status: status.as_u16(),
+                        duration_ms: elapsed_ms(started),
+                        ttft_ms: Some(elapsed_ms(started)),
+                        prompt_tokens: usage.prompt_tokens,
+                        completion_tokens: usage.completion_tokens,
+                        reasoning_tokens: 0,
+                        cached_tokens: usage.cached_tokens,
+                        cache_write_tokens: usage.cache_write_tokens,
+                        total_cost: usage.cost,
+                        request_body: req_summary,
+                        response_body: resp_summary,
+                        attempt_receipts: Some(
+                            serde_json::to_value(&receipts).unwrap_or(Value::Null),
+                        ),
+                    },
+                );
 
                 return Ok((message.clone(), usage));
             }
@@ -581,36 +697,41 @@ impl LlmProvider {
                 let full = serde_json::to_string(&json!({
                     "messages": messages,
                     "tools": tools,
-                })).unwrap_or_default();
-                Some(crate::shared_kernel::text::truncate_with_suffix(&full, 200_000, "\n... truncated ..."))
+                }))
+                .unwrap_or_default();
+                Some(crate::shared_kernel::text::truncate_with_suffix(
+                    &full,
+                    200_000,
+                    "\n... truncated ...",
+                ))
             };
-            crate::services::usage_tracker::record_api_call(crate::services::usage_tracker::ApiUsageRecord {
-                account_id: last_receipt.account_id.clone(),
-                model: last_receipt.resolved_model.clone(),
-                protocol: crate::routes::proxy::audit::protocol_label(&last_receipt.provider),
-                method: "POST".to_string(),
-                path: path_tag,
-                status: last_status,
-                duration_ms: elapsed_ms(started),
-                ttft_ms: None,
-                prompt_tokens: 0,
-                completion_tokens: 0,
-                reasoning_tokens: 0,
-                cached_tokens: 0,
-                cache_write_tokens: 0,
-                total_cost: 0.0,
-                request_body: req_summary,
-                response_body: Some(json!({ "error": failed_route_message(&receipts) }).to_string()),
-                attempt_receipts: Some(
-                    serde_json::to_value(&receipts).unwrap_or(Value::Null),
-                ),
-            });
+            crate::services::usage_tracker::record_api_call(
+                crate::services::usage_tracker::ApiUsageRecord {
+                    account_id: last_receipt.account_id.clone(),
+                    model: last_receipt.resolved_model.clone(),
+                    protocol: crate::routes::proxy::audit::protocol_label(&last_receipt.provider),
+                    method: "POST".to_string(),
+                    path: path_tag,
+                    status: last_status,
+                    duration_ms: elapsed_ms(started),
+                    ttft_ms: None,
+                    prompt_tokens: 0,
+                    completion_tokens: 0,
+                    reasoning_tokens: 0,
+                    cached_tokens: 0,
+                    cache_write_tokens: 0,
+                    total_cost: 0.0,
+                    request_body: req_summary,
+                    response_body: Some(
+                        json!({ "error": failed_route_message(&receipts) }).to_string(),
+                    ),
+                    attempt_receipts: Some(serde_json::to_value(&receipts).unwrap_or(Value::Null)),
+                },
+            );
         }
 
         Err(failed_route_message(&receipts))
     }
-
-
 }
 
 #[cfg(test)]

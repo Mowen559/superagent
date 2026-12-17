@@ -1,6 +1,6 @@
 use crate::domains::agent_cognitive::executor::ToolExecutor;
 use crate::domains::knowledge_graph::understand_service;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::PathBuf;
 
 /// 项目代码画像与架构感知中枢 (Project Architecture & Code Intelligence Organ)
@@ -80,12 +80,15 @@ impl ToolExecutor for ProjectIndexTool {
 
         let project_path_opt = args.get("ProjectPath").and_then(Value::as_str);
         let (db_path, db_exists) = self.resolve_db_path(project_path_opt);
-        let readiness=crate::services::brain::native_capabilities::graph_readiness(std::path::Path::new(&db_path));
+        let readiness = crate::services::brain::native_capabilities::graph_readiness(
+            std::path::Path::new(&db_path),
+        );
 
         match action {
             "check_index_status" => {
                 let primary_lang = if readiness["ready"] == true {
-                    understand_service::detect_primary_language(&db_path).unwrap_or_else(|_| "unknown".to_string())
+                    understand_service::detect_primary_language(&db_path)
+                        .unwrap_or_else(|_| "unknown".to_string())
                 } else {
                     "unindexed".to_string()
                 };
@@ -106,7 +109,10 @@ impl ToolExecutor for ProjectIndexTool {
             }
             "inspect_overview" => {
                 if readiness["ready"] != true {
-                    return Err(format!("Project graph is not ready: {}. Run project analysis or inspect source files; no architecture result is available.",readiness["state"]));
+                    return Err(format!(
+                        "Project graph is not ready: {}. Run project analysis or inspect source files; no architecture result is available.",
+                        readiness["state"]
+                    ));
                 }
 
                 let overview = understand_service::understand_project(&db_path)
@@ -125,10 +131,15 @@ impl ToolExecutor for ProjectIndexTool {
                 let file_path = args
                     .get("FilePath")
                     .and_then(Value::as_str)
-                    .ok_or_else(|| "Missing required parameter 'FilePath' for inspect_file".to_string())?;
+                    .ok_or_else(|| {
+                        "Missing required parameter 'FilePath' for inspect_file".to_string()
+                    })?;
 
                 if readiness["ready"] != true {
-                    return Err(format!("Project graph is not ready: {}. Fallback to view_outline or view_file; no symbol result is available.",readiness["state"]));
+                    return Err(format!(
+                        "Project graph is not ready: {}. Fallback to view_outline or view_file; no symbol result is available.",
+                        readiness["state"]
+                    ));
                 }
 
                 let file_intel = understand_service::understand_file(&db_path, file_path)

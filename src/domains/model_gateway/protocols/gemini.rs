@@ -1,5 +1,5 @@
 use super::ProtocolConverter;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub struct GeminiConverter;
 
@@ -229,6 +229,8 @@ impl ProtocolConverter for GeminiConverter {
     ) -> std::pin::Pin<
         Box<dyn futures::stream::Stream<Item = Result<bytes::Bytes, std::io::Error>> + Send>,
     > {
-        Box::pin(crate::domains::model_gateway::protocols::streaming::create_gemini_sse_stream(stream))
+        Box::pin(
+            crate::domains::model_gateway::protocols::streaming::create_gemini_sse_stream(stream),
+        )
     }
 }

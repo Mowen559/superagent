@@ -31,7 +31,11 @@ impl TaskPlan {
             .map(|(i, desc)| PlanStep {
                 index: i + 1,
                 description: desc,
-                status: if i == 0 { StepStatus::InProgress } else { StepStatus::Pending },
+                status: if i == 0 {
+                    StepStatus::InProgress
+                } else {
+                    StepStatus::Pending
+                },
             })
             .collect();
 
@@ -63,9 +67,14 @@ impl TaskPlan {
                 StepStatus::Pending => "[ ]",
                 StepStatus::InProgress => "[>]",
                 StepStatus::Completed => "[x]",
-                StepStatus::Failed(reason) => return format!("{}! Step {} Failed: {}\n", out, step.index, reason),
+                StepStatus::Failed(reason) => {
+                    return format!("{}! Step {} Failed: {}\n", out, step.index, reason);
+                }
             };
-            out.push_str(&format!("{} Step {}: {}\n", mark, step.index, step.description));
+            out.push_str(&format!(
+                "{} Step {}: {}\n",
+                mark, step.index, step.description
+            ));
         }
         out
     }
@@ -85,7 +94,11 @@ impl ReflectionEngine {
         )
     }
 
-    pub fn build_critic_evaluation_prompt(goal: &str, plan: &TaskPlan, observations: &[String]) -> String {
+    pub fn build_critic_evaluation_prompt(
+        goal: &str,
+        plan: &TaskPlan,
+        observations: &[String],
+    ) -> String {
         let obs_summary = observations.join("\n- ");
         format!(
             "[CRITIC EVALUATION]\n\
@@ -93,7 +106,10 @@ impl ReflectionEngine {
             Current Plan Progress: Step {}/{}\n\
             Recent Observations:\n- {}\n\n\
             Evaluate if recent actions meaningfully moved towards the goal. If blocked, adjust the step descriptions.",
-            goal, plan.current_step_index + 1, plan.steps.len(), obs_summary
+            goal,
+            plan.current_step_index + 1,
+            plan.steps.len(),
+            obs_summary
         )
     }
 
@@ -101,10 +117,16 @@ impl ReflectionEngine {
     pub fn distill_trajectory_lessons(
         events: &[crate::services::brain::events::SessionEvent],
     ) -> Vec<DistilledLesson> {
-        crate::services::brain::recovery_candidate::extract(events,false).into_iter().map(|evidence|DistilledLesson {
-            title:"Observed recovery candidate".into(),trigger_pattern:evidence.failure_reason.clone(),
-            rule_guidance:evidence.summary(),severity:"unverified_candidate".into(),evidence,
-        }).collect()
+        crate::services::brain::recovery_candidate::extract(events, false)
+            .into_iter()
+            .map(|evidence| DistilledLesson {
+                title: "Observed recovery candidate".into(),
+                trigger_pattern: evidence.failure_reason.clone(),
+                rule_guidance: evidence.summary(),
+                severity: "unverified_candidate".into(),
+                evidence,
+            })
+            .collect()
     }
 
     /// 将蒸馏后的经验准则持久化沉淀到超级记忆海马体 (SupermemoryStore)
@@ -113,11 +135,21 @@ impl ReflectionEngine {
         config: &crate::config::runtime::RuntimeConfig,
         project_path: Option<&str>,
     ) -> usize {
-        let workspace=project_path.map(std::path::Path::new).unwrap_or(&config.project_root);
-        Self::distill_trajectory_lessons(events).into_iter().filter(|lesson| {
-            crate::services::brain::recovery_candidate::is_current(&lesson.evidence,workspace)
-                && crate::services::brain::memory_persistence::persist_reflection(config,workspace,&lesson.evidence).is_ok()
-        }).count()
+        let workspace = project_path
+            .map(std::path::Path::new)
+            .unwrap_or(&config.project_root);
+        Self::distill_trajectory_lessons(events)
+            .into_iter()
+            .filter(|lesson| {
+                crate::services::brain::recovery_candidate::is_current(&lesson.evidence, workspace)
+                    && crate::services::brain::memory_persistence::persist_reflection(
+                        config,
+                        workspace,
+                        &lesson.evidence,
+                    )
+                    .is_ok()
+            })
+            .count()
     }
 }
 
@@ -201,9 +233,13 @@ mod tests {
         ];
 
         let lessons = ReflectionEngine::distill_trajectory_lessons(&events);
-        assert!(lessons.is_empty(),"diagnostic prose and a later edit are not verified recovery");
-        let verified=crate::services::brain::recovery_candidate::tests::successful_fixture(true);
-        let lessons=ReflectionEngine::distill_trajectory_lessons(&verified);
-        assert_eq!(lessons.len(),1);assert_eq!(lessons[0].evidence.state,"candidate");
+        assert!(
+            lessons.is_empty(),
+            "diagnostic prose and a later edit are not verified recovery"
+        );
+        let verified = crate::services::brain::recovery_candidate::tests::successful_fixture(true);
+        let lessons = ReflectionEngine::distill_trajectory_lessons(&verified);
+        assert_eq!(lessons.len(), 1);
+        assert_eq!(lessons[0].evidence.state, "candidate");
     }
 }

@@ -177,7 +177,8 @@ impl CircuitBreakerGuard {
                 aha_epiphany_prompt: format!(
                     "[AWARENESS WARNING] The same error occurred twice. Reflect on whether your assumptions are fundamentally flawed before attempting another identical fix."
                 ),
-                suggested_isolated_probe: "如无充分把握，请通过搜索代码图谱或调用感知工具进一步确认事实。".to_string(),
+                suggested_isolated_probe:
+                    "如无充分把握，请通过搜索代码图谱或调用感知工具进一步确认事实。".to_string(),
                 should_rollback_workspace: false,
             };
 

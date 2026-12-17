@@ -4,19 +4,19 @@
 use std::sync::Arc;
 
 use axum::{
+    Json, Router,
     extract::{Path, State},
     http::StatusCode,
     routing::{get, post},
-    Json, Router,
 };
 use serde::Deserialize;
 use serde_json::json;
 
-use crate::domains::swarm_intelligence::{
-    SwarmNode, SwarmRole, SwarmTopology, ThoughtType, GLOBAL_CONSCIOUSNESS, GLOBAL_SWARM_MANAGER,
-    GLOBAL_WORKFLOW_ENGINE,
-};
 use crate::AppState;
+use crate::domains::swarm_intelligence::{
+    GLOBAL_CONSCIOUSNESS, GLOBAL_SWARM_MANAGER, GLOBAL_WORKFLOW_ENGINE, SwarmNode, SwarmRole,
+    SwarmTopology, ThoughtType,
+};
 
 pub fn router() -> Router<Arc<AppState>> {
     Router::new()
@@ -142,7 +142,9 @@ async fn init_swarm(
     }))
 }
 
-async fn shutdown_swarm(State(state): State<Arc<AppState>>) -> (StatusCode, Json<serde_json::Value>) {
+async fn shutdown_swarm(
+    State(state): State<Arc<AppState>>,
+) -> (StatusCode, Json<serde_json::Value>) {
     super::swarm_bridge::shutdown_bridge_runs(&state)
 }
 
@@ -206,7 +208,9 @@ async fn get_queue_stats(
 ) -> Json<serde_json::Value> {
     let mgr = GLOBAL_SWARM_MANAGER.read().unwrap();
     let (pending, in_flight, dlq) = mgr.message_bus.queue_stats(&queue);
-    Json(json!({ "ok": true, "queue": queue, "pending": pending, "inFlight": in_flight, "dlq": dlq }))
+    Json(
+        json!({ "ok": true, "queue": queue, "pending": pending, "inFlight": in_flight, "dlq": dlq }),
+    )
 }
 
 async fn get_queue_dlq(
@@ -319,7 +323,10 @@ async fn create_workflow(
     let mut engine = GLOBAL_WORKFLOW_ENGINE.write().unwrap();
     let id = engine.create_workflow(
         &payload.name,
-        payload.description.as_deref().unwrap_or("Dynamic Agent Pipeline"),
+        payload
+            .description
+            .as_deref()
+            .unwrap_or("Dynamic Agent Pipeline"),
         vec![],
     );
     Json(json!({ "ok": true, "workflowId": id }))
@@ -335,7 +342,11 @@ async fn execute_workflow(
         Err(error) => {
             let missing = error == "Workflow not found";
             (
-                if missing { StatusCode::NOT_FOUND } else { StatusCode::NOT_IMPLEMENTED },
+                if missing {
+                    StatusCode::NOT_FOUND
+                } else {
+                    StatusCode::NOT_IMPLEMENTED
+                },
                 Json(json!({
                     "ok": false,
                     "error": error,
@@ -351,7 +362,8 @@ async fn execute_workflow(
 async fn list_agents(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {
     let report = GLOBAL_SWARM_MANAGER.read().unwrap().status_report();
     let live = super::swarm_bridge::collect_live_swarm(&state);
-    let mut agents: Vec<serde_json::Value> = report.nodes.into_iter().map(registered_node).collect();
+    let mut agents: Vec<serde_json::Value> =
+        report.nodes.into_iter().map(registered_node).collect();
     agents.extend(live.live_children);
     Json(json!({ "agents": agents, "total": agents.len() }))
 }
@@ -368,14 +380,22 @@ async fn get_agent_status(
     Path(id): Path<String>,
 ) -> Json<serde_json::Value> {
     let live = super::swarm_bridge::collect_live_swarm(&state);
-    if let Some(child) = live.live_children.into_iter().find(|c| c["id"] == id || c["name"] == id) {
-        return Json(json!({ "agent": child.clone(), "status": child["status"], "executionReady": true }));
+    if let Some(child) = live
+        .live_children
+        .into_iter()
+        .find(|c| c["id"] == id || c["name"] == id)
+    {
+        return Json(
+            json!({ "agent": child.clone(), "status": child["status"], "executionReady": true }),
+        );
     }
     let report = GLOBAL_SWARM_MANAGER.read().unwrap().status_report();
     match report.nodes.into_iter().find(|n| n.id == id) {
         Some(node) => {
             let status = node.status.clone();
-            Json(json!({ "agent": registered_node(node), "status": status, "executionReady": true }))
+            Json(
+                json!({ "agent": registered_node(node), "status": status, "executionReady": true }),
+            )
         }
         None => Json(json!({ "agent": null, "error": "Agent not found" })),
     }
@@ -386,7 +406,11 @@ async fn get_agent_health(
     Path(id): Path<String>,
 ) -> Json<serde_json::Value> {
     let live = super::swarm_bridge::collect_live_swarm(&state);
-    if let Some(child) = live.live_children.into_iter().find(|c| c["id"] == id || c["name"] == id) {
+    if let Some(child) = live
+        .live_children
+        .into_iter()
+        .find(|c| c["id"] == id || c["name"] == id)
+    {
         let healthy = child["status"] != "failed" && child["status"] != "timed_out";
         return Json(json!({
             "health": if healthy { "healthy" } else { "degraded" },
@@ -397,8 +421,12 @@ async fn get_agent_health(
     }
     let report = GLOBAL_SWARM_MANAGER.read().unwrap().status_report();
     match report.nodes.into_iter().find(|n| n.id == id) {
-        Some(node) => Json(json!({ "health": "healthy", "healthy": true, "status": node.status, "executionReady": true })),
-        None => Json(json!({ "health": "unknown", "healthy": false, "status": "offline", "executionReady": false })),
+        Some(node) => Json(
+            json!({ "health": "healthy", "healthy": true, "status": node.status, "executionReady": true }),
+        ),
+        None => Json(
+            json!({ "health": "unknown", "healthy": false, "status": "offline", "executionReady": false }),
+        ),
     }
 }
 
@@ -509,7 +537,9 @@ async fn list_plugins(State(_state): State<Arc<AppState>>) -> Json<serde_json::V
             "description": "Model Context Protocol bridge with stdio & SSE transport."
         }),
     ];
-    Json(json!({ "plugins": core_plugins, "total": core_plugins.len(), "timestamp": chrono::Utc::now().to_rfc3339() }))
+    Json(
+        json!({ "plugins": core_plugins, "total": core_plugins.len(), "timestamp": chrono::Utc::now().to_rfc3339() }),
+    )
 }
 
 async fn get_system_capabilities(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {
@@ -545,7 +575,7 @@ mod tests {
     use crate::domains::project_management::task_manager::TaskControl;
     use crate::models::task::TaskStatus;
     use crate::services::agent::AgentMessage;
-    use axum::body::{to_bytes, Body};
+    use axum::body::{Body, to_bytes};
     use axum::http::{Request, StatusCode};
     use tokio::sync::mpsc;
     use tower::ServiceExt;
@@ -570,7 +600,11 @@ mod tests {
         (status, serde_json::from_slice(&bytes).unwrap())
     }
 
-    async fn request(method: &str, uri: &str, body: Option<serde_json::Value>) -> (StatusCode, serde_json::Value) {
+    async fn request(
+        method: &str,
+        uri: &str,
+        body: Option<serde_json::Value>,
+    ) -> (StatusCode, serde_json::Value) {
         request_with_state(crate::server::test_state(), method, uri, body).await
     }
 
@@ -588,7 +622,13 @@ mod tests {
         assert!(swarm["registeredAgents"].as_u64().unwrap() >= 4);
 
         let (_, agents) = request("GET", "/api/swarm/agents", None).await;
-        assert!(agents["agents"].as_array().unwrap().iter().all(|n| n["executionReady"] == true));
+        assert!(
+            agents["agents"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|n| n["executionReady"] == true)
+        );
         let (_, node_health) = request("GET", "/api/swarm/agents/agent-coder/health", None).await;
         assert_eq!(node_health["healthy"], true);
         let (_, unknown) = request("GET", "/api/swarm/agents/missing/health", None).await;
@@ -603,7 +643,8 @@ mod tests {
             "POST",
             "/api/swarm/agents/spawn",
             Some(json!({"type":"coder","name":"worker-1"})),
-        ).await;
+        )
+        .await;
         assert_eq!(status, StatusCode::CONFLICT);
         assert_eq!(missing_parent["error_code"], "no_active_parent_run");
         assert_eq!(missing_parent["executionStarted"], false);
@@ -613,7 +654,9 @@ mod tests {
             "D:\\deepcloud\\deepcloud",
             Some(json!({"agent": "superagent"})),
         );
-        state.task_manager.update_status(&parent.id, TaskStatus::Running, None);
+        state
+            .task_manager
+            .update_status(&parent.id, TaskStatus::Running, None);
         let (ctrl_tx, mut ctrl_rx) = mpsc::unbounded_channel();
         assert!(state.task_manager.register_control(&parent.id, ctrl_tx));
         state.task_manager.append_event(
@@ -625,7 +668,8 @@ mod tests {
                     "schemaVersion": 1,
                     "event": "bound",
                     "parent": { "parentRunId": "run-live-1", "parentSessionId": parent.id }
-                }).to_string(),
+                })
+                .to_string(),
             },
         );
 
@@ -639,9 +683,18 @@ mod tests {
         assert_eq!(spawned["ok"], true);
         assert_eq!(spawned["executionStarted"], true);
         assert_eq!(spawned["taskId"], parent.id);
-        assert!(matches!(ctrl_rx.try_recv().unwrap(), TaskControl::Subagent(_)));
+        assert!(matches!(
+            ctrl_rx.try_recv().unwrap(),
+            TaskControl::Subagent(_)
+        ));
 
-        let (status, shutdown) = request_with_state(state.clone(), "POST", "/api/swarm/shutdown", Some(json!({}))).await;
+        let (status, shutdown) = request_with_state(
+            state.clone(),
+            "POST",
+            "/api/swarm/shutdown",
+            Some(json!({})),
+        )
+        .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(shutdown["ok"], true);
         assert_eq!(shutdown["cancelledTasks"], 1);
@@ -651,7 +704,8 @@ mod tests {
     async fn unbound_workflow_execution_preserves_template_and_empty_definition() {
         let (_, before) = request("GET", "/api/workflows/wf-sdd-standard", None).await;
         assert_eq!(before["workflow"]["status"], "pending");
-        let (status, execution) = request("POST", "/api/workflows/wf-sdd-standard/execute", None).await;
+        let (status, execution) =
+            request("POST", "/api/workflows/wf-sdd-standard/execute", None).await;
         assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
         assert_eq!(execution["ok"], false);
         assert_eq!(execution["error_code"], "workflow_execution_unavailable");
@@ -673,7 +727,12 @@ mod tests {
         let (_, stats) = request("GET", "/api/memory/stats", None).await;
         assert_eq!(stats["durable"], true);
         let (_, plugins) = request("GET", "/api/plugins", None).await;
-        let orchestrator = plugins["plugins"].as_array().unwrap().iter().find(|p| p["name"] == "swarm_orchestrator").unwrap();
+        let orchestrator = plugins["plugins"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["name"] == "swarm_orchestrator")
+            .unwrap();
         assert_eq!(orchestrator["status"], "active");
         assert_eq!(orchestrator["executionReady"], true);
         let (_, capabilities) = request("GET", "/api/system/capabilities", None).await;

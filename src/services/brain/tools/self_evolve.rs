@@ -2,8 +2,8 @@
 //! 当大模型修改了自身代码后，调用此工具向守护进程 (Brain A) 发出重新编译并拉起新版本的请求。
 
 use crate::domains::agent_cognitive::executor::ToolExecutor;
-use crate::services::brain::ipc::{send_to_hub, IpcMessage};
-use serde_json::{json, Value};
+use crate::services::brain::ipc::{IpcMessage, send_to_hub};
+use serde_json::{Value, json};
 
 /// 进程重载工具 (Request Reload)
 pub struct RequestReloadTool;

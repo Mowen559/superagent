@@ -1,7 +1,7 @@
 use bytes::Bytes;
 use futures::stream::Stream;
-use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE, USER_AGENT};
-use serde_json::{json, Value};
+use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue, USER_AGENT};
+use serde_json::{Value, json};
 use uuid::Uuid;
 
 use super::upstream::UpstreamAdapter;
@@ -145,7 +145,9 @@ impl UpstreamAdapter for GeminiInternalUpstreamAdapter {
 
                     for line in block.lines() {
                         if let Some(data) =
-                            crate::domains::model_gateway::protocols::sse::strip_sse_field(line, "data")
+                            crate::domains::model_gateway::protocols::sse::strip_sse_field(
+                                line, "data",
+                            )
                         {
                             is_processed = true;
                             if data == "[DONE]" {

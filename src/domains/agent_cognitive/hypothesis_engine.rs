@@ -172,11 +172,20 @@ impl HypothesisEngine {
             for h in &self.hypotheses {
                 let status_str = match &h.status {
                     HypothesisStatus::Formulated => "⏳ Formulated (Pending)",
-                    HypothesisStatus::Probing { probe_file } => &format!("🔍 Probing with {}", probe_file),
-                    HypothesisStatus::ConfirmedTrue { evidence } => &format!("✅ PROVEN TRUE ({})", evidence),
-                    HypothesisStatus::FalsifiedPruned { reason } => &format!("❌ FALSIFIED & PRUNED ({})", reason),
+                    HypothesisStatus::Probing { probe_file } => {
+                        &format!("🔍 Probing with {}", probe_file)
+                    }
+                    HypothesisStatus::ConfirmedTrue { evidence } => {
+                        &format!("✅ PROVEN TRUE ({})", evidence)
+                    }
+                    HypothesisStatus::FalsifiedPruned { reason } => {
+                        &format!("❌ FALSIFIED & PRUNED ({})", reason)
+                    }
                 };
-                lines.push(format!("  - [{}] {}: {} -> {}", h.id, h.title, h.rationale, status_str));
+                lines.push(format!(
+                    "  - [{}] {}: {} -> {}",
+                    h.id, h.title, h.rationale, status_str
+                ));
             }
         }
 
@@ -199,8 +208,12 @@ mod tests {
 
     #[test]
     fn test_trigger_detection() {
-        assert!(HypothesisEngine::should_trigger("HTTP 403 Forbidden: Cloudflare WAF challenged"));
-        assert!(HypothesisEngine::should_trigger("逆向失败：动态签名算法校验不匹配"));
+        assert!(HypothesisEngine::should_trigger(
+            "HTTP 403 Forbidden: Cloudflare WAF challenged"
+        ));
+        assert!(HypothesisEngine::should_trigger(
+            "逆向失败：动态签名算法校验不匹配"
+        ));
         assert!(!HypothesisEngine::should_trigger("File not found"));
     }
 
@@ -243,16 +256,26 @@ mod tests {
 
         // 探针测试假说1失败，证伪剪枝
         engine.falsify_hypothesis("hyp-1", "添加请求头后仍返回 403");
-        assert!(matches!(engine.hypotheses[0].status, HypothesisStatus::FalsifiedPruned { .. }));
+        assert!(matches!(
+            engine.hypotheses[0].status,
+            HypothesisStatus::FalsifiedPruned { .. }
+        ));
         assert_eq!(engine.active_hypothesis_id, Some("hyp-2".into()));
         assert!(engine.main_codebase_frozen);
 
         // 探针测试假说2成功，证实为真，主代码解冻！
         engine.confirm_hypothesis("hyp-2", "生成 _signature 探针成功拿到 200 OK 数据");
-        assert!(matches!(engine.hypotheses[1].status, HypothesisStatus::ConfirmedTrue { .. }));
+        assert!(matches!(
+            engine.hypotheses[1].status,
+            HypothesisStatus::ConfirmedTrue { .. }
+        ));
         assert!(!engine.main_codebase_frozen);
 
         // 此时允许修改主代码
-        assert!(engine.validate_mutation_path("src/spider/douyin_collector.py").is_ok());
+        assert!(
+            engine
+                .validate_mutation_path("src/spider/douyin_collector.py")
+                .is_ok()
+        );
     }
 }

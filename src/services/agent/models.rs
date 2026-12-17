@@ -110,8 +110,8 @@ pub async fn cached_thinking<F, Fut>(
 where
     F: FnOnce() -> Fut,
     Fut: std::future::Future<
-        Output = crate::services::agent::backend::BackendResult<HashMap<String, ModelThinking>>,
-    >,
+            Output = crate::services::agent::backend::BackendResult<HashMap<String, ModelThinking>>,
+        >,
 {
     let key = CacheKey {
         provider,

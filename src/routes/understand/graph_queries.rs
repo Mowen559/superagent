@@ -1,17 +1,17 @@
 //! 代码图谱结构检索、调用链追踪与工程质量治理 HTTP 端点
 
 use super::resolve_project_path;
+use crate::AppState;
 use crate::domains::code_analysis::code_intelligence::CodeIntelligenceRuntime;
 use crate::domains::code_analysis::code_similarity::CodeSimilarityDetector;
 use crate::domains::project_management::adr_service::AdrService;
 use crate::domains::project_management::onboard_service::OnboardService;
 use crate::domains::version_control::change_classifier::ChangeClassifier;
 use crate::domains::version_control::diff_impact::DiffImpactAnalyzer;
-use crate::AppState;
+use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::Json;
 use serde::Deserialize;
 use serde_json::json;
 use std::sync::Arc;
@@ -32,7 +32,7 @@ pub async fn understand_onboard(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -66,7 +66,7 @@ pub async fn understand_diff(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -105,7 +105,7 @@ pub async fn understand_trace(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let fn_name = match params.function_name {
@@ -115,7 +115,7 @@ pub async fn understand_trace(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing functionName param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -152,7 +152,7 @@ pub async fn understand_deadcode(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -187,7 +187,7 @@ pub async fn list_or_get_adr(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -231,7 +231,7 @@ pub async fn create_adr_endpoint(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project in request body" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -286,7 +286,7 @@ pub async fn understand_search(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -337,7 +337,7 @@ pub async fn understand_search_code(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let query_str = match params.query {
@@ -347,7 +347,7 @@ pub async fn understand_search_code(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing query param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -387,7 +387,7 @@ pub async fn understand_classify_update(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -422,7 +422,7 @@ pub async fn understand_concepts(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -456,7 +456,7 @@ pub async fn understand_freshness(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -488,7 +488,7 @@ pub async fn understand_complexity(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -515,9 +515,7 @@ pub struct UnderstandSimilarityPayload {
     pub code_b: String,
 }
 
-pub async fn understand_similarity(
-    Json(payload): Json<UnderstandSimilarityPayload>,
-) -> Response {
+pub async fn understand_similarity(Json(payload): Json<UnderstandSimilarityPayload>) -> Response {
     Json(CodeSimilarityDetector::compare_and_classify(
         &payload.code_a,
         &payload.code_b,
@@ -553,7 +551,7 @@ pub async fn understand_repo_map(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 

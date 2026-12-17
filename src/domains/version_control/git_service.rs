@@ -521,7 +521,10 @@ pub struct SnapshotCheckpoint {
 }
 
 /// 为当前工作区创建命名检查点
-pub fn create_checkpoint(project_path: &str, description: &str) -> Result<SnapshotCheckpoint, String> {
+pub fn create_checkpoint(
+    project_path: &str,
+    description: &str,
+) -> Result<SnapshotCheckpoint, String> {
     let id = format!("cp-{}", &uuid::Uuid::new_v4().to_string()[..8]);
     let msg = format!("[Checkpoint: {}] {}", id, description);
     let commit_hash = record_ai_snapshot(project_path, &msg)?;
@@ -535,24 +538,26 @@ pub fn create_checkpoint(project_path: &str, description: &str) -> Result<Snapsh
 }
 
 /// 回滚工作区到指定检查点或最新检查点
-pub fn revert_to_checkpoint(project_path: &str, checkpoint_target: Option<&str>) -> Result<String, String> {
+pub fn revert_to_checkpoint(
+    project_path: &str,
+    checkpoint_target: Option<&str>,
+) -> Result<String, String> {
     let history = get_ai_history(project_path, 30)?;
     if history.is_empty() {
         return Err("No checkpoint history found to revert to.".to_string());
     }
 
     let target_commit = match checkpoint_target {
-        Some(target) => {
-            history.iter().find(|c| {
-                c.hash.starts_with(target)
-                    || c.short_hash == target
-                    || c.message.contains(target)
-            }).ok_or_else(|| format!("Checkpoint '{}' not found in history.", target))?
-        }
-        None => {
-            history.iter().find(|c| c.message.contains("[Checkpoint:"))
-                .unwrap_or(&history[0])
-        }
+        Some(target) => history
+            .iter()
+            .find(|c| {
+                c.hash.starts_with(target) || c.short_hash == target || c.message.contains(target)
+            })
+            .ok_or_else(|| format!("Checkpoint '{}' not found in history.", target))?,
+        None => history
+            .iter()
+            .find(|c| c.message.contains("[Checkpoint:"))
+            .unwrap_or(&history[0]),
     };
 
     rollback_to_snapshot(project_path, &target_commit.hash)?;
@@ -587,7 +592,11 @@ pub fn list_checkpoints(project_path: &str) -> Result<Vec<SnapshotCheckpoint>, S
             };
 
             let time_str = chrono::DateTime::from_timestamp(commit.timestamp, 0)
-                .map(|dt| dt.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M:%S").to_string())
+                .map(|dt| {
+                    dt.with_timezone(&chrono::Local)
+                        .format("%Y-%m-%d %H:%M:%S")
+                        .to_string()
+                })
                 .unwrap_or_else(|| commit.timestamp.to_string());
 
             checkpoints.push(SnapshotCheckpoint {
@@ -601,4 +610,3 @@ pub fn list_checkpoints(project_path: &str) -> Result<Vec<SnapshotCheckpoint>, S
 
     Ok(checkpoints)
 }
-

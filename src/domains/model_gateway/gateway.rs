@@ -3,16 +3,16 @@ use serde_json::Value;
 use std::time::{Duration, Instant};
 
 use crate::config::llm_settings::{self, LLMSettings};
+use crate::domains::model_gateway::health::{ProviderAdmission, ProviderHealthRuntime};
+use crate::domains::model_gateway::protocols::sse::SseEventScanner;
+use crate::domains::model_gateway::protocols::upstream::{UpstreamAdapter, adapter_for_provider};
+use crate::domains::model_gateway::providers::usage_from_standard;
 use crate::domains::model_gateway::routing::{
     ModelRequirements, ModelRouteRuntime, ProviderAttemptOutcome, ProviderAttemptReceipt,
     ProviderCandidate,
 };
-use crate::domains::model_gateway::health::{ProviderAdmission, ProviderHealthRuntime};
-use crate::domains::model_gateway::protocols::sse::SseEventScanner;
-use crate::domains::model_gateway::protocols::upstream::{adapter_for_provider, UpstreamAdapter};
-use crate::services::usage_tracker::ApiUsageRecord;
-use crate::domains::model_gateway::providers::usage_from_standard;
 use crate::services::cli_auth::AuthRuntime;
+use crate::services::usage_tracker::ApiUsageRecord;
 
 /// 等待首个 SSE 事件的预算：慢推理模型首字节可能很慢，上限取宽；
 /// 超出视为上游挂死，按 Transient 进入 failover。
@@ -29,9 +29,7 @@ pub struct GatewayExecuteResult {
     /// 若上游在首事件前就断流，execute_model_request 内部已按失败处理并
     /// 走完 failover，不会把空流交给调用方。
     pub raw_stream: Option<
-        std::pin::Pin<
-            Box<dyn futures::Stream<Item = Result<bytes::Bytes, reqwest::Error>> + Send>,
-        >,
+        std::pin::Pin<Box<dyn futures::Stream<Item = Result<bytes::Bytes, reqwest::Error>> + Send>>,
     >,
     /// 等待首事件期间已读出的字节，转发时需前插回流的头部，保证字节序完整。
     pub stream_head: Option<bytes::Bytes>,
@@ -84,7 +82,9 @@ fn first_block_error(block: &str) -> Option<String> {
 }
 
 /// 从已收到 2xx 的流式响应中等待首个完整 SSE 事件。
-async fn await_first_stream_event(response: reqwest::Response) -> (Option<String>, FirstEventOutcome) {
+async fn await_first_stream_event(
+    response: reqwest::Response,
+) -> (Option<String>, FirstEventOutcome) {
     let content_type = response
         .headers()
         .get(reqwest::header::CONTENT_TYPE)
@@ -95,10 +95,14 @@ async fn await_first_stream_event(response: reqwest::Response) -> (Option<String
     let mut head: Vec<u8> = Vec::new();
 
     loop {
-        let next = tokio::time::timeout(FIRST_EVENT_TIMEOUT, futures::StreamExt::next(&mut stream)).await;
+        let next =
+            tokio::time::timeout(FIRST_EVENT_TIMEOUT, futures::StreamExt::next(&mut stream)).await;
         match next {
             Err(_) => {
-                return (content_type, FirstEventOutcome::Failed("first stream event timeout".into()))
+                return (
+                    content_type,
+                    FirstEventOutcome::Failed("first stream event timeout".into()),
+                );
             }
             Ok(None) => {
                 // 流在分隔符前自然结束：把尾部缓冲当作最后一个事件块判定。
@@ -113,9 +117,12 @@ async fn await_first_stream_event(response: reqwest::Response) -> (Option<String
                             content_type,
                             FirstEventOutcome::Confirmed {
                                 head: bytes::Bytes::from(head),
-                                rest: Box::pin(futures::stream::unfold(stream, |mut s| async move {
-                                    futures::StreamExt::next(&mut s).await.map(|item| (item, s))
-                                })),
+                                rest: Box::pin(futures::stream::unfold(
+                                    stream,
+                                    |mut s| async move {
+                                        futures::StreamExt::next(&mut s).await.map(|item| (item, s))
+                                    },
+                                )),
                             },
                         );
                     }
@@ -133,7 +140,7 @@ async fn await_first_stream_event(response: reqwest::Response) -> (Option<String
                 return (
                     content_type,
                     FirstEventOutcome::Failed(format!("stream error before first event: {error}")),
-                )
+                );
             }
             Ok(Some(Ok(chunk))) => {
                 head.extend_from_slice(&chunk);
@@ -215,7 +222,8 @@ pub async fn execute_model_request(
                     let class = route_runtime.classify_failure(&format!("auth failed: {e}"));
                     let acc_key = candidate.account_health_key();
                     let mod_key = candidate.model_health_key();
-                    let duration = crate::domains::model_gateway::providers::elapsed_ms(attempt_started);
+                    let duration =
+                        crate::domains::model_gateway::providers::elapsed_ms(attempt_started);
                     health.finish_attempt(&acc_key, class.into(), duration);
                     health.finish_attempt(&mod_key, class.into(), duration);
                     receipts.push(ProviderAttemptReceipt::new(
@@ -322,7 +330,10 @@ pub async fn execute_model_request(
 
             last_error = (
                 StatusCode::SERVICE_UNAVAILABLE,
-                format!("Model Circuit open for '{}'; retry after {retry_after_ms} ms", candidate.resolved_model),
+                format!(
+                    "Model Circuit open for '{}'; retry after {retry_after_ms} ms",
+                    candidate.resolved_model
+                ),
             );
             receipts.push(ProviderAttemptReceipt::new(
                 &candidate,
@@ -355,7 +366,8 @@ pub async fn execute_model_request(
             Ok(r) => r,
             Err(e) => {
                 let class = route_runtime.classify_failure(&format!("request failed: {e}"));
-                let attempt_duration = crate::domains::model_gateway::providers::elapsed_ms(attempt_started);
+                let attempt_duration =
+                    crate::domains::model_gateway::providers::elapsed_ms(attempt_started);
                 health.finish_attempt(&mod_key, class.into(), attempt_duration);
                 health.cancel_attempt(&acc_key);
 
@@ -402,8 +414,9 @@ pub async fn execute_model_request(
                     if let Ok((retry_target_url, retry_req_headers, retry_upstream_body)) =
                         upstream_adapter.prepare_request(&attempt_settings, attempt_body.clone())
                     {
-                        let mut retry_req_builder =
-                            http_client.post(&retry_target_url).json(&retry_upstream_body);
+                        let mut retry_req_builder = http_client
+                            .post(&retry_target_url)
+                            .json(&retry_upstream_body);
                         for (k, v) in retry_req_headers.iter() {
                             if !k.as_str().eq_ignore_ascii_case("content-type") {
                                 retry_req_builder = retry_req_builder.header(k, v);
@@ -436,7 +449,8 @@ pub async fn execute_model_request(
         }
 
         let status = res.status();
-        let attempt_duration_ms = crate::domains::model_gateway::providers::elapsed_ms(attempt_started);
+        let attempt_duration_ms =
+            crate::domains::model_gateway::providers::elapsed_ms(attempt_started);
 
         if !status.is_success() {
             // Need to read body for error analysis
@@ -608,8 +622,16 @@ pub async fn execute_model_request(
             }
         };
 
-        health.finish_attempt(&mod_key, ProviderAttemptOutcome::Succeeded, attempt_duration_ms);
-        health.finish_attempt(&acc_key, ProviderAttemptOutcome::Succeeded, attempt_duration_ms);
+        health.finish_attempt(
+            &mod_key,
+            ProviderAttemptOutcome::Succeeded,
+            attempt_duration_ms,
+        );
+        health.finish_attempt(
+            &acc_key,
+            ProviderAttemptOutcome::Succeeded,
+            attempt_duration_ms,
+        );
         receipts.push(ProviderAttemptReceipt::new(
             &candidate,
             attempt,
@@ -702,10 +724,12 @@ pub async fn load_gemini_native_project(
 
 #[cfg(test)]
 mod first_event_tests {
-    use super::{await_first_stream_event, first_block_error, FirstEventOutcome};
+    use super::{FirstEventOutcome, await_first_stream_event, first_block_error};
     use futures::StreamExt;
 
-    fn response_from_chunks(chunks: Vec<Result<bytes::Bytes, std::io::Error>>) -> reqwest::Response {
+    fn response_from_chunks(
+        chunks: Vec<Result<bytes::Bytes, std::io::Error>>,
+    ) -> reqwest::Response {
         let body = reqwest::Body::wrap_stream(futures::stream::iter(chunks));
         let response = http::Response::builder()
             .status(200)
@@ -733,9 +757,11 @@ mod first_event_tests {
             Ok(bytes::Bytes::from_static(
                 b"data: {\"choices\":[{\"delta\":{\"content\":\"A\"",
             )),
-            Ok(bytes::Bytes::from_static(b"}}]}
+            Ok(bytes::Bytes::from_static(
+                b"}}]}
 
-")),
+",
+            )),
             Ok(bytes::Bytes::from_static(
                 b"data: {\"choices\":[{\"delta\":{\"content\":\"B\"}}]}
 
@@ -749,8 +775,14 @@ data: [DONE]
         match outcome {
             FirstEventOutcome::Confirmed { head, rest } => {
                 let head_text = String::from_utf8_lossy(&head).to_string();
-                assert!(head_text.contains("\"A\""), "head must carry the first event");
-                assert!(!head_text.contains("\"B\""), "head must stop before unread chunks");
+                assert!(
+                    head_text.contains("\"A\""),
+                    "head must carry the first event"
+                );
+                assert!(
+                    !head_text.contains("\"B\""),
+                    "head must stop before unread chunks"
+                );
                 let collected: Vec<_> = rest.collect().await;
                 let joined = collected
                     .iter()

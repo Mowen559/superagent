@@ -4,7 +4,7 @@ use serde::Deserialize;
 use std::os::windows::ffi::OsStrExt;
 #[cfg(target_os = "windows")]
 use windows_sys::Win32::Security::Credentials::{
-    CredReadW, CredWriteW, CREDENTIALW, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC,
+    CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredReadW, CredWriteW,
 };
 
 #[derive(Deserialize, serde::Serialize)]
@@ -173,7 +173,9 @@ pub async fn get_or_refresh_credential(
                     // Write back to keyring
                     if let Ok(new_json) = serde_json::to_string(&payload) {
                         if write_credential(target_name, new_json.as_bytes()) {
-                            tracing::info!("Successfully refreshed gemini:antigravity token and updated Windows Credential Manager");
+                            tracing::info!(
+                                "Successfully refreshed gemini:antigravity token and updated Windows Credential Manager"
+                            );
                         } else {
                             tracing::error!(
                                 "Failed to write refreshed token to Windows Credential Manager"

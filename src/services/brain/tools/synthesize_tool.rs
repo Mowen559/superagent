@@ -1,6 +1,6 @@
 use crate::domains::agent_cognitive::executor::ToolExecutor;
 use crate::services::brain::tools::dynamic_tool::{DynamicScriptTool, DynamicToolConfig};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
@@ -83,7 +83,10 @@ impl ToolExecutor for SynthesizeTool {
             || tool_name.contains('\\')
             || tool_name.contains("..")
         {
-            return Err("Invalid 'tool_name': must be a clean identifier without path separators".to_string());
+            return Err(
+                "Invalid 'tool_name': must be a clean identifier without path separators"
+                    .to_string(),
+            );
         }
 
         let description = args
@@ -142,7 +145,10 @@ impl ToolExecutor for SynthesizeTool {
 
         // 即刻热加载到激活的工具箱 (Hot-Load into active runtime)
         let dynamic_tool = DynamicScriptTool::new(manifest_config, tool_dir);
-        let mut guard = self.tools_ref.lock().map_err(|_| "Failed to lock tools registry".to_string())?;
+        let mut guard = self
+            .tools_ref
+            .lock()
+            .map_err(|_| "Failed to lock tools registry".to_string())?;
         guard.insert(tool_name.to_string(), Arc::new(dynamic_tool));
 
         eprintln!(

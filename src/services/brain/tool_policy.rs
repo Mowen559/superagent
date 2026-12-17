@@ -119,7 +119,9 @@ impl ToolPolicy {
         // redirect into a file, and git/cargo may mutate workspace state.
         let risk = if self.mode == ToolPolicyMode::ReadOnly && name == "run_command" {
             ToolRisk::ProcessControl
-        } else { classify_tool_risk(name, arguments) };
+        } else {
+            classify_tool_risk(name, arguments)
+        };
         let decision = match self.mode {
             ToolPolicyMode::Audit => ToolPolicyDecision::Allow,
             ToolPolicyMode::ReadOnly if risk == ToolRisk::ReadOnly => ToolPolicyDecision::Allow,
@@ -142,7 +144,11 @@ impl ToolPolicy {
 
 pub fn classify_tool_risk(name: &str, arguments: &Value) -> ToolRisk {
     match name {
-        "collect_subagent_changes" if arguments.get("Action").and_then(Value::as_str)==Some("inspect") => ToolRisk::ReadOnly,
+        "collect_subagent_changes"
+            if arguments.get("Action").and_then(Value::as_str) == Some("inspect") =>
+        {
+            ToolRisk::ReadOnly
+        }
         "collect_subagent_changes" => ToolRisk::WorkspaceMutation,
         "view_file"
         | "plan_task"
@@ -160,14 +166,43 @@ pub fn classify_tool_risk(name: &str, arguments: &Value) -> ToolRisk {
         | "repo_map_tool"
         | "code_review"
         | "check_worker_status" => ToolRisk::ReadOnly,
-        "skill_tool" if matches!(arguments.get("action").and_then(Value::as_str),Some("list"|"read"|"read_candidate"))=>ToolRisk::ReadOnly,
-        "hermes_workflow" if matches!(arguments.get("Action").or_else(||arguments.get("action")).and_then(Value::as_str),Some("query_lessons"|"list_mcps"))=>ToolRisk::ReadOnly,
-        "super_memory" if matches!(arguments.get("action").and_then(Value::as_str), Some("retrieve" | "search" | "list")) => ToolRisk::ReadOnly,
+        "skill_tool"
+            if matches!(
+                arguments.get("action").and_then(Value::as_str),
+                Some("list" | "read" | "read_candidate")
+            ) =>
+        {
+            ToolRisk::ReadOnly
+        }
+        "hermes_workflow"
+            if matches!(
+                arguments
+                    .get("Action")
+                    .or_else(|| arguments.get("action"))
+                    .and_then(Value::as_str),
+                Some("query_lessons" | "list_mcps")
+            ) =>
+        {
+            ToolRisk::ReadOnly
+        }
+        "super_memory"
+            if matches!(
+                arguments.get("action").and_then(Value::as_str),
+                Some("retrieve" | "search" | "list")
+            ) =>
+        {
+            ToolRisk::ReadOnly
+        }
         "super_memory" => ToolRisk::WorkspaceMutation,
         "knowledge_corpus_tool" if corpus_operation(arguments) == "list" => ToolRisk::ReadOnly,
         "knowledge_corpus_tool" if corpus_operation(arguments) == "remove" => ToolRisk::Destructive,
         "knowledge_corpus_tool" => ToolRisk::WorkspaceMutation,
-        "perform_delivery_action" | "web_fetch" | "headless_browser" | "mcp_client" | "harness_acp" | "hermes_workflow"
+        "perform_delivery_action"
+        | "web_fetch"
+        | "headless_browser"
+        | "mcp_client"
+        | "harness_acp"
+        | "hermes_workflow"
         | "openclaw_rtk" => ToolRisk::Network,
         "write_to_file"
         | "replace_in_file"
@@ -176,7 +211,8 @@ pub fn classify_tool_risk(name: &str, arguments: &Value) -> ToolRisk {
         | "manage_task" => ToolRisk::WorkspaceMutation,
         "run_command" if is_read_only_command(arguments) => ToolRisk::ReadOnly,
         "run_command" if is_safe_sandbox_command(arguments) => ToolRisk::WorkspaceMutation,
-        "verify_delivery" | "requirement_engine" | "run_command" | "verify_task_tool" | "manage_process" | "invoke_subagent" | "retry_subagent" | "intervene_worker"
+        "verify_delivery" | "requirement_engine" | "run_command" | "verify_task_tool"
+        | "manage_process" | "invoke_subagent" | "retry_subagent" | "intervene_worker"
         | "reload_plugins" | "request_reload" | "skill_tool" | "native_harness" => {
             ToolRisk::ProcessControl
         }
@@ -214,27 +250,42 @@ fn corpus_operation(arguments: &Value) -> String {
 mod tests {
     #[test]
     fn project_memory_writes_and_revoke_obey_read_only_policy() {
-        let policy=super::ToolPolicy::new(super::ToolPolicyMode::ReadOnly);
-        for action in ["store","revoke", "unknown"] {
-            assert_eq!(policy.evaluate("super_memory",&serde_json::json!({"action":action})),(super::ToolRisk::WorkspaceMutation,super::ToolPolicyDecision::Deny));
+        let policy = super::ToolPolicy::new(super::ToolPolicyMode::ReadOnly);
+        for action in ["store", "revoke", "unknown"] {
+            assert_eq!(
+                policy.evaluate("super_memory", &serde_json::json!({"action":action})),
+                (
+                    super::ToolRisk::WorkspaceMutation,
+                    super::ToolPolicyDecision::Deny
+                )
+            );
         }
-        for action in ["retrieve","search","list"] {
-            assert_eq!(policy.evaluate("super_memory",&serde_json::json!({"action":action})),(super::ToolRisk::ReadOnly,super::ToolPolicyDecision::Allow));
+        for action in ["retrieve", "search", "list"] {
+            assert_eq!(
+                policy.evaluate("super_memory", &serde_json::json!({"action":action})),
+                (super::ToolRisk::ReadOnly, super::ToolPolicyDecision::Allow)
+            );
         }
     }
     #[test]
     fn allows_safe_dev_commands_without_approval_in_auto_edit_mode() {
         let policy = ToolPolicy::new(ToolPolicyMode::AutoEdit);
         assert_eq!(
-            policy.evaluate("run_command", &json!({ "command_line": "cargo test" })).1,
+            policy
+                .evaluate("run_command", &json!({ "command_line": "cargo test" }))
+                .1,
             ToolPolicyDecision::Allow
         );
         assert_eq!(
-            policy.evaluate("run_command", &json!({ "CommandLine": "npm test" })).1,
+            policy
+                .evaluate("run_command", &json!({ "CommandLine": "npm test" }))
+                .1,
             ToolPolicyDecision::Allow
         );
         assert_eq!(
-            policy.evaluate("run_command", &json!({ "command": "git status" })).1,
+            policy
+                .evaluate("run_command", &json!({ "command": "git status" }))
+                .1,
             ToolPolicyDecision::Allow
         );
     }
@@ -288,12 +339,33 @@ mod tests {
 
     #[test]
     fn plan_never_uses_shell_prefixes_as_read_only_authority() {
-        let policy=ToolPolicy::new(ToolPolicyMode::ReadOnly);
-        for command in ["echo BYPASS > forbidden.txt","git branch -D main","git status; node attack.cjs","cargo check","dir","cat source.js"] {
-            assert_eq!(policy.evaluate("run_command",&json!({"CommandLine":command})),(ToolRisk::ProcessControl,ToolPolicyDecision::Deny),"{command}");
+        let policy = ToolPolicy::new(ToolPolicyMode::ReadOnly);
+        for command in [
+            "echo BYPASS > forbidden.txt",
+            "git branch -D main",
+            "git status; node attack.cjs",
+            "cargo check",
+            "dir",
+            "cat source.js",
+        ] {
+            assert_eq!(
+                policy.evaluate("run_command", &json!({"CommandLine":command})),
+                (ToolRisk::ProcessControl, ToolPolicyDecision::Deny),
+                "{command}"
+            );
         }
-        assert_eq!(policy.evaluate("view_file",&json!({"AbsolutePath":"source.js"})).1,ToolPolicyDecision::Allow);
-        assert_eq!(ToolPolicy::new(ToolPolicyMode::Audit).evaluate("run_command",&json!({"CommandLine":"dir"})).1,ToolPolicyDecision::Allow);
+        assert_eq!(
+            policy
+                .evaluate("view_file", &json!({"AbsolutePath":"source.js"}))
+                .1,
+            ToolPolicyDecision::Allow
+        );
+        assert_eq!(
+            ToolPolicy::new(ToolPolicyMode::Audit)
+                .evaluate("run_command", &json!({"CommandLine":"dir"}))
+                .1,
+            ToolPolicyDecision::Allow
+        );
     }
 
     #[test]
@@ -453,8 +525,13 @@ pub fn is_safe_sandbox_command(arguments: &Value) -> bool {
 
     // 拒绝破坏性系统级操作
     let destructive = [
-        "rm -rf /", "rmdir /s /q c:", "del /f /s /q c:", "format ",
-        "drop database", "mkfs", "dd if="
+        "rm -rf /",
+        "rmdir /s /q c:",
+        "del /f /s /q c:",
+        "format ",
+        "drop database",
+        "mkfs",
+        "dd if=",
     ];
     if destructive.iter().any(|t| cmd_lower.contains(t)) {
         return false;

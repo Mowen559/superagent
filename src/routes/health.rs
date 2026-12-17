@@ -1,9 +1,9 @@
-use crate::models::api::{self, ApiResponse};
 use crate::AppState;
+use crate::models::api::{self, ApiResponse};
 use axum::{
+    Json, Router,
     extract::{Query, State},
     routing::get,
-    Json, Router,
 };
 use serde::Deserialize;
 use std::sync::Arc;

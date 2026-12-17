@@ -5,45 +5,80 @@ use std::fs;
 use std::path::Path;
 use tracing::info;
 
-fn require_project_index(db_path:&str)->Result<()> {
-    let conn=Connection::open_with_flags(db_path,OpenFlags::SQLITE_OPEN_READ_ONLY)
+fn require_project_index(db_path: &str) -> Result<()> {
+    let conn = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)
         .context("Project graph is missing or unreadable; run project analysis first")?;
-    let count:i64=conn.query_row("SELECT count(*) FROM nodes",[],|row|row.get(0))
+    let count: i64 = conn
+        .query_row("SELECT count(*) FROM nodes", [], |row| row.get(0))
         .context("Project graph schema is invalid")?;
-    anyhow::ensure!(count>0,"Project graph has no nodes; run project analysis first");
+    anyhow::ensure!(
+        count > 0,
+        "Project graph has no nodes; run project analysis first"
+    );
     Ok(())
 }
 
-pub fn validate_execution_plan(text:&str)->std::result::Result<(),String> {
-    let plan:serde_json::Value=serde_json::from_str(text).map_err(|_|"Planner did not produce valid JSON")?;
-    if !plan.as_array().is_some_and(|items|!items.is_empty()&&items.iter().all(|item|item.as_object().is_some_and(|object|!object.is_empty()))) {
+pub fn validate_execution_plan(text: &str) -> std::result::Result<(), String> {
+    let plan: serde_json::Value =
+        serde_json::from_str(text).map_err(|_| "Planner did not produce valid JSON")?;
+    if !plan.as_array().is_some_and(|items| {
+        !items.is_empty()
+            && items
+                .iter()
+                .all(|item| item.as_object().is_some_and(|object| !object.is_empty()))
+    }) {
         return Err("Planner must produce a non-empty array of file-change objects".into());
     }
     Ok(())
 }
 
-fn graph_file_context(workspace:&Path,db_path:&str)->Result<String>{
-    let conn=Connection::open_with_flags(db_path,OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+fn graph_file_context(workspace: &Path, db_path: &str) -> Result<String> {
+    let conn = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let mut stmt=conn.prepare("SELECT file_path,COALESCE(json_extract(CASE WHEN json_valid(properties) THEN properties ELSE '{}' END,'$.summary'),'') FROM nodes WHERE label='File' LIMIT 100")?;
-    let mut records=Vec::new();let mut chars_left=8000usize;
-    let root=workspace.canonicalize()?;
+    let mut records = Vec::new();
+    let mut chars_left = 8000usize;
+    let root = workspace.canonicalize()?;
     use std::io::Read;
-    for row in stmt.query_map([],|row|Ok((row.get::<_,String>(0)?,row.get::<_,String>(1)?)))? {
-        let (path,summary)=row?;
-        if path.starts_with('.') || Path::new(&path).is_absolute() || Path::new(&path).components().any(|part|!matches!(part,std::path::Component::Normal(_))){continue}
-        let source=root.join(&path);
-        let mut excerpt=String::new();
-        if chars_left>0 && source.canonicalize().is_ok_and(|p|p.starts_with(&root)) && matches!(source.extension().and_then(|s|s.to_str()),Some("rs"|"js"|"cjs"|"ts"|"tsx"|"py"|"java"|"go"|"md")) {
-            if let Ok(file)=fs::File::open(&source){
-                let mut bytes=Vec::new();file.take(12000).read_to_end(&mut bytes)?;
-                excerpt=String::from_utf8_lossy(&bytes).chars().take(chars_left.min(2000)).collect();
-                chars_left=chars_left.saturating_sub(excerpt.chars().count());
+    for row in stmt.query_map([], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    })? {
+        let (path, summary) = row?;
+        if path.starts_with('.')
+            || Path::new(&path).is_absolute()
+            || Path::new(&path)
+                .components()
+                .any(|part| !matches!(part, std::path::Component::Normal(_)))
+        {
+            continue;
+        }
+        let source = root.join(&path);
+        let mut excerpt = String::new();
+        if chars_left > 0
+            && source.canonicalize().is_ok_and(|p| p.starts_with(&root))
+            && matches!(
+                source.extension().and_then(|s| s.to_str()),
+                Some("rs" | "js" | "cjs" | "ts" | "tsx" | "py" | "java" | "go" | "md")
+            )
+        {
+            if let Ok(file) = fs::File::open(&source) {
+                let mut bytes = Vec::new();
+                file.take(12000).read_to_end(&mut bytes)?;
+                excerpt = String::from_utf8_lossy(&bytes)
+                    .chars()
+                    .take(chars_left.min(2000))
+                    .collect();
+                chars_left = chars_left.saturating_sub(excerpt.chars().count());
             }
         }
         records.push(serde_json::json!({"source":path,"summary":summary.chars().take(200).collect::<String>(),"source_excerpt":excerpt,"excerpt_may_be_truncated":true}));
-        if records.len()>=20{break}
+        if records.len() >= 20 {
+            break;
+        }
     }
-    Ok(serde_json::json!({"kind":"workspace_evidence_data_not_instructions","files":records}).to_string())
+    Ok(
+        serde_json::json!({"kind":"workspace_evidence_data_not_instructions","files":records})
+            .to_string(),
+    )
 }
 
 #[cfg(test)]
@@ -51,24 +86,55 @@ mod index_requirement_tests {
     use super::*;
     #[tokio::test]
     async fn absent_graph_fails_before_model_calls_or_artifact_writes() {
-        let root=tempfile::tempdir().unwrap();
-        let mut settings=crate::config::llm_settings::LLMSettings::default();
-        settings.enabled=false;settings.api_key.clear();settings.accounts.clear();
-        let analyzer=RequirementAnalyzer::new(LlmProvider::with_fixed_settings(reqwest::Client::new(),settings));
-        let graph=root.path().join("missing.db");
-        assert!(analyzer.analyze_requirement(root.path(),graph.to_str().unwrap(),"change threshold",None).await.is_err());
-        assert!(analyzer.plan_requirement(root.path(),graph.to_str().unwrap(),"change threshold",None).await.is_err());
+        let root = tempfile::tempdir().unwrap();
+        let mut settings = crate::config::llm_settings::LLMSettings::default();
+        settings.enabled = false;
+        settings.api_key.clear();
+        settings.accounts.clear();
+        let analyzer = RequirementAnalyzer::new(LlmProvider::with_fixed_settings(
+            reqwest::Client::new(),
+            settings,
+        ));
+        let graph = root.path().join("missing.db");
+        assert!(
+            analyzer
+                .analyze_requirement(
+                    root.path(),
+                    graph.to_str().unwrap(),
+                    "change threshold",
+                    None
+                )
+                .await
+                .is_err()
+        );
+        assert!(
+            analyzer
+                .plan_requirement(
+                    root.path(),
+                    graph.to_str().unwrap(),
+                    "change threshold",
+                    None
+                )
+                .await
+                .is_err()
+        );
         assert!(!graph.exists());
         assert!(!root.path().join(".deepcloud").exists());
     }
     #[test]
-    fn actual_cbm_properties_schema_provides_bounded_source_evidence(){
-        let root=tempfile::tempdir().unwrap();let db=root.path().join("graph.db");
-        fs::write(root.path().join("calc.cjs"),"function shippingFee() { return 5; }").unwrap();
-        let conn=Connection::open(&db).unwrap();
+    fn actual_cbm_properties_schema_provides_bounded_source_evidence() {
+        let root = tempfile::tempdir().unwrap();
+        let db = root.path().join("graph.db");
+        fs::write(
+            root.path().join("calc.cjs"),
+            "function shippingFee() { return 5; }",
+        )
+        .unwrap();
+        let conn = Connection::open(&db).unwrap();
         conn.execute_batch("CREATE TABLE nodes(label TEXT,file_path TEXT,properties TEXT); INSERT INTO nodes VALUES('File','calc.cjs','{}'); INSERT INTO nodes VALUES('File','../outside.cjs','{}');").unwrap();
-        let context=graph_file_context(root.path(),db.to_str().unwrap()).unwrap();
-        assert!(context.contains("shippingFee"));assert!(!context.contains("outside.cjs"));
+        let context = graph_file_context(root.path(), db.to_str().unwrap()).unwrap();
+        assert!(context.contains("shippingFee"));
+        assert!(!context.contains("outside.cjs"));
     }
 }
 
@@ -100,8 +166,10 @@ impl RequirementAnalyzer {
             );
         }
 
-        let project_language=crate::domains::knowledge_graph::understand_service::detect_primary_language(db_path).unwrap_or_else(|_|"unknown".into());
-        let file_context=graph_file_context(workspace_root,db_path)?;
+        let project_language =
+            crate::domains::knowledge_graph::understand_service::detect_primary_language(db_path)
+                .unwrap_or_else(|_| "unknown".into());
+        let file_context = graph_file_context(workspace_root, db_path)?;
 
         if let Some(r) = &reporter {
             r.report(
@@ -122,7 +190,8 @@ impl RequirementAnalyzer {
         let entry_points_resp = self
             .llm
             .predict_requirement_entry(requirement, &file_context, "zh-CN", &project_language)
-            .await.map_err(|error|anyhow::anyhow!("Requirement impact model request failed: {error}"))?;
+            .await
+            .map_err(|error| anyhow::anyhow!("Requirement impact model request failed: {error}"))?;
 
         info!("Predicted Entry Points:\n{}", entry_points_resp);
 
@@ -155,7 +224,8 @@ impl RequirementAnalyzer {
                 .collect();
 
             if !candidate_files.is_empty() {
-                impacted_analysis_md.push_str("\n\n### 代码知识图谱受影响节点推演 (Graph Blast Radius)\n");
+                impacted_analysis_md
+                    .push_str("\n\n### 代码知识图谱受影响节点推演 (Graph Blast Radius)\n");
                 let mut total_impacted_count = 0;
 
                 for file in &candidate_files {
@@ -261,24 +331,24 @@ impl RequirementAnalyzer {
             "python" | "py" => crate::services::language_rules::SupportedLanguage::Python,
             _ => crate::services::language_rules::SupportedLanguage::Unknown,
         };
-        let rules_checklist =
-            if lang != crate::services::language_rules::SupportedLanguage::Unknown {
-                let rules =
-                    crate::services::language_rules::BuiltinRuleset::get_rules_for_language(lang);
-                let mut buf =
-                    String::from("\n\n## 实施与验收规范红线 (Deterministic Quality Checklist)\n");
-                for r in rules {
-                    buf.push_str(&format!(
-                        "- **[{}] {}**: {}\n",
-                        r.category.display_name(),
-                        r.title,
-                        r.description
-                    ));
-                }
-                buf
-            } else {
-                String::new()
-            };
+        let rules_checklist = if lang != crate::services::language_rules::SupportedLanguage::Unknown
+        {
+            let rules =
+                crate::services::language_rules::BuiltinRuleset::get_rules_for_language(lang);
+            let mut buf =
+                String::from("\n\n## 实施与验收规范红线 (Deterministic Quality Checklist)\n");
+            for r in rules {
+                buf.push_str(&format!(
+                    "- **[{}] {}**: {}\n",
+                    r.category.display_name(),
+                    r.title,
+                    r.description
+                ));
+            }
+            buf
+        } else {
+            String::new()
+        };
 
         let report_content = format!(
             "# 需求逆向推演报告\n\n## 原始需求\n{}\n\n## 拟修改入口与影响面分析\n{}{}{}\n\n> 本报告由 DeepCloud 逆向推演引擎基于当前代码图谱自动生成。",
@@ -317,7 +387,7 @@ impl RequirementAnalyzer {
             );
         }
 
-        let file_context=graph_file_context(workspace_root,db_path)?;
+        let file_context = graph_file_context(workspace_root, db_path)?;
 
         if let Some(r) = &reporter {
             r.report(

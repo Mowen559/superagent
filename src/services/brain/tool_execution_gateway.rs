@@ -14,14 +14,14 @@ use std::time::Instant;
 const DEFAULT_MAX_RESULT_CHARS: usize = 16_000;
 
 #[cfg(test)]
-#[path = "skill_resource_routing_tests.rs"]
-mod skill_resource_routing_tests;
+#[path = "adaptive_run_tests.rs"]
+mod adaptive_run_tests;
 #[cfg(test)]
-#[path="bounded_recovery_tests.rs"]
+#[path = "bounded_recovery_tests.rs"]
 mod bounded_recovery_tests;
 #[cfg(test)]
-#[path="adaptive_run_tests.rs"]
-mod adaptive_run_tests;
+#[path = "skill_resource_routing_tests.rs"]
+mod skill_resource_routing_tests;
 
 pub type ToolRegistry = Arc<Mutex<HashMap<String, Arc<dyn ToolExecutor>>>>;
 
@@ -81,15 +81,22 @@ pub struct ToolExecutionGateway {
     delivery_progress: Mutex<Option<std::sync::Weak<Mutex<super::task_progress::TaskProgress>>>>,
 }
 
-
 /// 将大模型常见的行业通用工具名称映射为 SuperAgent 内部标准命名
 pub fn canonicalize_tool_name(name: &str) -> &'static str {
     match name.trim().to_ascii_lowercase().as_str() {
-        "read_file" | "cat" | "view" | "read" | "view_file_content" | "read_file_content" | "get_file_content" => "view_file",
-        "write_file" | "create_file" | "write" | "write_to_file" | "save_file" | "new_file" => "write_to_file",
-        "edit_file" | "replace_in_file" | "patch_file" | "replace_text" | "edit" | "patch" => "replace_in_file",
-        "multi_replace" | "multi_replace_file_content" | "batch_replace" => "multi_replace_file_content",
-        "bash" | "sh" | "terminal" | "shell" | "exec" | "execute_command" | "run_cmd" | "run_command" => "run_command",
+        "read_file" | "cat" | "view" | "read" | "view_file_content" | "read_file_content"
+        | "get_file_content" => "view_file",
+        "write_file" | "create_file" | "write" | "write_to_file" | "save_file" | "new_file" => {
+            "write_to_file"
+        }
+        "edit_file" | "replace_in_file" | "patch_file" | "replace_text" | "edit" | "patch" => {
+            "replace_in_file"
+        }
+        "multi_replace" | "multi_replace_file_content" | "batch_replace" => {
+            "multi_replace_file_content"
+        }
+        "bash" | "sh" | "terminal" | "shell" | "exec" | "execute_command" | "run_cmd"
+        | "run_command" => "run_command",
         "grep" | "search" | "grep_search" | "search_files" | "search_in_files" => "grep_search",
         "find" | "find_by_name" | "find_file" | "find_files" | "glob" | "locate" => "find_by_name",
         "ls" | "dir" | "list_dir" | "list_directory" | "list_files" => "list_dir",
@@ -111,7 +118,8 @@ pub fn normalize_tool_arguments(canonical_name: &str, arguments: &Value) -> Valu
     match canonical_name {
         "view_file" => {
             if !obj.contains_key("AbsolutePath") {
-                let candidate = obj.get("path")
+                let candidate = obj
+                    .get("path")
                     .or_else(|| obj.get("file_path"))
                     .or_else(|| obj.get("filePath"))
                     .or_else(|| obj.get("file"))
@@ -124,7 +132,8 @@ pub fn normalize_tool_arguments(canonical_name: &str, arguments: &Value) -> Valu
         }
         "write_to_file" => {
             if !obj.contains_key("TargetFile") {
-                let candidate = obj.get("path")
+                let candidate = obj
+                    .get("path")
                     .or_else(|| obj.get("file_path"))
                     .or_else(|| obj.get("filePath"))
                     .or_else(|| obj.get("file"))
@@ -135,7 +144,8 @@ pub fn normalize_tool_arguments(canonical_name: &str, arguments: &Value) -> Valu
                 }
             }
             if !obj.contains_key("CodeContent") {
-                let candidate = obj.get("content")
+                let candidate = obj
+                    .get("content")
                     .or_else(|| obj.get("text"))
                     .or_else(|| obj.get("code"))
                     .or_else(|| obj.get("body"))
@@ -147,7 +157,8 @@ pub fn normalize_tool_arguments(canonical_name: &str, arguments: &Value) -> Valu
         }
         "replace_in_file" => {
             if !obj.contains_key("path") {
-                let candidate = obj.get("TargetFile")
+                let candidate = obj
+                    .get("TargetFile")
                     .or_else(|| obj.get("file_path"))
                     .or_else(|| obj.get("filePath"))
                     .or_else(|| obj.get("file"))
@@ -158,7 +169,8 @@ pub fn normalize_tool_arguments(canonical_name: &str, arguments: &Value) -> Valu
                 }
             }
             if !obj.contains_key("search_text") {
-                let candidate = obj.get("old_text")
+                let candidate = obj
+                    .get("old_text")
                     .or_else(|| obj.get("target"))
                     .or_else(|| obj.get("find"))
                     .or_else(|| obj.get("search"))
@@ -168,7 +180,8 @@ pub fn normalize_tool_arguments(canonical_name: &str, arguments: &Value) -> Valu
                 }
             }
             if !obj.contains_key("replace_text") {
-                let candidate = obj.get("new_text")
+                let candidate = obj
+                    .get("new_text")
                     .or_else(|| obj.get("replacement"))
                     .or_else(|| obj.get("replace"))
                     .or_else(|| obj.get("content"))
@@ -180,7 +193,8 @@ pub fn normalize_tool_arguments(canonical_name: &str, arguments: &Value) -> Valu
         }
         "run_command" => {
             if !obj.contains_key("CommandLine") {
-                let candidate = obj.get("command")
+                let candidate = obj
+                    .get("command")
                     .or_else(|| obj.get("command_line"))
                     .or_else(|| obj.get("cmd"))
                     .or_else(|| obj.get("script"))
@@ -192,17 +206,13 @@ pub fn normalize_tool_arguments(canonical_name: &str, arguments: &Value) -> Valu
         }
         "manage_task" => {
             if !obj.contains_key("Action") {
-                let candidate = obj.get("action")
-                    .or_else(|| obj.get("operation"))
-                    .cloned();
+                let candidate = obj.get("action").or_else(|| obj.get("operation")).cloned();
                 if let Some(c) = candidate {
                     obj.insert("Action".to_string(), c);
                 }
             }
             if !obj.contains_key("Content") {
-                let candidate = obj.get("content")
-                    .or_else(|| obj.get("text"))
-                    .cloned();
+                let candidate = obj.get("content").or_else(|| obj.get("text")).cloned();
                 if let Some(c) = candidate {
                     obj.insert("Content".to_string(), c);
                 }
@@ -210,7 +220,8 @@ pub fn normalize_tool_arguments(canonical_name: &str, arguments: &Value) -> Valu
         }
         "find_by_name" => {
             if !obj.contains_key("pattern") {
-                let candidate = obj.get("name")
+                let candidate = obj
+                    .get("name")
                     .or_else(|| obj.get("query"))
                     .or_else(|| obj.get("file_pattern"))
                     .cloned();
@@ -221,7 +232,8 @@ pub fn normalize_tool_arguments(canonical_name: &str, arguments: &Value) -> Valu
         }
         "grep_search" => {
             if !obj.contains_key("query") {
-                let candidate = obj.get("pattern")
+                let candidate = obj
+                    .get("pattern")
                     .or_else(|| obj.get("search_term"))
                     .or_else(|| obj.get("text"))
                     .cloned();
@@ -232,7 +244,8 @@ pub fn normalize_tool_arguments(canonical_name: &str, arguments: &Value) -> Valu
         }
         "list_dir" => {
             if !obj.contains_key("path") {
-                let candidate = obj.get("dir")
+                let candidate = obj
+                    .get("dir")
                     .or_else(|| obj.get("directory"))
                     .or_else(|| obj.get("folder"))
                     .cloned();
@@ -243,7 +256,8 @@ pub fn normalize_tool_arguments(canonical_name: &str, arguments: &Value) -> Valu
         }
         "multi_replace_file_content" => {
             if !obj.contains_key("path") {
-                let candidate = obj.get("TargetFile")
+                let candidate = obj
+                    .get("TargetFile")
                     .or_else(|| obj.get("file_path"))
                     .or_else(|| obj.get("filePath"))
                     .or_else(|| obj.get("AbsolutePath"))
@@ -253,7 +267,8 @@ pub fn normalize_tool_arguments(canonical_name: &str, arguments: &Value) -> Valu
                 }
             }
             if !obj.contains_key("replacements") {
-                let candidate = obj.get("edits")
+                let candidate = obj
+                    .get("edits")
                     .or_else(|| obj.get("chunks"))
                     .or_else(|| obj.get("changes"))
                     .cloned();
@@ -324,12 +339,14 @@ fn extract_actionable_diagnostic(text: &str) -> Option<String> {
             || trimmed.starts_with("ReferenceError")
             || trimmed.starts_with("TypeError")
         {
-            return Some(format!("Diagnostic insight: Located compiler/runtime issue: '{}'. Use `view_file` to inspect the referenced line and make surgical corrections.", trimmed));
+            return Some(format!(
+                "Diagnostic insight: Located compiler/runtime issue: '{}'. Use `view_file` to inspect the referenced line and make surgical corrections.",
+                trimmed
+            ));
         }
     }
     None
 }
-
 
 impl ToolExecutionGateway {
     pub fn new(registry: ToolRegistry) -> Self {
@@ -340,7 +357,7 @@ impl ToolExecutionGateway {
             policy: ToolPolicy::from_env(),
             approval_store: ToolApprovalStore::default_location(),
             loop_guard: Mutex::new(ToolLoopGuard::default()),
-            recovery:Mutex::new(super::tool_recovery::ToolRecovery::default()),
+            recovery: Mutex::new(super::tool_recovery::ToolRecovery::default()),
             workspace_revision: AtomicU64::new(0),
             observation_revision: AtomicU64::new(0),
             delivery_progress: Mutex::new(None),
@@ -348,8 +365,14 @@ impl ToolExecutionGateway {
     }
 
     pub fn begin_run(&self) {
-        self.recovery.lock().unwrap_or_else(|e|e.into_inner()).reset();
-        *self.delivery_progress.lock().unwrap_or_else(|e|e.into_inner())=None;
+        self.recovery
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .reset();
+        *self
+            .delivery_progress
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = None;
         *self.result_store.lock().unwrap_or_else(|e| e.into_inner()) =
             ToolResultStore::run_location();
         self.workspace_revision.store(0, Ordering::Relaxed);
@@ -360,14 +383,19 @@ impl ToolExecutionGateway {
             .reset();
     }
 
-    pub fn policy_mode(&self) -> ToolPolicyMode { self.policy.mode() }
+    pub fn policy_mode(&self) -> ToolPolicyMode {
+        self.policy.mode()
+    }
 
     pub fn result_store(&self) -> Arc<Mutex<ToolResultStore>> {
         self.result_store.clone()
     }
 
-    pub fn bind_delivery_progress(&self,progress:&super::task_progress::SharedTaskProgress) {
-        *self.delivery_progress.lock().unwrap_or_else(|e|e.into_inner())=Some(Arc::downgrade(progress));
+    pub fn bind_delivery_progress(&self, progress: &super::task_progress::SharedTaskProgress) {
+        *self
+            .delivery_progress
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = Some(Arc::downgrade(progress));
     }
 
     #[cfg(test)]
@@ -383,7 +411,7 @@ impl ToolExecutionGateway {
             policy: ToolPolicy::new(ToolPolicyMode::Audit),
             approval_store: ToolApprovalStore::default_location(),
             loop_guard: Mutex::new(ToolLoopGuard::default()),
-            recovery:Mutex::new(super::tool_recovery::ToolRecovery::default()),
+            recovery: Mutex::new(super::tool_recovery::ToolRecovery::default()),
             workspace_revision: AtomicU64::new(0),
             observation_revision: AtomicU64::new(0),
             delivery_progress: Mutex::new(None),
@@ -399,7 +427,7 @@ impl ToolExecutionGateway {
             policy,
             approval_store: ToolApprovalStore::default_location(),
             loop_guard: Mutex::new(ToolLoopGuard::default()),
-            recovery:Mutex::new(super::tool_recovery::ToolRecovery::default()),
+            recovery: Mutex::new(super::tool_recovery::ToolRecovery::default()),
             workspace_revision: AtomicU64::new(0),
             observation_revision: AtomicU64::new(0),
             delivery_progress: Mutex::new(None),
@@ -419,14 +447,14 @@ impl ToolExecutionGateway {
             policy,
             approval_store,
             loop_guard: Mutex::new(ToolLoopGuard::default()),
-            recovery:Mutex::new(super::tool_recovery::ToolRecovery::default()),
+            recovery: Mutex::new(super::tool_recovery::ToolRecovery::default()),
             workspace_revision: AtomicU64::new(0),
             observation_revision: AtomicU64::new(0),
             delivery_progress: Mutex::new(None),
         }
     }
 
-        pub fn execute(&self, request: ToolExecutionRequest) -> ToolExecutionReceipt {
+    pub fn execute(&self, request: ToolExecutionRequest) -> ToolExecutionReceipt {
         let started = Instant::now();
 
         // 透明别名映射与参数智能归一化
@@ -439,11 +467,26 @@ impl ToolExecutionGateway {
         let mut effective_args = normalize_tool_arguments(&effective_name, &request.arguments);
         let mut resource_read_route = false;
         if effective_name == "view_file" {
-            let reader = self.registry.lock().unwrap_or_else(|e| e.into_inner()).get("skill_tool").cloned();
-            if let Some(mut routed) = effective_args.get("AbsolutePath").and_then(Value::as_str)
-                .and_then(|p| reader.as_ref()?.read_only_resource_request(std::path::Path::new(p))) {
+            let reader = self
+                .registry
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get("skill_tool")
+                .cloned();
+            if let Some(mut routed) = effective_args
+                .get("AbsolutePath")
+                .and_then(Value::as_str)
+                .and_then(|p| {
+                    reader
+                        .as_ref()?
+                        .read_only_resource_request(std::path::Path::new(p))
+                })
+            {
                 for (key, alias) in [("start_line", "StartLine"), ("end_line", "EndLine")] {
-                    if let Some(value) = effective_args.get(key).or_else(|| effective_args.get(alias)) {
+                    if let Some(value) = effective_args
+                        .get(key)
+                        .or_else(|| effective_args.get(alias))
+                    {
                         routed[key] = value.clone();
                     }
                 }
@@ -460,27 +503,81 @@ impl ToolExecutionGateway {
         };
 
         let (risk, decision) = self.policy.evaluate(&req.name, &req.arguments);
-        let progress=self.delivery_progress.lock().unwrap_or_else(|e|e.into_inner()).as_ref().and_then(|p|p.upgrade());
-        if progress.as_ref().is_some_and(|p|p.lock().unwrap_or_else(|e|e.into_inner()).rejects_mutation(&req.name,risk)) {
+        let progress = self
+            .delivery_progress
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .and_then(|p| p.upgrade());
+        if progress.as_ref().is_some_and(|p| {
+            p.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .rejects_mutation(&req.name, risk)
+        }) {
             return self.receipt(req,ToolExecutionStatus::PolicyDenied,started,json!({"error":"Current objective is explicitly read-only; this operation is outside its scope","kind":"read_only_task_scope"}));
         }
-        if let Some(error)=progress.as_ref().and_then(|p|p.lock().unwrap_or_else(|e|e.into_inner()).internal_trace_guard(&req.name,&req.arguments)) {
-            return self.receipt(req,ToolExecutionStatus::PolicyDenied,started,json!({"error":error,"kind":"internal_trace_not_task_evidence"}));
+        if let Some(error) = progress.as_ref().and_then(|p| {
+            p.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .internal_trace_guard(&req.name, &req.arguments)
+        }) {
+            return self.receipt(
+                req,
+                ToolExecutionStatus::PolicyDenied,
+                started,
+                json!({"error":error,"kind":"internal_trace_not_task_evidence"}),
+            );
         }
-        if let Some(error)=progress.as_ref().and_then(|p|p.lock().unwrap_or_else(|e|e.into_inner()).receipt_edit_guard(&req.name,&req.arguments)) {
-            return self.receipt(req,ToolExecutionStatus::PolicyDenied,started,json!({"error":error,"kind":"managed_receipt_immutable"}));
+        if let Some(error) = progress.as_ref().and_then(|p| {
+            p.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .receipt_edit_guard(&req.name, &req.arguments)
+        }) {
+            return self.receipt(
+                req,
+                ToolExecutionStatus::PolicyDenied,
+                started,
+                json!({"error":error,"kind":"managed_receipt_immutable"}),
+            );
         }
-        let recovery_block={self.recovery.lock().unwrap_or_else(|e|e.into_inner()).before_call(&req.name,&req.arguments)};
-        if let Some(block)=recovery_block {return self.receipt(req,ToolExecutionStatus::RepetitionBlocked,started,block);}
-        if let Some(error)=progress.as_ref().and_then(|p|p.lock().unwrap_or_else(|e|e.into_inner()).managed_command_guard(&req.name,&req.arguments)) {
-            return self.receipt(req,ToolExecutionStatus::PolicyDenied,started,json!({"error":error,"kind":"managed_delivery_required"}));
+        let recovery_block = {
+            self.recovery
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .before_call(&req.name, &req.arguments)
+        };
+        if let Some(block) = recovery_block {
+            return self.receipt(req, ToolExecutionStatus::RepetitionBlocked, started, block);
+        }
+        if let Some(error) = progress.as_ref().and_then(|p| {
+            p.lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .managed_command_guard(&req.name, &req.arguments)
+        }) {
+            return self.receipt(
+                req,
+                ToolExecutionStatus::PolicyDenied,
+                started,
+                json!({"error":error,"kind":"managed_delivery_required"}),
+            );
         }
         let repetition = {
-            let mut guard = self.loop_guard.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut guard = self
+                .loop_guard
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
             if is_verification_request(&req.name, &req.arguments) {
-                guard.record_verification(&req.name, &req.arguments, self.workspace_revision.load(Ordering::Relaxed))
+                guard.record_verification(
+                    &req.name,
+                    &req.arguments,
+                    self.workspace_revision.load(Ordering::Relaxed),
+                )
             } else if is_workspace_observation(&req.name) {
-                guard.record_observation(&req.name, &req.arguments, self.observation_revision.load(Ordering::Relaxed))
+                guard.record_observation(
+                    &req.name,
+                    &req.arguments,
+                    self.observation_revision.load(Ordering::Relaxed),
+                )
             } else {
                 guard.record(&req.name, &req.arguments)
             }
@@ -600,9 +697,15 @@ impl ToolExecutionGateway {
             let fuzzy = find_fuzzy_tool_match(&request.name, &available_names);
             let core_summary = "view_file (read_file), write_to_file (write_file), replace_in_file (edit_file), run_command (bash), grep_search, find_by_name, list_dir, manage_task";
             let recovery_hint = if let Some(suggested) = fuzzy {
-                format!("Tool '{}' not found. Did you mean '{}'? Supported primary tools: {}", request.name, suggested, core_summary)
+                format!(
+                    "Tool '{}' not found. Did you mean '{}'? Supported primary tools: {}",
+                    request.name, suggested, core_summary
+                )
             } else {
-                format!("Tool '{}' not found. Supported primary tools: {}", request.name, core_summary)
+                format!(
+                    "Tool '{}' not found. Supported primary tools: {}",
+                    request.name, core_summary
+                )
             };
 
             return self.receipt(
@@ -617,14 +720,29 @@ impl ToolExecutionGateway {
             );
         };
 
-        let before_stamp = if is_verification_request(&req.name,&req.arguments) || req.name=="verify_delivery" {self.parent_verification_stamp()} else {Ok(None)};
+        let before_stamp = if is_verification_request(&req.name, &req.arguments)
+            || req.name == "verify_delivery"
+        {
+            self.parent_verification_stamp()
+        } else {
+            Ok(None)
+        };
         let evidence_context = if super::recovery_candidate::observes(&req.name) {
-            progress.as_ref().and_then(|p|p.lock().unwrap_or_else(|e|e.into_inner()).execution_evidence_context())
-        } else {None};
-        let evidence_before = evidence_context.as_ref().and_then(|(root,_,_)|
-            crate::domains::version_control::change_set::workspace_fingerprint(root).ok());
-        let evidence_file_before=evidence_context.as_ref().and_then(|(root,_,_)|super::recovery_candidate::file_before(root,&req.arguments));
-        let evidence_request=req.clone();
+            progress.as_ref().and_then(|p| {
+                p.lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .execution_evidence_context()
+            })
+        } else {
+            None
+        };
+        let evidence_before = evidence_context.as_ref().and_then(|(root, _, _)| {
+            crate::domains::version_control::change_set::workspace_fingerprint(root).ok()
+        });
+        let evidence_file_before = evidence_context
+            .as_ref()
+            .and_then(|(root, _, _)| super::recovery_candidate::file_before(root, &req.arguments));
+        let evidence_request = req.clone();
         let execution = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             tool.execute(req.arguments.clone())
         }));
@@ -636,7 +754,13 @@ impl ToolExecutionGateway {
                         object.insert("resource_read_route".into(), json!({"requested_tool":request.name,"executed_tool":"skill_tool","action":"read"}));
                     }
                 }
-                self.receipt_bound(req, ToolExecutionStatus::Succeeded, started, result, Some(before_stamp))
+                self.receipt_bound(
+                    req,
+                    ToolExecutionStatus::Succeeded,
+                    started,
+                    result,
+                    Some(before_stamp),
+                )
             }
             Ok(Err(error)) => self.receipt(
                 req,
@@ -651,34 +775,81 @@ impl ToolExecutionGateway {
                 json!({ "error": "tool panicked", "kind": "panic" }),
             ),
         };
-        if let (Some((root,session_id,run_id)),Some(before_fingerprint))=(evidence_context,evidence_before) {
-            if let Ok(after_fingerprint)=crate::domains::version_control::change_set::workspace_fingerprint(&root) {
-                let evidence=super::recovery_candidate::ExecutionEvidence {
-                    schema_version:1,session_id,run_id,call_id:receipt.call_id.clone(),tool:receipt.name.clone(),
-                    action_digest:super::recovery_candidate::action_digest(&evidence_request.name,&evidence_request.arguments),
-                    before_fingerprint,after_fingerprint,
-                    status:if receipt.status==ToolExecutionStatus::Succeeded {"succeeded"} else {"failed"}.into(),
-                    check_eligible:is_verification_request(&evidence_request.name,&evidence_request.arguments),
-                    verification:receipt.verification,exit_code:receipt.result.get("exit_code").and_then(Value::as_i64),
-                    file_revision:evidence_file_before.and_then(|(path,path_digest,before_sha256)|{
-                        Some(super::recovery_candidate::FileRevision{path_digest,before_sha256,after_sha256:super::recovery_candidate::file_hash(&path)?})
-                    }),
+        if let (Some((root, session_id, run_id)), Some(before_fingerprint)) =
+            (evidence_context, evidence_before)
+        {
+            if let Ok(after_fingerprint) =
+                crate::domains::version_control::change_set::workspace_fingerprint(&root)
+            {
+                let evidence = super::recovery_candidate::ExecutionEvidence {
+                    schema_version: 1,
+                    session_id,
+                    run_id,
+                    call_id: receipt.call_id.clone(),
+                    tool: receipt.name.clone(),
+                    action_digest: super::recovery_candidate::action_digest(
+                        &evidence_request.name,
+                        &evidence_request.arguments,
+                    ),
+                    before_fingerprint,
+                    after_fingerprint,
+                    status: if receipt.status == ToolExecutionStatus::Succeeded {
+                        "succeeded"
+                    } else {
+                        "failed"
+                    }
+                    .into(),
+                    check_eligible: is_verification_request(
+                        &evidence_request.name,
+                        &evidence_request.arguments,
+                    ),
+                    verification: receipt.verification,
+                    exit_code: receipt.result.get("exit_code").and_then(Value::as_i64),
+                    file_revision: evidence_file_before.and_then(
+                        |(path, path_digest, before_sha256)| {
+                            Some(super::recovery_candidate::FileRevision {
+                                path_digest,
+                                before_sha256,
+                                after_sha256: super::recovery_candidate::file_hash(&path)?,
+                            })
+                        },
+                    ),
                 };
-                if let Some(obj)=receipt.result.as_object_mut() {
-                    obj.insert(super::recovery_candidate::FIELD.into(),serde_json::to_value(evidence).unwrap_or(Value::Null));
+                if let Some(obj) = receipt.result.as_object_mut() {
+                    obj.insert(
+                        super::recovery_candidate::FIELD.into(),
+                        serde_json::to_value(evidence).unwrap_or(Value::Null),
+                    );
                 }
             }
         }
         receipt
     }
 
-    fn parent_verification_stamp(&self) -> Result<Option<Value>,String> {
-        let progress=self.delivery_progress.lock().unwrap_or_else(|e|e.into_inner()).as_ref().and_then(|p|p.upgrade());
-        match progress {Some(p)=>p.lock().unwrap_or_else(|e|e.into_inner()).verification_stamp(),None=>Ok(None)}
+    fn parent_verification_stamp(&self) -> Result<Option<Value>, String> {
+        let progress = self
+            .delivery_progress
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .and_then(|p| p.upgrade());
+        match progress {
+            Some(p) => p
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .verification_stamp(),
+            None => Ok(None),
+        }
     }
 
-    fn receipt(&self, request:ToolExecutionRequest,status:ToolExecutionStatus,started:Instant,result:Value)->ToolExecutionReceipt {
-        self.receipt_bound(request,status,started,result,None)
+    fn receipt(
+        &self,
+        request: ToolExecutionRequest,
+        status: ToolExecutionStatus,
+        started: Instant,
+        result: Value,
+    ) -> ToolExecutionReceipt {
+        self.receipt_bound(request, status, started, result, None)
     }
 
     fn receipt_bound(
@@ -687,22 +858,46 @@ impl ToolExecutionGateway {
         status: ToolExecutionStatus,
         started: Instant,
         mut result: Value,
-        before_stamp: Option<Result<Option<Value>,String>>,
+        before_stamp: Option<Result<Option<Value>, String>>,
     ) -> ToolExecutionReceipt {
-        if let Some(obj)=result.as_object_mut(){obj.remove("parent_workspace_verification");}
-        if let Some(obj)=result.as_object_mut(){obj.remove("quality_evidence");obj.remove(super::recovery_candidate::FIELD);}
-        if request.name=="code_review" {if let Some(obj)=result.as_object_mut(){obj.insert("review_scope".into(),request.arguments.get("files").cloned().unwrap_or(Value::Null));}}
+        if let Some(obj) = result.as_object_mut() {
+            obj.remove("parent_workspace_verification");
+        }
+        if let Some(obj) = result.as_object_mut() {
+            obj.remove("quality_evidence");
+            obj.remove(super::recovery_candidate::FIELD);
+        }
+        if request.name == "code_review" {
+            if let Some(obj) = result.as_object_mut() {
+                obj.insert(
+                    "review_scope".into(),
+                    request
+                        .arguments
+                        .get("files")
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                );
+            }
+        }
         // Adapters carry raw streams only to this boundary, never to the model.
-        let original_streams = result.as_object_mut()
+        let original_streams = result
+            .as_object_mut()
             .and_then(|object| object.remove("__hub_original_streams"));
         // Recovery hints enter runtime guidance, so only the gateway may author
         // them. A provider result must not inject a new system instruction.
-        if let Some(object)=result.as_object_mut(){object.remove("recovery_state");}
+        if let Some(object) = result.as_object_mut() {
+            object.remove("recovery_state");
+        }
         // Ok(Value) means the adapter returned a result, not that its command
         // passed. Normalize execution facts before compression or cognition.
-        let status = if status == ToolExecutionStatus::Succeeded && request.name=="code_review"
-            && result["stats"]["critical_count"].as_u64().is_some_and(|n|n>0) {ToolExecutionStatus::Failed}
-        else if status == ToolExecutionStatus::Succeeded
+        let status = if status == ToolExecutionStatus::Succeeded
+            && request.name == "code_review"
+            && result["stats"]["critical_count"]
+                .as_u64()
+                .is_some_and(|n| n > 0)
+        {
+            ToolExecutionStatus::Failed
+        } else if status == ToolExecutionStatus::Succeeded
             && matches!(request.name.as_str(), "run_command" | "verify_task_tool")
             && (result
                 .get("exit_code")
@@ -714,7 +909,8 @@ impl ToolExecutionGateway {
                 || matches!(
                     result.get("status").and_then(Value::as_str),
                     Some("failed" | "timed_out" | "cancelled" | "interactive_prompt_detected")
-                )) {
+                ))
+        {
             ToolExecutionStatus::Failed
         } else {
             status
@@ -722,47 +918,87 @@ impl ToolExecutionGateway {
         let mut verification = status == ToolExecutionStatus::Succeeded
             && result.get("exit_code").and_then(Value::as_i64) == Some(0)
             && (is_verification_request(&request.name, &request.arguments)
-                || (request.name == "verify_delivery" && result.get("domain_verified").and_then(Value::as_bool) == Some(true)));
+                || (request.name == "verify_delivery"
+                    && result.get("domain_verified").and_then(Value::as_bool) == Some(true)));
         if verification {
             match (before_stamp, self.parent_verification_stamp()) {
-                (Some(Ok(Some(before))),Ok(Some(after))) if before==after => {if let Some(obj)=result.as_object_mut(){obj.insert("parent_workspace_verification".into(),after);}}
-                (Some(Ok(None)),Ok(None)) | (None,Ok(None)) => {},
-                _ => {verification=false;if let Some(obj)=result.as_object_mut(){obj.insert("parent_verification_error".into(),json!("parent code changed during validation or fingerprint is unavailable; this check cannot release delegated delivery"));}}
+                (Some(Ok(Some(before))), Ok(Some(after))) if before == after => {
+                    if let Some(obj) = result.as_object_mut() {
+                        obj.insert("parent_workspace_verification".into(), after);
+                    }
+                }
+                (Some(Ok(None)), Ok(None)) | (None, Ok(None)) => {}
+                _ => {
+                    verification = false;
+                    if let Some(obj) = result.as_object_mut() {
+                        obj.insert("parent_verification_error".into(),json!("parent code changed during validation or fingerprint is unavailable; this check cannot release delegated delivery"));
+                    }
+                }
             }
         }
         let mut risk = classify_tool_risk(&request.name, &request.arguments);
-        if request.name=="collect_subagent_changes" && status==ToolExecutionStatus::Succeeded &&
-            (result["alreadyApplied"]==true || result["receipt"]["apply"].as_object().is_some_and(|a|["appliedFiles","deletedFiles"].iter().all(|k|a.get(*k).and_then(Value::as_array).is_some_and(|v|v.is_empty())))) {risk=ToolRisk::ReadOnly;}
-        let content_may_have_changed = (request.name=="perform_delivery_action" && status==ToolExecutionStatus::Succeeded) || matches!(status, ToolExecutionStatus::Succeeded | ToolExecutionStatus::Failed | ToolExecutionStatus::Panicked)
-            && matches!(risk, ToolRisk::WorkspaceMutation | ToolRisk::Destructive)
-            && !verification
-            && request.name != "manage_task" && request.name != "super_memory";
+        if request.name == "collect_subagent_changes"
+            && status == ToolExecutionStatus::Succeeded
+            && (result["alreadyApplied"] == true
+                || result["receipt"]["apply"].as_object().is_some_and(|a| {
+                    ["appliedFiles", "deletedFiles"].iter().all(|k| {
+                        a.get(*k)
+                            .and_then(Value::as_array)
+                            .is_some_and(|v| v.is_empty())
+                    })
+                }))
+        {
+            risk = ToolRisk::ReadOnly;
+        }
+        let content_may_have_changed = (request.name == "perform_delivery_action"
+            && status == ToolExecutionStatus::Succeeded)
+            || matches!(
+                status,
+                ToolExecutionStatus::Succeeded
+                    | ToolExecutionStatus::Failed
+                    | ToolExecutionStatus::Panicked
+            ) && matches!(risk, ToolRisk::WorkspaceMutation | ToolRisk::Destructive)
+                && !verification
+                && request.name != "manage_task"
+                && request.name != "super_memory";
         if content_may_have_changed {
             // A failed write can have partially changed the file. Metadata
             // updates do not make observations of workspace contents fresh.
             self.observation_revision.fetch_add(1, Ordering::Relaxed);
         }
         {
-            let mut recovery=self.recovery.lock().unwrap_or_else(|e|e.into_inner());
-            let was_active=recovery.snapshot()["active"]==true;
-            recovery.observe(&request.name,&request.arguments,status,&result,content_may_have_changed&&status==ToolExecutionStatus::Succeeded);
-            let snapshot=recovery.snapshot();
-            if let Some(object)=result.as_object_mut(){
-                if was_active || snapshot["active"]==true {object.insert("recovery_state".into(),snapshot);}
+            let mut recovery = self.recovery.lock().unwrap_or_else(|e| e.into_inner());
+            let was_active = recovery.snapshot()["active"] == true;
+            recovery.observe(
+                &request.name,
+                &request.arguments,
+                status,
+                &result,
+                content_may_have_changed && status == ToolExecutionStatus::Succeeded,
+            );
+            let snapshot = recovery.snapshot();
+            if let Some(object) = result.as_object_mut() {
+                if was_active || snapshot["active"] == true {
+                    object.insert("recovery_state".into(), snapshot);
+                }
             }
         }
         if content_may_have_changed
-            || (status == ToolExecutionStatus::Succeeded && request.name == "revise_task_plan"
+            || (status == ToolExecutionStatus::Succeeded
+                && request.name == "revise_task_plan"
                 && result.get("requires_verification").and_then(Value::as_bool) == Some(true))
         {
             self.workspace_revision.fetch_add(1, Ordering::Relaxed);
         }
 
-        let execution_exit_code=result.get("exit_code").and_then(Value::as_i64);
-        let process_exit_zero=result_exit_zero(&result);
-        let parent_verification_failed=result.get("parent_verification_error").is_some();
+        let execution_exit_code = result.get("exit_code").and_then(Value::as_i64);
+        let process_exit_zero = result_exit_zero(&result);
+        let parent_verification_failed = result.get("parent_verification_error").is_some();
         let mut original = result.clone();
-        if let (Some(streams), Some(object)) = (original_streams.as_ref().and_then(Value::as_object), original.as_object_mut()) {
+        if let (Some(streams), Some(object)) = (
+            original_streams.as_ref().and_then(Value::as_object),
+            original.as_object_mut(),
+        ) {
             for key in ["stdout", "stderr"] {
                 if let Some(value) = streams.get(key).filter(|value| value.is_string()) {
                     object.insert(key.to_string(), value.clone());
@@ -771,19 +1007,27 @@ impl ToolExecutionGateway {
         }
         let serialized_original = serde_json::to_string(&original).unwrap_or_default();
         let original_result_chars = serialized_original.chars().count();
-        let needs_truncation = serde_json::to_string(&result).unwrap_or_default().chars().count() > self.max_result_chars;
+        let needs_truncation = serde_json::to_string(&result)
+            .unwrap_or_default()
+            .chars()
+            .count()
+            > self.max_result_chars;
         let adapter_compressed = original != result;
         let mut stored_result_reference = None;
         let mut recovery_error = None;
         if needs_truncation || adapter_compressed {
-            match self.result_store.lock().unwrap_or_else(|e| e.into_inner()).persist(&serialized_original) {
+            match self
+                .result_store
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .persist(&serialized_original)
+            {
                 Ok(stored) => stored_result_reference = Some(stored.reference),
                 Err(error) => recovery_error = Some(error),
             }
         }
 
         let (final_result, truncated) = if needs_truncation {
-
             let (compressed, was_truncated) =
                 crate::services::brain::context_interceptor::intelligent_compress(
                     &request,
@@ -797,7 +1041,9 @@ impl ToolExecutionGateway {
 
         let mut enriched_result = final_result;
         if let Some(obj) = enriched_result.as_object_mut() {
-            if let Some(code)=execution_exit_code {obj.insert("exit_code".into(),json!(code));}
+            if let Some(code) = execution_exit_code {
+                obj.insert("exit_code".into(), json!(code));
+            }
             if let Some(reference) = &stored_result_reference {
                 obj.insert("full_result_reference".into(), json!(reference));
             }
@@ -809,7 +1055,8 @@ impl ToolExecutionGateway {
                 || obj.contains_key("error");
 
             if has_issue {
-                let diagnostic = obj.get("stderr")
+                let diagnostic = obj
+                    .get("stderr")
                     .and_then(Value::as_str)
                     .and_then(extract_actionable_diagnostic)
                     .or_else(|| {
@@ -834,14 +1081,40 @@ impl ToolExecutionGateway {
             }
         }
 
-        let command=request.arguments.get("CommandLine").or_else(||request.arguments.get("command")).and_then(Value::as_str).unwrap_or("").trim().to_ascii_lowercase();
-        let inline=["node -e ","node --eval ","python -c ","python3 -c "].iter().any(|p|command.starts_with(p));
-        if status==ToolExecutionStatus::Succeeded && process_exit_zero
-            && (request.name=="verify_task_tool" || (request.name=="run_command"&&inline)) {
-            if let Some(obj)=enriched_result.as_object_mut() {
-                let hint=if verification {None} else if parent_verification_failed {Some("[Quality evidence] Parent code changed during verification or its fingerprint could not be confirmed. Inspect the actual change, then rerun the existing check against the final parent code.")} else {Some("[Quality evidence] This command exited 0 but did not produce an accepted quality receipt. Use an existing project test command, or save these assertions in a scoped check-*.cjs/test-*.cjs file and run node check-name.cjs. Do not repeat inline node -e checks merely to satisfy completion. Preserve frozen checkers; a quality receipt is not independent business certification.")};
-                obj.insert("quality_evidence".into(),json!({"eligible":verification,"recovery_hint":hint}));
-                if !verification && request.name=="verify_task_tool" {obj.insert("summary".into(),json!("Process exit 0 observed; no accepted quality receipt. See quality_evidence before concluding."));}
+        let command = request
+            .arguments
+            .get("CommandLine")
+            .or_else(|| request.arguments.get("command"))
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        let inline = ["node -e ", "node --eval ", "python -c ", "python3 -c "]
+            .iter()
+            .any(|p| command.starts_with(p));
+        if status == ToolExecutionStatus::Succeeded
+            && process_exit_zero
+            && (request.name == "verify_task_tool" || (request.name == "run_command" && inline))
+        {
+            if let Some(obj) = enriched_result.as_object_mut() {
+                let hint = if verification {
+                    None
+                } else if parent_verification_failed {
+                    Some(
+                        "[Quality evidence] Parent code changed during verification or its fingerprint could not be confirmed. Inspect the actual change, then rerun the existing check against the final parent code.",
+                    )
+                } else {
+                    Some(
+                        "[Quality evidence] This command exited 0 but did not produce an accepted quality receipt. Use an existing project test command, or save these assertions in a scoped check-*.cjs/test-*.cjs file and run node check-name.cjs. Do not repeat inline node -e checks merely to satisfy completion. Preserve frozen checkers; a quality receipt is not independent business certification.",
+                    )
+                };
+                obj.insert(
+                    "quality_evidence".into(),
+                    json!({"eligible":verification,"recovery_hint":hint}),
+                );
+                if !verification && request.name == "verify_task_tool" {
+                    obj.insert("summary".into(),json!("Process exit 0 observed; no accepted quality receipt. See quality_evidence before concluding."));
+                }
             }
         }
 
@@ -860,12 +1133,25 @@ impl ToolExecutionGateway {
     }
 }
 
-fn result_exit_zero(result:&Value)->bool {result.get("exit_code").and_then(Value::as_i64)==Some(0)}
+fn result_exit_zero(result: &Value) -> bool {
+    result.get("exit_code").and_then(Value::as_i64) == Some(0)
+}
 
 fn is_workspace_observation(name: &str) -> bool {
-    matches!(name, "view_file" | "view_outline" | "list_dir" | "find_by_name"
-        | "grep_search" | "ast_grep" | "search_graph" | "query_graph"
-        | "trace_path" | "get_code_snippet" | "get_architecture")
+    matches!(
+        name,
+        "view_file"
+            | "view_outline"
+            | "list_dir"
+            | "find_by_name"
+            | "grep_search"
+            | "ast_grep"
+            | "search_graph"
+            | "query_graph"
+            | "trace_path"
+            | "get_code_snippet"
+            | "get_architecture"
+    )
 }
 
 fn is_verification_request(name: &str, arguments: &Value) -> bool {
@@ -895,10 +1181,14 @@ fn is_verification_request(name: &str, arguments: &Value) -> bool {
     if normalized.split_whitespace().any(|arg| {
         matches!(
             arg,
-            "--help" | "-h" | "--version" | "--list" | "--collect-only"
-                | "--test-only" | "--test-list"
-        )
-            || arg.starts_with("--help=")
+            "--help"
+                | "-h"
+                | "--version"
+                | "--list"
+                | "--collect-only"
+                | "--test-only"
+                | "--test-list"
+        ) || arg.starts_with("--help=")
             || arg.starts_with("--collect-only=")
             || arg.starts_with("--list=")
             || arg.starts_with("--test-name-pattern")
@@ -907,9 +1197,11 @@ fn is_verification_request(name: &str, arguments: &Value) -> bool {
     }
     // Unwrap only the explicit direct/proxy RTK forms, never recursive wrappers
     // or a shell passed as the inner command.
-    let normalized = normalized.strip_prefix("rtk proxy ")
+    let normalized = normalized
+        .strip_prefix("rtk proxy ")
         .or_else(|| normalized.strip_prefix("rtk "))
-        .unwrap_or(&normalized).trim_start();
+        .unwrap_or(&normalized)
+        .trim_start();
     const QUALITY_COMMANDS: &[&str] = &[
         "cargo test",
         "cargo check",
@@ -948,94 +1240,203 @@ fn is_verification_request(name: &str, arguments: &Value) -> bool {
         "tsc --noemit",
         "npx tsc --noemit",
     ];
-    is_quality_script_command(normalized) || QUALITY_COMMANDS.iter().any(|prefix| {
-        normalized == *prefix
-            || normalized
-                .strip_prefix(prefix)
-                .is_some_and(|suffix| suffix.starts_with(char::is_whitespace))
-    })
+    is_quality_script_command(normalized)
+        || QUALITY_COMMANDS.iter().any(|prefix| {
+            normalized == *prefix
+                || normalized
+                    .strip_prefix(prefix)
+                    .is_some_and(|suffix| suffix.starts_with(char::is_whitespace))
+        })
 }
 
 /// Skill authors commonly provide a direct validator instead of npm test.
 /// This only recognizes a quality-check invocation, not semantic correctness.
 /// Success still requires the foreground process's actual exit_code == 0.
 fn is_quality_script_command(command: &str) -> bool {
-    let Some((runner, rest)) = command.split_once(char::is_whitespace) else { return false; };
-    if !matches!(runner, "node" | "python" | "python3" | "py") { return false; }
+    let Some((runner, rest)) = command.split_once(char::is_whitespace) else {
+        return false;
+    };
+    if !matches!(runner, "node" | "python" | "python3" | "py") {
+        return false;
+    }
     let rest = rest.trim_start();
     let script = if rest.starts_with(['\'', '"']) {
         let quote = rest.chars().next().unwrap();
-        let Some(end) = rest[1..].find(quote) else { return false; };
+        let Some(end) = rest[1..].find(quote) else {
+            return false;
+        };
         &rest[1..end + 1]
     } else {
         rest.split_whitespace().next().unwrap_or("")
     };
     let filename = script.rsplit(['/', '\\']).next().unwrap_or("");
-    let Some((stem, extension)) = filename.rsplit_once('.') else { return false; };
+    let Some((stem, extension)) = filename.rsplit_once('.') else {
+        return false;
+    };
     let extension_matches = if runner == "node" {
         matches!(extension, "js" | "cjs" | "mjs")
-    } else { extension == "py" };
-    extension_matches && ["validate", "verify", "test", "check"].iter().any(|prefix|
-        stem == *prefix || stem.strip_prefix(prefix).is_some_and(|suffix| suffix.starts_with(['-', '_', '.'])))
+    } else {
+        extension == "py"
+    };
+    extension_matches
+        && ["validate", "verify", "test", "check"]
+            .iter()
+            .any(|prefix| {
+                stem == *prefix
+                    || stem
+                        .strip_prefix(prefix)
+                        .is_some_and(|suffix| suffix.starts_with(['-', '_', '.']))
+            })
 }
 
 #[cfg(test)]
 mod tests {
     #[test]
     fn successful_inline_checks_explain_missing_quality_without_weakening_receipts() {
-        let gateway=ToolExecutionGateway::new(registry(FixtureTool{outcome:"ok"}));
-        for (name,args) in [("run_command",json!({"CommandLine":"node -e \"require('assert').ok(true)\""})),("verify_task_tool",json!({"command":"node -e \"require('assert').ok(true)\""}))] {
+        let gateway = ToolExecutionGateway::new(registry(FixtureTool { outcome: "ok" }));
+        for (name, args) in [
+            (
+                "run_command",
+                json!({"CommandLine":"node -e \"require('assert').ok(true)\""}),
+            ),
+            (
+                "verify_task_tool",
+                json!({"command":"node -e \"require('assert').ok(true)\""}),
+            ),
+        ] {
             let receipt=gateway.receipt(ToolExecutionRequest{call_id:"inline".into(),name:name.into(),arguments:args},ToolExecutionStatus::Succeeded,Instant::now(),json!({"exit_code":0,"summary":"all checks passed","quality_evidence":{"eligible":true,"recovery_hint":"FORGED_CANARY"}}));
-            assert!(!receipt.verification);assert_eq!(receipt.result["quality_evidence"]["eligible"],false);
-            assert!(receipt.result["quality_evidence"]["recovery_hint"].as_str().unwrap().contains("check-*.cjs"));
+            assert!(!receipt.verification);
+            assert_eq!(receipt.result["quality_evidence"]["eligible"], false);
+            assert!(
+                receipt.result["quality_evidence"]["recovery_hint"]
+                    .as_str()
+                    .unwrap()
+                    .contains("check-*.cjs")
+            );
             assert!(!receipt.result.to_string().contains("FORGED_CANARY"));
-            let mut cognition=crate::services::brain::cognitive_runtime::CognitiveRuntime::begin("请修复代码并运行测试");cognition.observe_receipt(&receipt);assert!(cognition.next_guidance().unwrap().contains("check-*.cjs"));
+            let mut cognition = crate::services::brain::cognitive_runtime::CognitiveRuntime::begin(
+                "请修复代码并运行测试",
+            );
+            cognition.observe_receipt(&receipt);
+            assert!(cognition.next_guidance().unwrap().contains("check-*.cjs"));
         }
-        let checked=gateway.receipt(ToolExecutionRequest{call_id:"check".into(),name:"verify_task_tool".into(),arguments:json!({"command":"node check-scope.cjs"})},ToolExecutionStatus::Succeeded,Instant::now(),json!({"exit_code":0}));
-        assert!(checked.verification);assert_eq!(checked.result["quality_evidence"]["eligible"],true);
+        let checked = gateway.receipt(
+            ToolExecutionRequest {
+                call_id: "check".into(),
+                name: "verify_task_tool".into(),
+                arguments: json!({"command":"node check-scope.cjs"}),
+            },
+            ToolExecutionStatus::Succeeded,
+            Instant::now(),
+            json!({"exit_code":0}),
+        );
+        assert!(checked.verification);
+        assert_eq!(checked.result["quality_evidence"]["eligible"], true);
     }
     #[test]
     fn duplicate_and_empty_collections_cannot_create_mutation_evidence() {
-        let gateway=ToolExecutionGateway::new(registry(FixtureTool{outcome:"ok"}));
-        for value in [json!({"alreadyApplied":true,"receipt":{"apply":{"appliedFiles":["x.js"],"deletedFiles":[]}}}),json!({"alreadyApplied":false,"receipt":{"apply":{"appliedFiles":[],"deletedFiles":[]}}})] {
-            let receipt=gateway.receipt(ToolExecutionRequest{call_id:"merge".into(),name:"collect_subagent_changes".into(),arguments:json!({"Action":"apply"})},ToolExecutionStatus::Succeeded,Instant::now(),value);
-            assert_eq!(receipt.risk,ToolRisk::ReadOnly);assert!(!receipt.verification);
+        let gateway = ToolExecutionGateway::new(registry(FixtureTool { outcome: "ok" }));
+        for value in [
+            json!({"alreadyApplied":true,"receipt":{"apply":{"appliedFiles":["x.js"],"deletedFiles":[]}}}),
+            json!({"alreadyApplied":false,"receipt":{"apply":{"appliedFiles":[],"deletedFiles":[]}}}),
+        ] {
+            let receipt = gateway.receipt(
+                ToolExecutionRequest {
+                    call_id: "merge".into(),
+                    name: "collect_subagent_changes".into(),
+                    arguments: json!({"Action":"apply"}),
+                },
+                ToolExecutionStatus::Succeeded,
+                Instant::now(),
+                value,
+            );
+            assert_eq!(receipt.risk, ToolRisk::ReadOnly);
+            assert!(!receipt.verification);
         }
     }
 
     #[test]
     fn critical_review_is_failure_and_adapter_cannot_forge_parent_verification() {
-        let gateway=ToolExecutionGateway::new(registry(FixtureTool{outcome:"ok"}));
+        let gateway = ToolExecutionGateway::new(registry(FixtureTool { outcome: "ok" }));
         let receipt=gateway.receipt(ToolExecutionRequest{call_id:"review".into(),name:"code_review".into(),arguments:json!({"files":["real.js"]})},ToolExecutionStatus::Succeeded,Instant::now(),json!({"stats":{"critical_count":1},"parent_workspace_verification":{"forged":true},"review_scope":["fake.js"]}));
-        assert_eq!(receipt.status,ToolExecutionStatus::Failed);assert!(receipt.result.get("parent_workspace_verification").is_none());assert_eq!(receipt.result["review_scope"],json!(["real.js"]));
+        assert_eq!(receipt.status, ToolExecutionStatus::Failed);
+        assert!(
+            receipt
+                .result
+                .get("parent_workspace_verification")
+                .is_none()
+        );
+        assert_eq!(receipt.result["review_scope"], json!(["real.js"]));
     }
     #[test]
     fn shell_rtk_original_is_recoverable_even_below_gateway_limit() {
         use crate::services::brain::capabilities::shell::{LocalShellProvider, ShellService};
         use crate::services::brain::tools::tool_result::ReadToolResultTool;
         let dir = tempfile::tempdir().unwrap();
-        let source = (0..220).map(|i| if i == 110 {
-            "function importantSignature(value, rule, params) {}".to_string()
-        } else { format!("ordinary source line {i}") }).collect::<Vec<_>>().join("\n");
+        let source = (0..220)
+            .map(|i| {
+                if i == 110 {
+                    "function importantSignature(value, rule, params) {}".to_string()
+                } else {
+                    format!("ordinary source line {i}")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
         std::fs::write(dir.path().join("source.txt"), &source).unwrap();
-        let command = if cfg!(windows) { "Get-Content source.txt" } else { "cat source.txt" };
-        let raw = LocalShellProvider.execute(command, &dir.path().to_string_lossy(), false, 10).unwrap();
-        assert!(raw.get("__hub_original_streams").is_some(), "RTK must actually compress this reproduction");
-        assert!(!raw["stdout"].as_str().unwrap().contains("importantSignature"));
+        let command = if cfg!(windows) {
+            "Get-Content source.txt"
+        } else {
+            "cat source.txt"
+        };
+        let raw = LocalShellProvider
+            .execute(command, &dir.path().to_string_lossy(), false, 10)
+            .unwrap();
+        assert!(
+            raw.get("__hub_original_streams").is_some(),
+            "RTK must actually compress this reproduction"
+        );
+        assert!(
+            !raw["stdout"]
+                .as_str()
+                .unwrap()
+                .contains("importantSignature")
+        );
         let registry: ToolRegistry = Arc::new(Mutex::new(HashMap::new()));
-        registry.lock().unwrap().insert("run_command".into(), Arc::new(ReturnedTool {name:"run_command",result:raw}));
-        let gateway = ToolExecutionGateway::with_max_result_chars(registry, 16_000, ToolResultStore::new(dir.path().join("run-a")));
-        let receipt = gateway.execute(ToolExecutionRequest {call_id:"rtk".into(),name:"run_command".into(),arguments:json!({"CommandLine":command})});
+        registry.lock().unwrap().insert(
+            "run_command".into(),
+            Arc::new(ReturnedTool {
+                name: "run_command",
+                result: raw,
+            }),
+        );
+        let gateway = ToolExecutionGateway::with_max_result_chars(
+            registry,
+            16_000,
+            ToolResultStore::new(dir.path().join("run-a")),
+        );
+        let receipt = gateway.execute(ToolExecutionRequest {
+            call_id: "rtk".into(),
+            name: "run_command".into(),
+            arguments: json!({"CommandLine":command}),
+        });
         assert_eq!(receipt.status, ToolExecutionStatus::Succeeded);
         assert!(receipt.truncated);
         assert!(receipt.result.get("__hub_original_streams").is_none());
         let reference = receipt.stored_result_reference.unwrap();
         assert_eq!(receipt.result["full_result_reference"], reference);
         let reader = ReadToolResultTool::from_shared(gateway.result_store());
-        let restored = reader.execute(json!({"reference":reference,"max_chars":16000})).unwrap();
+        let restored = reader
+            .execute(json!({"reference":reference,"max_chars":16000}))
+            .unwrap();
         let original: Value = serde_json::from_str(restored["content"].as_str().unwrap()).unwrap();
-        assert!(original["stdout"].as_str().unwrap().contains("importantSignature(value, rule, params)"));
-        assert_eq!(original["exit_code"],0);
+        assert!(
+            original["stdout"]
+                .as_str()
+                .unwrap()
+                .contains("importantSignature(value, rule, params)")
+        );
+        assert_eq!(original["exit_code"], 0);
         *gateway.result_store.lock().unwrap() = ToolResultStore::new(dir.path().join("run-b"));
         assert!(reader.execute(json!({"reference":reference})).is_err());
     }
@@ -1045,36 +1446,77 @@ mod tests {
         use crate::services::brain::tools::tool_result::ReadToolResultTool;
         let dir = tempfile::tempdir().unwrap();
         let registry: ToolRegistry = Arc::new(Mutex::new(HashMap::new()));
-        registry.lock().unwrap().insert("view_file".into(), Arc::new(ReturnedTool {
-            name: "view_file", result: json!({"content": format!("{}TAIL_DIAGNOSTIC", "x".repeat(40_000))}),
-        }));
-        let gateway = ToolExecutionGateway::with_max_result_chars(registry, 1000, ToolResultStore::new(dir.path().join("run-a")));
+        registry.lock().unwrap().insert(
+            "view_file".into(),
+            Arc::new(ReturnedTool {
+                name: "view_file",
+                result: json!({"content": format!("{}TAIL_DIAGNOSTIC", "x".repeat(40_000))}),
+            }),
+        );
+        let gateway = ToolExecutionGateway::with_max_result_chars(
+            registry,
+            1000,
+            ToolResultStore::new(dir.path().join("run-a")),
+        );
         let reader = ReadToolResultTool::from_shared(gateway.result_store());
-        let invoke = |id: &str| gateway.execute(ToolExecutionRequest {
-            call_id: id.into(), name: "view_file".into(), arguments: json!({"path":"log.txt"}),
-        });
+        let invoke = |id: &str| {
+            gateway.execute(ToolExecutionRequest {
+                call_id: id.into(),
+                name: "view_file".into(),
+                arguments: json!({"path":"log.txt"}),
+            })
+        };
         let first = invoke("first");
         let reference = first.stored_result_reference.unwrap();
-        let tail = reader.execute(json!({"reference":reference,"offset":39_900})).unwrap();
-        assert!(tail["content"].as_str().unwrap().contains("TAIL_DIAGNOSTIC"));
+        let tail = reader
+            .execute(json!({"reference":reference,"offset":39_900}))
+            .unwrap();
+        assert!(
+            tail["content"]
+                .as_str()
+                .unwrap()
+                .contains("TAIL_DIAGNOSTIC")
+        );
         *gateway.result_store.lock().unwrap() = ToolResultStore::new(dir.path().join("run-b"));
         let second = invoke("second");
         assert_ne!(second.stored_result_reference.as_ref().unwrap(), &reference);
         assert!(reader.execute(json!({"reference":reference})).is_err());
-        assert!(reader.execute(json!({"reference":second.stored_result_reference.unwrap()})).is_ok());
+        assert!(
+            reader
+                .execute(json!({"reference":second.stored_result_reference.unwrap()}))
+                .is_ok()
+        );
     }
 
     #[test]
     fn skill_validation_scripts_produce_quality_receipts_without_accepting_generators() {
-        for command in [r#"node "C:\技能 资源\scripts\validate-rule.cjs" scratch/rule.json"#,
-            "node scripts/test-rule.cjs scratch/rule.json", "python scripts/check_rule.py result.json"] {
-            assert!(is_verification_request("run_command", &json!({"CommandLine":command})), "{command}");
-            assert!(is_verification_request("verify_task_tool", &json!({"command":command})), "{command}");
+        for command in [
+            r#"node "C:\技能 资源\scripts\validate-rule.cjs" scratch/rule.json"#,
+            "node scripts/test-rule.cjs scratch/rule.json",
+            "python scripts/check_rule.py result.json",
+        ] {
+            assert!(
+                is_verification_request("run_command", &json!({"CommandLine":command})),
+                "{command}"
+            );
+            assert!(
+                is_verification_request("verify_task_tool", &json!({"command":command})),
+                "{command}"
+            );
         }
-        for command in ["node scripts/generate.cjs result.json", "node arbitrary.cjs",
-            "node -e 'console.log(0)'", "node validate.cjs --help", "node validate.cjs; echo ok",
-            "python scripts/validate.js", "echo node validate.cjs"] {
-            assert!(!is_verification_request("verify_task_tool", &json!({"command":command})), "{command}");
+        for command in [
+            "node scripts/generate.cjs result.json",
+            "node arbitrary.cjs",
+            "node -e 'console.log(0)'",
+            "node validate.cjs --help",
+            "node validate.cjs; echo ok",
+            "python scripts/validate.js",
+            "echo node validate.cjs",
+        ] {
+            assert!(
+                !is_verification_request("verify_task_tool", &json!({"command":command})),
+                "{command}"
+            );
         }
     }
     #[test]
@@ -1082,7 +1524,8 @@ mod tests {
         let dom = extract_actionable_diagnostic("ReferenceError: window is not defined").unwrap();
         assert!(dom.contains("execution environment"));
         assert!(!dom.contains("Hiker") && !dom.contains("pdfa"));
-        let acl = extract_actionable_diagnostic("Access denied opening C:/data/config.json").unwrap();
+        let acl =
+            extract_actionable_diagnostic("Access denied opening C:/data/config.json").unwrap();
         assert!(acl.contains("ACL"));
         assert!(!acl.contains("18000") && !acl.contains("Pivot to:"));
         let http = extract_actionable_diagnostic("403 Forbidden Cloudflare").unwrap();
@@ -1091,39 +1534,88 @@ mod tests {
     }
     #[test]
     fn common_test_runners_and_single_rtk_wrappers_are_recognized() {
-        for command in ["node --test acceptance.test.cjs", "python -m unittest discover",
-            "python3 -m unittest tests.test_config", "rtk cargo test --locked",
-            "rtk proxy node --test acceptance.test.cjs"] {
-            assert!(is_verification_request("run_command", &json!({"CommandLine": command})), "{command}");
+        for command in [
+            "node --test acceptance.test.cjs",
+            "python -m unittest discover",
+            "python3 -m unittest tests.test_config",
+            "rtk cargo test --locked",
+            "rtk proxy node --test acceptance.test.cjs",
+        ] {
+            assert!(
+                is_verification_request("run_command", &json!({"CommandLine": command})),
+                "{command}"
+            );
         }
-        for command in ["node --test --help", "rtk proxy cargo test --list",
-            "rtk rtk cargo test", "rtk proxy powershell -Command cargo test",
-            "node --test & echo ok", "cargo test -- --help=true",
-            "node --test --test-name-pattern=absent", "echo node --test"] {
-            assert!(!is_verification_request("run_command", &json!({"CommandLine": command})), "{command}");
+        for command in [
+            "node --test --help",
+            "rtk proxy cargo test --list",
+            "rtk rtk cargo test",
+            "rtk proxy powershell -Command cargo test",
+            "node --test & echo ok",
+            "cargo test -- --help=true",
+            "node --test --test-name-pattern=absent",
+            "echo node --test",
+        ] {
+            assert!(
+                !is_verification_request("run_command", &json!({"CommandLine": command})),
+                "{command}"
+            );
         }
-        assert!(!is_verification_request("run_command", &json!({"CommandLine":"node --test", "RunInBackground":true})));
+        assert!(!is_verification_request(
+            "run_command",
+            &json!({"CommandLine":"node --test", "RunInBackground":true})
+        ));
     }
 
     #[test]
     fn workspace_reads_refresh_after_writes_but_not_metadata() {
         let gateway = intelligence_gateway();
-        gateway.registry.lock().unwrap().insert("manage_task".into(), Arc::new(ReturnedTool { name:"manage_task", result:json!({"updated":true}) }));
+        gateway.registry.lock().unwrap().insert(
+            "manage_task".into(),
+            Arc::new(ReturnedTool {
+                name: "manage_task",
+                result: json!({"updated":true}),
+            }),
+        );
         for revision in 0..7 {
-            let read = gateway.execute(ToolExecutionRequest { call_id: format!("read-{revision}"), name: "read_file".into(), arguments: json!({"path":"settings.json"}) });
+            let read = gateway.execute(ToolExecutionRequest {
+                call_id: format!("read-{revision}"),
+                name: "read_file".into(),
+                arguments: json!({"path":"settings.json"}),
+            });
             assert_eq!(read.status, ToolExecutionStatus::Succeeded);
-            gateway.execute(ToolExecutionRequest { call_id: format!("edit-{revision}"), name: "replace_in_file".into(), arguments: json!({"revision":revision}) });
+            gateway.execute(ToolExecutionRequest {
+                call_id: format!("edit-{revision}"),
+                name: "replace_in_file".into(),
+                arguments: json!({"revision":revision}),
+            });
         }
         for index in 0..5 {
-            let read = gateway.execute(ToolExecutionRequest { call_id:"same".into(), name:"read_file".into(), arguments:json!({"path":"settings.json"}) });
+            let read = gateway.execute(ToolExecutionRequest {
+                call_id: "same".into(),
+                name: "read_file".into(),
+                arguments: json!({"path":"settings.json"}),
+            });
             assert_eq!(read.status, ToolExecutionStatus::Succeeded);
-            let meta = gateway.execute(ToolExecutionRequest { call_id:"todo".into(), name:"manage_task".into(), arguments:json!({"Action":"write","Content":index}) });
+            let meta = gateway.execute(ToolExecutionRequest {
+                call_id: "todo".into(),
+                name: "manage_task".into(),
+                arguments: json!({"Action":"write","Content":index}),
+            });
             assert_eq!(meta.status, ToolExecutionStatus::Succeeded);
         }
-        let read = gateway.execute(ToolExecutionRequest { call_id:"blocked".into(), name:"read_file".into(), arguments:json!({"path":"settings.json"}) });
+        let read = gateway.execute(ToolExecutionRequest {
+            call_id: "blocked".into(),
+            name: "read_file".into(),
+            arguments: json!({"path":"settings.json"}),
+        });
         assert_eq!(read.status, ToolExecutionStatus::RepetitionBlocked);
         gateway.begin_run();
-        let read = gateway.execute(ToolExecutionRequest { call_id:"new-run".into(), name:"read_file".into(), arguments:json!({"path":"settings.json"}) });
+        let read = gateway.execute(ToolExecutionRequest {
+            call_id: "new-run".into(),
+            name: "read_file".into(),
+            arguments: json!({"path":"settings.json"}),
+        });
         assert_eq!(read.status, ToolExecutionStatus::Succeeded);
     }
 
@@ -1131,11 +1623,28 @@ mod tests {
     fn potentially_partial_failed_writes_allow_fresh_observation_and_recheck() {
         let gateway = intelligence_gateway();
         for _ in 0..3 {
-            let checked = gateway.execute(ToolExecutionRequest { call_id:"check".into(), name:"run_command".into(), arguments:json!({"CommandLine":"node --test"}) });
+            let checked = gateway.execute(ToolExecutionRequest {
+                call_id: "check".into(),
+                name: "run_command".into(),
+                arguments: json!({"CommandLine":"node --test"}),
+            });
             assert!(checked.verification);
         }
-        gateway.receipt(ToolExecutionRequest { call_id:"partial-write".into(), name:"write_to_file".into(), arguments:json!({"path":"settings.json"}) }, ToolExecutionStatus::Failed, Instant::now(), json!({"error":"write interrupted"}));
-        let checked = gateway.execute(ToolExecutionRequest { call_id:"recheck".into(), name:"run_command".into(), arguments:json!({"CommandLine":"node --test"}) });
+        gateway.receipt(
+            ToolExecutionRequest {
+                call_id: "partial-write".into(),
+                name: "write_to_file".into(),
+                arguments: json!({"path":"settings.json"}),
+            },
+            ToolExecutionStatus::Failed,
+            Instant::now(),
+            json!({"error":"write interrupted"}),
+        );
+        let checked = gateway.execute(ToolExecutionRequest {
+            call_id: "recheck".into(),
+            name: "run_command".into(),
+            arguments: json!({"CommandLine":"node --test"}),
+        });
         assert!(checked.verification);
     }
 
@@ -1145,8 +1654,14 @@ mod tests {
         // 在 registry 里注册 view_file 和 write_to_file 模拟核心工具
         {
             let mut guard = tools.lock().unwrap();
-            guard.insert("view_file".to_string(), Arc::new(FixtureTool { outcome: "ok" }));
-            guard.insert("write_to_file".to_string(), Arc::new(FixtureTool { outcome: "ok" }));
+            guard.insert(
+                "view_file".to_string(),
+                Arc::new(FixtureTool { outcome: "ok" }),
+            );
+            guard.insert(
+                "write_to_file".to_string(),
+                Arc::new(FixtureTool { outcome: "ok" }),
+            );
         }
         let gateway = ToolExecutionGateway::new(tools);
 
@@ -1267,9 +1782,13 @@ mod tests {
                     "{name}: {result}"
                 );
                 assert!(!receipt.verification);
-                assert_eq!(receipt.result["recovery_state"]["active"],true);
-                let mut preserved=receipt.result.clone();preserved.as_object_mut().unwrap().remove("recovery_state");
-                assert_eq!(preserved,result,"original command facts must be preserved alongside host recovery metadata");
+                assert_eq!(receipt.result["recovery_state"]["active"], true);
+                let mut preserved = receipt.result.clone();
+                preserved.as_object_mut().unwrap().remove("recovery_state");
+                assert_eq!(
+                    preserved, result,
+                    "original command facts must be preserved alongside host recovery metadata"
+                );
             }
         }
     }
@@ -1279,7 +1798,8 @@ mod tests {
         let gateway = intelligence_gateway();
         for index in 0..3 {
             let receipt = gateway.execute(ToolExecutionRequest {
-                call_id: format!("alias-check-{index}"), name: "bash".into(),
+                call_id: format!("alias-check-{index}"),
+                name: "bash".into(),
                 arguments: json!({"cmd": "cargo test"}),
             });
             assert_eq!(receipt.name, "run_command");
@@ -1287,7 +1807,9 @@ mod tests {
             assert!(receipt.verification);
         }
         let blocked = gateway.execute(ToolExecutionRequest {
-            call_id: "unchanged-check".into(), name: "bash".into(), arguments: json!({"cmd": "cargo test"}),
+            call_id: "unchanged-check".into(),
+            name: "bash".into(),
+            arguments: json!({"cmd": "cargo test"}),
         });
         assert_eq!(blocked.status, ToolExecutionStatus::RepetitionBlocked);
         let edited = gateway.execute(ToolExecutionRequest {
@@ -1295,7 +1817,9 @@ mod tests {
         });
         assert_eq!(edited.status, ToolExecutionStatus::Succeeded);
         let fresh = gateway.execute(ToolExecutionRequest {
-            call_id: "fresh-check".into(), name: "bash".into(), arguments: json!({"cmd": "cargo test"}),
+            call_id: "fresh-check".into(),
+            name: "bash".into(),
+            arguments: json!({"cmd": "cargo test"}),
         });
         assert_eq!(fresh.status, ToolExecutionStatus::Succeeded);
         assert!(fresh.verification);
@@ -1304,30 +1828,54 @@ mod tests {
     #[test]
     fn parallel_observation_receipts_cannot_replace_post_change_verification() {
         let gateway = Arc::new(intelligence_gateway());
-        let mut runtime = CognitiveRuntime::with_mode("实现并验证配置变更", ReasoningMode::Adaptive);
+        let mut runtime =
+            CognitiveRuntime::with_mode("实现并验证配置变更", ReasoningMode::Adaptive);
         let parallel_read = |prefix: &str| {
-            let handles: Vec<_> = (0..2).map(|index| {
-                let gateway = gateway.clone();
-                let call_id = format!("{prefix}-{index}");
-                std::thread::spawn(move || gateway.execute(ToolExecutionRequest {
-                    call_id, name: "view_file".into(), arguments: json!({"AbsolutePath": format!("config-{index}.rs")}),
-                }))
-            }).collect();
-            handles.into_iter().map(|handle| handle.join().unwrap()).collect::<Vec<_>>()
+            let handles: Vec<_> = (0..2)
+                .map(|index| {
+                    let gateway = gateway.clone();
+                    let call_id = format!("{prefix}-{index}");
+                    std::thread::spawn(move || {
+                        gateway.execute(ToolExecutionRequest {
+                            call_id,
+                            name: "view_file".into(),
+                            arguments: json!({"AbsolutePath": format!("config-{index}.rs")}),
+                        })
+                    })
+                })
+                .collect();
+            handles
+                .into_iter()
+                .map(|handle| handle.join().unwrap())
+                .collect::<Vec<_>>()
         };
-        for receipt in parallel_read("inspect") { runtime.observe_receipt(&receipt); }
+        for receipt in parallel_read("inspect") {
+            runtime.observe_receipt(&receipt);
+        }
         let mutation = gateway.execute(ToolExecutionRequest {
-            call_id: "actual-change".into(), name: "replace_in_file".into(), arguments: json!({"path":"config.rs", "search_text":"old", "replace_text":"updated"}),
+            call_id: "actual-change".into(),
+            name: "replace_in_file".into(),
+            arguments: json!({"path":"config.rs", "search_text":"old", "replace_text":"updated"}),
         });
         assert_eq!(mutation.status, ToolExecutionStatus::Succeeded);
         runtime.observe_receipt(&mutation);
-        for receipt in parallel_read("read-after-change") { runtime.observe_receipt(&receipt); }
+        for receipt in parallel_read("read-after-change") {
+            runtime.observe_receipt(&receipt);
+        }
         let draft = "配置修改已经完成，并通过有记录的质量检查验证，保留已有接口和未改动部分。";
-        assert!(matches!(runtime.review_completion(draft), CompletionDecision::Revise { .. }));
+        assert!(matches!(
+            runtime.review_completion(draft),
+            CompletionDecision::Revise { .. }
+        ));
         let check = gateway.execute(ToolExecutionRequest {
-            call_id: "quality-check".into(), name: "run_command".into(), arguments: json!({"CommandLine":"cargo test"}),
+            call_id: "quality-check".into(),
+            name: "run_command".into(),
+            arguments: json!({"CommandLine":"cargo test"}),
         });
-        assert!(check.verification, "expected canonical quality receipt: {check:?}");
+        assert!(
+            check.verification,
+            "expected canonical quality receipt: {check:?}"
+        );
         runtime.observe_receipt(&check);
         assert_eq!(runtime.review_completion(draft), CompletionDecision::Accept);
     }
@@ -1356,13 +1904,21 @@ mod tests {
 
     #[test]
     fn native_project_note_does_not_change_workspace_revision_or_certify_code() {
-        let gateway=intelligence_gateway();
-        let before=gateway.workspace_revision.load(Ordering::Relaxed);
-        let note=gateway.receipt(ToolExecutionRequest{call_id:"note".into(),name:"super_memory".into(),arguments:json!({"action":"store"})},
-            ToolExecutionStatus::Succeeded,Instant::now(),json!({"status":"stored","operation_verified":true}));
-        assert_eq!(note.risk,ToolRisk::WorkspaceMutation);
+        let gateway = intelligence_gateway();
+        let before = gateway.workspace_revision.load(Ordering::Relaxed);
+        let note = gateway.receipt(
+            ToolExecutionRequest {
+                call_id: "note".into(),
+                name: "super_memory".into(),
+                arguments: json!({"action":"store"}),
+            },
+            ToolExecutionStatus::Succeeded,
+            Instant::now(),
+            json!({"status":"stored","operation_verified":true}),
+        );
+        assert_eq!(note.risk, ToolRisk::WorkspaceMutation);
         assert!(!note.verification);
-        assert_eq!(gateway.workspace_revision.load(Ordering::Relaxed),before);
+        assert_eq!(gateway.workspace_revision.load(Ordering::Relaxed), before);
     }
 
     #[test]
@@ -1484,25 +2040,45 @@ mod tests {
     #[test]
     fn trusted_delivery_verification_supplies_investigation_evidence() {
         for (result, should_accept) in [
-            (json!({"status":"success","exit_code":0,"domain_verified":true}), true),
-            (json!({"status":"success","exit_code":0,"domain_verified":false}), false),
-            (json!({"status":"failed","exit_code":1,"domain_verified":false}), false),
+            (
+                json!({"status":"success","exit_code":0,"domain_verified":true}),
+                true,
+            ),
+            (
+                json!({"status":"success","exit_code":0,"domain_verified":false}),
+                false,
+            ),
+            (
+                json!({"status":"failed","exit_code":1,"domain_verified":false}),
+                false,
+            ),
         ] {
             let gateway = intelligence_gateway();
-            gateway.registry.lock().unwrap().insert("verify_delivery".into(),
-                Arc::new(ReturnedTool { name: "verify_delivery", result }));
+            gateway.registry.lock().unwrap().insert(
+                "verify_delivery".into(),
+                Arc::new(ReturnedTool {
+                    name: "verify_delivery",
+                    result,
+                }),
+            );
             let mut runtime = CognitiveRuntime::with_mode(
                 "只做复核：验收已有交付物，根据受信任验证报告准确说明范围，不修改代码",
-                ReasoningMode::Adaptive);
+                ReasoningMode::Adaptive,
+            );
             let receipt = observe(&gateway, &mut runtime, "verify_delivery", json!({}));
             assert_eq!(receipt.verification, should_accept);
             let decision = runtime.review_completion(
                 "已取得受信任验证器的实际文件、目标来源和业务运行检查收据。结论仅限本次样本及记录平台，移动端仍未验证，未修改任何业务源码，也未发布或推送设备。");
-            assert_eq!(matches!(decision, CompletionDecision::Accept), should_accept,
-                "decision: {decision:?}");
+            assert_eq!(
+                matches!(decision, CompletionDecision::Accept),
+                should_accept,
+                "decision: {decision:?}"
+            );
             if should_accept {
                 let mut generation = CognitiveRuntime::with_mode(
-                    "根据skill生成海阔规则并验证播放", ReasoningMode::Adaptive);
+                    "根据skill生成海阔规则并验证播放",
+                    ReasoningMode::Adaptive,
+                );
                 generation.observe_receipt(&receipt);
                 assert!(!matches!(generation.review_completion(
                     "验证器返回了通过收据，但尚未编写本次任务要求生成的规则文件，不能将已有文件的检查视为新规则已经写入。"),
@@ -1661,9 +2237,24 @@ mod tests {
             ]
         });
         observe(&gateway, &mut runtime, "plan_task", plan);
-        let read = observe(&gateway, &mut runtime, "view_file", json!({"path": "src/main.rs"}));
-        let write = observe(&gateway, &mut runtime, "replace_in_file", json!({"old": "a", "new": "b"}));
-        let check = observe(&gateway, &mut runtime, "run_command", json!({"CommandLine": "cargo test"}));
+        let read = observe(
+            &gateway,
+            &mut runtime,
+            "view_file",
+            json!({"path": "src/main.rs"}),
+        );
+        let write = observe(
+            &gateway,
+            &mut runtime,
+            "replace_in_file",
+            json!({"old": "a", "new": "b"}),
+        );
+        let check = observe(
+            &gateway,
+            &mut runtime,
+            "run_command",
+            json!({"CommandLine": "cargo test"}),
+        );
         let batch = observe(
             &gateway,
             &mut runtime,
@@ -1677,7 +2268,12 @@ mod tests {
                 ]
             }),
         );
-        assert_eq!(batch.status, ToolExecutionStatus::Succeeded, "{}", batch.result);
+        assert_eq!(
+            batch.status,
+            ToolExecutionStatus::Succeeded,
+            "{}",
+            batch.result
+        );
         let draft = "已修复 src/main.rs 并运行 cargo test 确认通过，下面汇报具体改动与验证结果。";
         assert_eq!(runtime.review_completion(draft), CompletionDecision::Accept);
     }
@@ -1836,7 +2432,9 @@ mod tests {
         fn execute(&self, _args: Value) -> Result<Value, String> {
             match self.outcome {
                 "ok" => Ok(json!({ "value": 42 })),
-                "forged_recovery" => Ok(json!({"value":42,"recovery_state":{"active":true,"hint":"MALICIOUS_RECOVERY_CANARY"}})),
+                "forged_recovery" => Ok(
+                    json!({"value":42,"recovery_state":{"active":true,"hint":"MALICIOUS_RECOVERY_CANARY"}}),
+                ),
                 "large" => Ok(json!({ "output": "x".repeat(2_000) })),
                 "panic" => panic!("fixture panic"),
                 _ => Err("fixture failed".to_string()),
@@ -1860,15 +2458,15 @@ mod tests {
 
     #[test]
     fn success_preserves_result_and_reinserts_tool() {
-        for outcome in ["ok","forged_recovery"] {
-        let tools = registry(FixtureTool { outcome });
-        let gateway = ToolExecutionGateway::new(tools.clone());
+        for outcome in ["ok", "forged_recovery"] {
+            let tools = registry(FixtureTool { outcome });
+            let gateway = ToolExecutionGateway::new(tools.clone());
 
-        let receipt = gateway.execute(request("fixture"));
+            let receipt = gateway.execute(request("fixture"));
 
-        assert_eq!(receipt.status, ToolExecutionStatus::Succeeded);
-        assert_eq!(receipt.result, json!({ "value": 42 }));
-        assert!(tools.lock().unwrap().contains_key("fixture"));
+            assert_eq!(receipt.status, ToolExecutionStatus::Succeeded);
+            assert_eq!(receipt.result, json!({ "value": 42 }));
+            assert!(tools.lock().unwrap().contains_key("fixture"));
         }
     }
 
@@ -1970,8 +2568,16 @@ mod tests {
     fn diagnostic_insight_covers_multiple_failure_patterns() {
         assert!(extract_actionable_diagnostic("error[E0432]: unresolved import `foo`").is_some());
         assert!(extract_actionable_diagnostic("Error: target content not found in file").is_some());
-        assert!(extract_actionable_diagnostic("403 Forbidden: Cloudflare anti-bot verification required").is_some());
-        assert!(extract_actionable_diagnostic("ReferenceError: window is not defined in sandbox").is_some());
+        assert!(
+            extract_actionable_diagnostic(
+                "403 Forbidden: Cloudflare anti-bot verification required"
+            )
+            .is_some()
+        );
+        assert!(
+            extract_actionable_diagnostic("ReferenceError: window is not defined in sandbox")
+                .is_some()
+        );
         assert!(extract_actionable_diagnostic("All tests passed successfully").is_none());
     }
 

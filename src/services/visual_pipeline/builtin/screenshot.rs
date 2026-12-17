@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::domains::model_gateway::providers::LlmProvider;
 
@@ -11,9 +11,8 @@ use crate::services::visual_pipeline::types::{
     TranslationProviderOutput, VisualSettings,
 };
 
-
-use super::*;
 use super::common::*;
+use super::*;
 
 #[cfg(feature = "vision-xcap")]
 pub struct XcapScreenshotProvider;
@@ -165,12 +164,18 @@ impl ScreenshotProvider for SnowCaptureScreenshotProvider {
                 .map(|monitor| {
                     let mut width = 0;
                     let mut height = 0;
-                    
+
                     let name = monitor.name().to_string();
-                    if let Some(xcap_mon) = xcap_monitors.iter().find(|m| m.name().unwrap_or_default() == name) {
+                    if let Some(xcap_mon) = xcap_monitors
+                        .iter()
+                        .find(|m| m.name().unwrap_or_default() == name)
+                    {
                         width = xcap_mon.width().unwrap_or_default();
                         height = xcap_mon.height().unwrap_or_default();
-                    } else if let Some(xcap_mon) = xcap_monitors.iter().find(|m| m.is_primary().unwrap_or(false) == monitor.is_primary()) {
+                    } else if let Some(xcap_mon) = xcap_monitors
+                        .iter()
+                        .find(|m| m.is_primary().unwrap_or(false) == monitor.is_primary())
+                    {
                         width = xcap_mon.width().unwrap_or_default();
                         height = xcap_mon.height().unwrap_or_default();
                     }
@@ -198,8 +203,9 @@ impl ScreenshotProvider for SnowCaptureScreenshotProvider {
         let output_path = output_path.to_path_buf();
         tokio::task::spawn_blocking(move || {
             let target = if let Some(requested) = requested.as_deref() {
-                let monitors = snow_capture::monitor::enumerate_monitors()
-                    .map_err(|error| format!("snow-capture failed to enumerate monitors: {error}"))?;
+                let monitors = snow_capture::monitor::enumerate_monitors().map_err(|error| {
+                    format!("snow-capture failed to enumerate monitors: {error}")
+                })?;
                 let monitor = monitors
                     .into_iter()
                     .find(|m| m.stable_id() == requested)
@@ -211,26 +217,36 @@ impl ScreenshotProvider for SnowCaptureScreenshotProvider {
 
             let frame = snow_capture::capture_once(&target)
                 .map_err(|error| format!("snow-capture failed: {error}"))?;
-            
+
             let physical_width = frame.width();
             let physical_height = frame.height();
             let mut logical_width = physical_width;
             let mut logical_height = physical_height;
-            
+
             // Try to override with logical dimensions from xcap
             if let Ok(xcap_monitors) = xcap::Monitor::all() {
                 let target_monitor = if let Some(requested_id) = requested.as_deref() {
                     let mut found = None;
                     if let Ok(monitors) = snow_capture::monitor::enumerate_monitors() {
-                        if let Some(target_mon) = monitors.iter().find(|m| m.stable_id() == requested_id) {
+                        if let Some(target_mon) =
+                            monitors.iter().find(|m| m.stable_id() == requested_id)
+                        {
                             let name = target_mon.name().to_string();
-                            found = xcap_monitors.iter().find(|m| m.name().unwrap_or_default() == name)
-                                .or_else(|| xcap_monitors.iter().find(|m| m.is_primary().unwrap_or(false) == target_mon.is_primary()));
+                            found = xcap_monitors
+                                .iter()
+                                .find(|m| m.name().unwrap_or_default() == name)
+                                .or_else(|| {
+                                    xcap_monitors.iter().find(|m| {
+                                        m.is_primary().unwrap_or(false) == target_mon.is_primary()
+                                    })
+                                });
                         }
                     }
                     found
                 } else {
-                    xcap_monitors.iter().find(|m| m.is_primary().unwrap_or(false))
+                    xcap_monitors
+                        .iter()
+                        .find(|m| m.is_primary().unwrap_or(false))
                 };
 
                 if let Some(xcap_mon) = target_monitor {
@@ -241,21 +257,32 @@ impl ScreenshotProvider for SnowCaptureScreenshotProvider {
                     logical_height = (ph as f32 / scale).round() as u32;
                 }
             }
-            
+
             let rgba = frame.as_rgba_bytes();
 
             {
+                use image::ImageEncoder;
+                use image::codecs::png::{CompressionType, FilterType, PngEncoder};
                 use std::fs::File;
                 use std::io::BufWriter;
-                use image::codecs::png::{PngEncoder, CompressionType, FilterType};
-                use image::ImageEncoder;
-                let file = File::create(&output_path).map_err(|error| format!("failed to create file: {error}"))?;
+                let file = File::create(&output_path)
+                    .map_err(|error| format!("failed to create file: {error}"))?;
                 let mut w = BufWriter::new(file);
-                let encoder = PngEncoder::new_with_quality(w, CompressionType::Fast, FilterType::NoFilter);
-                encoder.write_image(&rgba, physical_width, physical_height, image::ColorType::Rgba8.into())
+                let encoder =
+                    PngEncoder::new_with_quality(w, CompressionType::Fast, FilterType::NoFilter);
+                encoder
+                    .write_image(
+                        &rgba,
+                        physical_width,
+                        physical_height,
+                        image::ColorType::Rgba8.into(),
+                    )
                     .map_err(|error| format!("failed to encode screenshot: {error}"))?;
             }
-            Ok(CaptureProviderOutput { width: logical_width, height: logical_height })
+            Ok(CaptureProviderOutput {
+                width: logical_width,
+                height: logical_height,
+            })
         })
         .await
         .map_err(|error| format!("snow-capture capture worker failed: {error}"))?
@@ -270,9 +297,8 @@ pub(crate) fn windows_gdi_capture(
     height: u32,
 ) -> Result<xcap::image::RgbaImage, String> {
     use windows_sys::Win32::Graphics::Gdi::{
-        BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC,
-        GetDIBits, ReleaseDC, SelectObject, BITMAPINFO, BI_RGB, CAPTUREBLT, DIB_RGB_COLORS,
-        SRCCOPY,
+        BI_RGB, BITMAPINFO, BitBlt, CAPTUREBLT, CreateCompatibleBitmap, CreateCompatibleDC,
+        DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SRCCOPY, SelectObject,
     };
 
     if width == 0 || height == 0 {
@@ -353,5 +379,3 @@ pub(crate) fn windows_gdi_capture(
         result
     }
 }
-
-

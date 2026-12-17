@@ -23,6 +23,16 @@ use std::sync::Arc;
 
 #[tokio::main]
 async fn main() {
+    if std::env::args()
+        .nth(1)
+        .is_some_and(|arg| arg == "--internal-cognitive-brain")
+    {
+        if let Err(error) = hub_rs::services::brain::cognitive_process::run_child_stdio().await {
+            eprintln!("[CognitiveBrain] {error}");
+            std::process::exit(78);
+        }
+        return;
+    }
     eprintln!("Superagent Worker (Brain B) is starting...");
 
     let app_paths = hub_rs::config::app_paths::AppPaths::new();
@@ -36,7 +46,7 @@ async fn main() {
     );
 
     let mut engine = AgentLoop::new(&system_prompt);
-    hub_rs::services::brain::native_capabilities::register(&mut engine,&cwd_path,None);
+    hub_rs::services::brain::native_capabilities::register(&mut engine, &cwd_path, None);
 
     // 初始化 Capability Providers (IoC 容器挂载)
     let shell_provider = Arc::new(LocalShellProvider);
@@ -179,6 +189,11 @@ async fn main() {
             return;
         }
 
+        if let Err(error) = engine.enable_cognitive_process() {
+            eprintln!("[CognitiveUnavailable] {error}");
+            std::process::exit(78);
+        }
+
         engine.interaction_runtime.use_console();
         if args[1] == "chat" {
             let mut idx = 2;
@@ -210,7 +225,11 @@ async fn main() {
                 match readline {
                     Ok(line) => {
                         let input = line.trim();
-                        if input == "exit" || input == "quit" || input == "/exit" || input == "/quit" {
+                        if input == "exit"
+                            || input == "quit"
+                            || input == "/exit"
+                            || input == "/quit"
+                        {
                             break;
                         }
                         if input.is_empty() {
@@ -221,19 +240,32 @@ async fn main() {
                             let parts: Vec<&str> = input.split_whitespace().collect();
                             match parts[0] {
                                 "/help" => {
-                                    println!("Commands: /model [name] | /models | /status | /clear | /exit");
+                                    println!(
+                                        "Commands: /model [name] | /models | /status | /clear | /exit"
+                                    );
                                 }
                                 "/model" => {
                                     if parts.len() > 1 {
                                         engine.set_model(parts[1]);
-                                        println!("\x1b[32m✓ Switched active model to: {}\x1b[0m", engine.current_model());
+                                        println!(
+                                            "\x1b[32m✓ Switched active model to: {}\x1b[0m",
+                                            engine.current_model()
+                                        );
                                     } else {
-                                        println!("Active Model: {} ({})", engine.current_model(), engine.provider_name());
+                                        println!(
+                                            "Active Model: {} ({})",
+                                            engine.current_model(),
+                                            engine.provider_name()
+                                        );
                                     }
                                 }
                                 "/models" => {
                                     for m in engine.list_configured_models() {
-                                        let mark = if m == engine.current_model() { "* " } else { "- " };
+                                        let mark = if m == engine.current_model() {
+                                            "* "
+                                        } else {
+                                            "- "
+                                        };
                                         println!("  {mark}{m}");
                                     }
                                 }
@@ -289,6 +321,10 @@ async fn main() {
             Err(e) => eprintln!("[Brain B] Error: {}", e),
         }
     } else {
+        if let Err(error) = engine.enable_cognitive_process() {
+            eprintln!("[CognitiveUnavailable] {error}");
+            std::process::exit(78);
+        }
         // 启动 IPC 通信循环 (JSON-RPC) 监听来自 Hub 的 prompt，
         // 并将 prompt 交给 engine.run(prompt).await 执行。
         hub_rs::services::brain::ipc::start_worker_loop(engine).await;
@@ -310,7 +346,10 @@ fn print_capabilities(engine: &AgentLoop, as_json: bool) {
         }));
     }
     tools_list.sort_by(|a, b| {
-        a["name"].as_str().unwrap_or("").cmp(b["name"].as_str().unwrap_or(""))
+        a["name"]
+            .as_str()
+            .unwrap_or("")
+            .cmp(b["name"].as_str().unwrap_or(""))
     });
 
     if as_json {
@@ -333,24 +372,79 @@ fn print_capabilities(engine: &AgentLoop, as_json: bool) {
         return;
     }
 
-    println!("\x1b[36m================================================================================\x1b[0m");
-    println!("\x1b[1;36m       🚀 MoZhi SuperAgent Capability & Plugin Matrix (能力全景看板)\x1b[0m");
-    println!("\x1b[36m================================================================================\x1b[0m");
+    println!(
+        "\x1b[36m================================================================================\x1b[0m"
+    );
+    println!(
+        "\x1b[1;36m       🚀 MoZhi SuperAgent Capability & Plugin Matrix (能力全景看板)\x1b[0m"
+    );
+    println!(
+        "\x1b[36m================================================================================\x1b[0m"
+    );
     println!("\x1b[1;33m[1. Cognitive Architecture / 认知双脑架构]\x1b[0m");
-    println!("  • Dual-Brain Engine: Fast Brain (Low latency / Triage) + Slow Brain (Deep Reasoning)");
+    println!(
+        "  • Dual-Brain Engine: Fast Brain (Low latency / Triage) + Slow Brain (Deep Reasoning)"
+    );
     println!("  • Context Compression: RTK Compactor + Mid-flight Preemption Guard");
     println!("  • Session Event Ledger: Strong-typed event sourcing & auto-repair");
     println!("  • Composable Prompt: Modular XML with zero-compile workspace rule hot-reload");
     println!();
-    println!("\x1b[1;32m[2. Registered Tool Arsenal / 工具军火库] (Total: {} registered tools)\x1b[0m", tools_list.len());
+    println!(
+        "\x1b[1;32m[2. Registered Tool Arsenal / 工具军火库] (Total: {} registered tools)\x1b[0m",
+        tools_list.len()
+    );
 
     let categories = [
-        ("📁 File System & AST", vec!["read_file", "write_file", "replace_in_file", "multi_replace_file_content", "view_outline", "ast_grep"]),
-        ("⚡ Terminal & Process Guard", vec!["run_command", "manage_process", "shadow_git"]),
-        ("🐝 Subagent Swarm & Hive-Mind", vec!["invoke_subagent", "check_worker_status", "intervene_worker", "cancel_subagent"]),
-        ("🔍 Code Intelligence & LSP", vec!["search_graph", "lsp_client", "repo_map_tool", "impact_radar", "code_review"]),
-        ("🧠 Cognitive & Self-Evolution", vec!["manage_task", "ask_user", "super_memory", "verify_task", "run_benchmark", "synthesize_tool", "request_reload"]),
-        ("🧩 Dynamic Plugins & Extensions", vec!["reload_plugins", "mcp_client"]),
+        (
+            "📁 File System & AST",
+            vec![
+                "read_file",
+                "write_file",
+                "replace_in_file",
+                "multi_replace_file_content",
+                "view_outline",
+                "ast_grep",
+            ],
+        ),
+        (
+            "⚡ Terminal & Process Guard",
+            vec!["run_command", "manage_process", "shadow_git"],
+        ),
+        (
+            "🐝 Subagent Swarm & Hive-Mind",
+            vec![
+                "invoke_subagent",
+                "check_worker_status",
+                "intervene_worker",
+                "cancel_subagent",
+            ],
+        ),
+        (
+            "🔍 Code Intelligence & LSP",
+            vec![
+                "search_graph",
+                "lsp_client",
+                "repo_map_tool",
+                "impact_radar",
+                "code_review",
+            ],
+        ),
+        (
+            "🧠 Cognitive & Self-Evolution",
+            vec![
+                "manage_task",
+                "ask_user",
+                "super_memory",
+                "verify_task",
+                "run_benchmark",
+                "synthesize_tool",
+                "request_reload",
+            ],
+        ),
+        (
+            "🧩 Dynamic Plugins & Extensions",
+            vec!["reload_plugins", "mcp_client"],
+        ),
     ];
 
     let mut categorized_names = std::collections::HashSet::new();
@@ -364,7 +458,10 @@ fn print_capabilities(engine: &AgentLoop, as_json: bool) {
         }
     }
 
-    let remaining: Vec<_> = tools_map.keys().filter(|k| !categorized_names.contains(*k)).collect();
+    let remaining: Vec<_> = tools_map
+        .keys()
+        .filter(|k| !categorized_names.contains(*k))
+        .collect();
     if !remaining.is_empty() {
         println!("  \x1b[1m🔌 Dynamic Plugins & MCP Tools (动态扩展)\x1b[0m:");
         for tname in remaining {
@@ -379,6 +476,7 @@ fn print_capabilities(engine: &AgentLoop, as_json: bool) {
     println!("  • RuFlo Hive-Mind / Swarm Workflow: Fully compatible (via MCP & Subagent runtime)");
     println!("  • Rule Hot-Reload: Automatically loads .superagentrules / AGENTS.md / .clinerules");
     println!("  • Shell Guard: Windows PowerShell alias auto-sanitization enabled");
-    println!("\x1b[36m================================================================================\x1b[0m");
+    println!(
+        "\x1b[36m================================================================================\x1b[0m"
+    );
 }
-

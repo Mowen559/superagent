@@ -1,7 +1,7 @@
 //! 管理后台进程工具 (Manage Process)
 
 use crate::domains::agent_cognitive::executor::ToolExecutor;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// 后台进程管理工具 (Manage Process Tool)
 pub struct ManageProcessTool;

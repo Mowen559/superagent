@@ -1,7 +1,7 @@
-use std::{io, pin::Pin};
 use bytes::Bytes;
 use futures::stream::Stream;
 use serde_json::Value;
+use std::{io, pin::Pin};
 
 use super::ProtocolConverter;
 
@@ -31,9 +31,9 @@ impl ProtocolConverter for OpenAiResponsesConverter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
     use crate::domains::model_gateway::protocols::ProtocolConverter;
     use futures::StreamExt;
+    use serde_json::json;
 
     #[test]
     fn request_maps_messages_function_history_and_flat_tools() {

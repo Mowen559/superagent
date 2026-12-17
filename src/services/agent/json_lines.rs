@@ -79,7 +79,9 @@ pub async fn run(
     opts: ExecOptions,
     mut cancel_rx: tokio::sync::watch::Receiver<bool>,
     mut control_rx: Option<
-        tokio::sync::mpsc::UnboundedReceiver<crate::domains::project_management::task_manager::TaskControl>,
+        tokio::sync::mpsc::UnboundedReceiver<
+            crate::domains::project_management::task_manager::TaskControl,
+        >,
     >,
 ) -> BackendResult<AgentSession> {
     let mut cmd = agent_command(&spec.command);
@@ -105,7 +107,12 @@ pub async fn run(
         .map_err(|e| BackendError::Launch(format!("{}: {e}", spec.command)))?;
     let process_tree = match super::proc::RunProcessTree::attach(&child) {
         Ok(tree) => tree,
-        Err(error) => { let _ = child.kill().await; return Err(BackendError::Launch(format!("cannot contain worker process tree: {error}"))); }
+        Err(error) => {
+            let _ = child.kill().await;
+            return Err(BackendError::Launch(format!(
+                "cannot contain worker process tree: {error}"
+            )));
+        }
     };
 
     if let (Some(mut rx), Some(mut stdin)) = (control_rx, child.stdin.take()) {
@@ -194,7 +201,9 @@ pub async fn run(
                         for m in map_event(&event, &mut state) {
                             let _ = msg_tx.send(m).await;
                         }
-                        if state.terminal_received { break; }
+                        if state.terminal_received {
+                            break;
+                        }
                     } else if let Some(map_raw) = &map_raw {
                         for m in map_raw(line, &mut state) {
                             let _ = msg_tx.send(m).await;
@@ -244,14 +253,34 @@ pub async fn run(
         let tail = stderr_tail.lock().await.trim().to_string();
 
         let mut result = finalize(&state, status, timed_out, cancelled, duration_ms, &tail);
-        if let Some(session)=&state.subagent_session {
+        if let Some(session) = &state.subagent_session {
             // The process tree has been terminated/reaped before touching its
             // lease. Only the child ledger determines reconciled child states.
-            match crate::services::brain::subagent_journal::after_parent_exit(session,&result.status){
-                Ok(frames)=>for frame in frames{let _=msg_tx.send(AgentMessage::Log{level:"subagent".into(),content:frame.to_string()}).await;},
-                Err(error)=>{
-                    let _=msg_tx.send(AgentMessage::Log{level:"error".into(),content:format!("subagent reconciliation failed: {error}")}).await;
-                    if result.status=="completed"{result.status="failed".into();result.error=format!("child lifecycle reconciliation failed: {error}");}
+            match crate::services::brain::subagent_journal::after_parent_exit(
+                session,
+                &result.status,
+            ) {
+                Ok(frames) => {
+                    for frame in frames {
+                        let _ = msg_tx
+                            .send(AgentMessage::Log {
+                                level: "subagent".into(),
+                                content: frame.to_string(),
+                            })
+                            .await;
+                    }
+                }
+                Err(error) => {
+                    let _ = msg_tx
+                        .send(AgentMessage::Log {
+                            level: "error".into(),
+                            content: format!("subagent reconciliation failed: {error}"),
+                        })
+                        .await;
+                    if result.status == "completed" {
+                        result.status = "failed".into();
+                        result.error = format!("child lifecycle reconciliation failed: {error}");
+                    }
                 }
             }
         }
@@ -319,30 +348,96 @@ mod tests {
     #[cfg(windows)]
     #[tokio::test]
     async fn actual_driver_cancel_timeout_and_exit_reap_descendants() {
-        use windows_sys::Win32::{Foundation::{CloseHandle, WAIT_OBJECT_0}, System::Threading::{OpenProcess, SYNCHRONIZATION_SYNCHRONIZE, WaitForSingleObject}};
-        let python = std::process::Command::new("python").args(["-X", "utf8", "-c", "import sys;print(sys.executable)"]).output().unwrap();
+        use windows_sys::Win32::{
+            Foundation::{CloseHandle, WAIT_OBJECT_0},
+            System::Threading::{OpenProcess, SYNCHRONIZATION_SYNCHRONIZE, WaitForSingleObject},
+        };
+        let python = std::process::Command::new("python")
+            .args(["-X", "utf8", "-c", "import sys;print(sys.executable)"])
+            .output()
+            .unwrap();
         let python = String::from_utf8(python.stdout).unwrap().trim().to_string();
         for mode in ["cancel", "timeout", "normal", "terminal-marker"] {
-            let inherited = if mode == "terminal-marker" { "None" } else { "subprocess.DEVNULL" };
-            let ending = if mode == "normal" { "" } else if mode == "terminal-marker" { "print(json.dumps({'done':True}),flush=True)\ntime.sleep(30)" } else { "time.sleep(30)" };
-            let script = format!("import subprocess,sys,time,json\ntime.sleep(0.2)\np=subprocess.Popen([sys.executable,'-c','import time;time.sleep(30)'],stdin=subprocess.DEVNULL,stdout={inherited},stderr=subprocess.DEVNULL)\nprint(json.dumps({{'pid':p.pid}}),flush=True)\n{ending}");
+            let inherited = if mode == "terminal-marker" {
+                "None"
+            } else {
+                "subprocess.DEVNULL"
+            };
+            let ending = if mode == "normal" {
+                ""
+            } else if mode == "terminal-marker" {
+                "print(json.dumps({'done':True}),flush=True)\ntime.sleep(30)"
+            } else {
+                "time.sleep(30)"
+            };
+            let script = format!(
+                "import subprocess,sys,time,json\ntime.sleep(0.2)\np=subprocess.Popen([sys.executable,'-c','import time;time.sleep(30)'],stdin=subprocess.DEVNULL,stdout={inherited},stderr=subprocess.DEVNULL)\nprint(json.dumps({{'pid':p.pid}}),flush=True)\n{ending}"
+            );
             let (cancel_tx, cancel_rx) = tokio::sync::watch::channel(false);
-            let mut session = run(JsonSpec { command: python.clone(), args: vec!["-u".into(), "-c".into(), script],
-                map_event: Box::new(|value, state| {
-                    if value["done"] == true { state.terminal_received = true; state.forced_status = Some("completed".into()); vec![] }
-                    else { vec![AgentMessage::Text { content: value["pid"].to_string() }] }
-                }), map_raw: None },
-                ExecOptions { timeout: Some(std::time::Duration::from_secs(1)), ..Default::default() }, cancel_rx, None).await.unwrap();
-            let pid: u32 = match session.messages.recv().await.unwrap() { AgentMessage::Text { content } => content.parse().unwrap(), _ => panic!("missing process fixture event") };
+            let mut session = run(
+                JsonSpec {
+                    command: python.clone(),
+                    args: vec!["-u".into(), "-c".into(), script],
+                    map_event: Box::new(|value, state| {
+                        if value["done"] == true {
+                            state.terminal_received = true;
+                            state.forced_status = Some("completed".into());
+                            vec![]
+                        } else {
+                            vec![AgentMessage::Text {
+                                content: value["pid"].to_string(),
+                            }]
+                        }
+                    }),
+                    map_raw: None,
+                },
+                ExecOptions {
+                    timeout: Some(std::time::Duration::from_secs(1)),
+                    ..Default::default()
+                },
+                cancel_rx,
+                None,
+            )
+            .await
+            .unwrap();
+            let pid: u32 = match session.messages.recv().await.unwrap() {
+                AgentMessage::Text { content } => content.parse().unwrap(),
+                _ => panic!("missing process fixture event"),
+            };
             let descendant = unsafe { OpenProcess(SYNCHRONIZATION_SYNCHRONIZE, 0, pid) };
-            if mode == "cancel" { cancel_tx.send(true).unwrap(); }
-            let outcome = tokio::time::timeout(std::time::Duration::from_secs(3), session.result).await.unwrap().unwrap();
-            assert_eq!(outcome.status, if mode == "cancel" { "cancelled" } else if mode == "timeout" { "timeout" } else { "completed" }, "{mode}");
+            if mode == "cancel" {
+                cancel_tx.send(true).unwrap();
+            }
+            let outcome = tokio::time::timeout(std::time::Duration::from_secs(3), session.result)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                outcome.status,
+                if mode == "cancel" {
+                    "cancelled"
+                } else if mode == "timeout" {
+                    "timeout"
+                } else {
+                    "completed"
+                },
+                "{mode}"
+            );
             if !descendant.is_null() {
                 let exited = unsafe { WaitForSingleObject(descendant, 200) };
-                unsafe { CloseHandle(descendant); }
-                assert_eq!(exited, WAIT_OBJECT_0, "{mode}: driver left a descendant alive");
-            } else { assert!(matches!(mode, "normal" | "terminal-marker"), "fixture descendant was never observable: {mode}"); }
+                unsafe {
+                    CloseHandle(descendant);
+                }
+                assert_eq!(
+                    exited, WAIT_OBJECT_0,
+                    "{mode}: driver left a descendant alive"
+                );
+            } else {
+                assert!(
+                    matches!(mode, "normal" | "terminal-marker"),
+                    "fixture descendant was never observable: {mode}"
+                );
+            }
         }
     }
 

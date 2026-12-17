@@ -393,7 +393,10 @@ pub fn evaluate_case(case: &GoldenBenchmarkCase, code: &str) -> BenchmarkCaseRes
             reasons.push(format!("Missing required patterns: {:?}", missing_required));
         }
         if !matched_forbidden.is_empty() {
-            reasons.push(format!("Found forbidden anti-patterns: {:?}", matched_forbidden));
+            reasons.push(format!(
+                "Found forbidden anti-patterns: {:?}",
+                matched_forbidden
+            ));
         }
         Some(reasons.join(" | "))
     } else {
@@ -465,7 +468,10 @@ pub fn run_golden_benchmark(
         "- **Pass Rate**: `{:.1}%` ({}/{})\n",
         pass_rate, passed_cases, total_cases
     ));
-    md.push_str(&format!("- **Total Duration**: `{} ms`\n", total_duration_ms));
+    md.push_str(&format!(
+        "- **Total Duration**: `{} ms`\n",
+        total_duration_ms
+    ));
     md.push_str(&format!(
         "- **Status**: {}\n\n",
         if failed_cases == 0 {
@@ -517,9 +523,15 @@ pub fn verify_workspace_syntax(project_path: &std::path::Path) -> Result<String,
             Err(format!("Cargo check verification failed:\n{stderr}"))
         }
     } else if project_path.join("pom.xml").exists() {
-        Ok("Maven workspace detected: Java Spring Boot 3.2 project ready for validation.".to_string())
+        Ok(
+            "Maven workspace detected: Java Spring Boot 3.2 project ready for validation."
+                .to_string(),
+        )
     } else if project_path.join("package.json").exists() {
-        Ok("Node.js/Next.js workspace detected: TypeScript types ready for validation.".to_string())
+        Ok(
+            "Node.js/Next.js workspace detected: TypeScript types ready for validation."
+                .to_string(),
+        )
     } else {
         Ok("Generic project workspace detected.".to_string())
     }
@@ -550,6 +562,9 @@ mod tests {
         "#;
         let res = evaluate_case(case, bad_code);
         assert!(!res.passed);
-        assert!(res.matched_forbidden.contains(&"result.put(\"code\", 200)".to_string()));
+        assert!(
+            res.matched_forbidden
+                .contains(&"result.put(\"code\", 200)".to_string())
+        );
     }
 }

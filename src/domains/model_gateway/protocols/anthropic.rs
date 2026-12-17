@@ -1,6 +1,6 @@
 use super::ProtocolConverter;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub struct AnthropicConverter;
 
@@ -390,7 +390,9 @@ impl ProtocolConverter for AnthropicConverter {
         Box<dyn futures::stream::Stream<Item = Result<bytes::Bytes, std::io::Error>> + Send>,
     > {
         Box::pin(
-            crate::domains::model_gateway::protocols::streaming::create_anthropic_sse_stream(stream),
+            crate::domains::model_gateway::protocols::streaming::create_anthropic_sse_stream(
+                stream,
+            ),
         )
     }
 }
@@ -423,12 +425,14 @@ mod tests {
         let converter = AnthropicConverter;
         let body = json!({});
         let result = converter.request_to_standard(body).unwrap();
-        assert!(result
-            .get("messages")
-            .unwrap()
-            .as_array()
-            .unwrap()
-            .is_empty());
+        assert!(
+            result
+                .get("messages")
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
         let response_body = json!({});
         let response_result = converter.standard_to_response(response_body).unwrap();
         assert_eq!(

@@ -178,13 +178,25 @@ impl DomainAnalyzer {
         } else {
             full_report.push_str("# 业务领域流分析拓扑 (确定性提取)\n\n");
             for flow in &structured.flows {
-                full_report.push_str(&format!("### 入口: `{}` (包含 {} 个下游步骤)\n", flow.entry_name, flow.step_count));
+                full_report.push_str(&format!(
+                    "### 入口: `{}` (包含 {} 个下游步骤)\n",
+                    flow.entry_name, flow.step_count
+                ));
                 for (idx, step) in flow.steps.iter().take(15).enumerate() {
                     let file = step.file_path.as_deref().unwrap_or("unknown");
-                    full_report.push_str(&format!("{}. **{}** [{}] (`{}`)\n", idx + 1, step.name, step.label, file));
+                    full_report.push_str(&format!(
+                        "{}. **{}** [{}] (`{}`)\n",
+                        idx + 1,
+                        step.name,
+                        step.label,
+                        file
+                    ));
                 }
                 if flow.steps.len() > 15 {
-                    full_report.push_str(&format!("- *(及其他 {} 个调用节点)*\n", flow.steps.len() - 15));
+                    full_report.push_str(&format!(
+                        "- *(及其他 {} 个调用节点)*\n",
+                        flow.steps.len() - 15
+                    ));
                 }
                 full_report.push_str("\n");
             }
@@ -230,7 +242,8 @@ mod tests {
         .unwrap();
         drop(conn);
 
-        let report = DomainAnalyzer::extract_domain_flows_structured(db_path.to_str().unwrap()).unwrap();
+        let report =
+            DomainAnalyzer::extract_domain_flows_structured(db_path.to_str().unwrap()).unwrap();
         assert_eq!(report.total_flows, 1);
         let flow = &report.flows[0];
         assert_eq!(flow.entry_name, "create_user_api");

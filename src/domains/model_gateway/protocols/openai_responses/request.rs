@@ -1,4 +1,4 @@
-﻿use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub(crate) fn responses_request_to_canonical(body: Value) -> Result<Value, anyhow::Error> {
     let model = body

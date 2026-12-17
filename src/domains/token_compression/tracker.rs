@@ -1,8 +1,8 @@
 //! 全局线程安全的 Token 节约追踪器
 
 use super::CompressionResult;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 static GLOBAL_TRACKER: OnceLock<TokenSavingsTracker> = OnceLock::new();
 

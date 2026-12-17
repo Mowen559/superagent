@@ -1,32 +1,35 @@
 use axum::{
+    Json, Router,
     extract::State,
     http::HeaderMap,
     response::{IntoResponse, Response},
     routing::{get, post},
-    Json, Router,
 };
 use reqwest::StatusCode;
 use serde_json::Value;
 
+use crate::AppState;
 use crate::config::llm_settings::{self, LLMAccount};
+use crate::domains::model_gateway::health::{ProviderAdmission, ProviderHealthRuntime};
+use crate::domains::model_gateway::protocols::{
+    ProtocolConverter, anthropic::AnthropicConverter, gemini::GeminiConverter,
+    openai::OpenAiConverter, openai_responses::OpenAiResponsesConverter,
+    upstream::adapter_for_provider,
+};
+use crate::domains::model_gateway::routing::{
+    ModelRequirements, ModelRouteRuntime, ProviderAttemptOutcome, ProviderAttemptReceipt,
+    account_health_key, model_health_key, provider_health_key,
+};
 use crate::services::auth_validator;
 use crate::services::usage_tracker::ApiUsageRecord;
-use crate::domains::model_gateway::routing::{
-    account_health_key, model_health_key, provider_health_key, ModelRequirements,
-    ModelRouteRuntime, ProviderAttemptOutcome, ProviderAttemptReceipt,
-};
-use crate::domains::model_gateway::health::{ProviderAdmission, ProviderHealthRuntime};
-use crate::domains::model_gateway::protocols::{anthropic::AnthropicConverter, gemini::GeminiConverter, openai::OpenAiConverter, openai_responses::OpenAiResponsesConverter, upstream::adapter_for_provider, ProtocolConverter};
-use crate::AppState;
 
 use std::{
     sync::{Arc, Mutex},
     time::Instant,
 };
 
-
 use super::audit::{
-    pretty_json, protocol_label, record_proxy_audit, StreamAuditState, usage_from_value,
+    StreamAuditState, pretty_json, protocol_label, record_proxy_audit, usage_from_value,
 };
 use super::health_check::track_provider_stream;
 
@@ -58,7 +61,7 @@ pub(crate) async fn handle_request(
                 .collect()
         })
         .unwrap_or_default();
-        
+
     let standard_body = converter
         .request_to_standard(body)
         .map_err(|e| (StatusCode::BAD_REQUEST, e.to_string()))?;
@@ -77,7 +80,10 @@ pub(crate) async fn handle_request(
         }
     } else if let Some(key_val) = headers.get("x-api-key").and_then(|v| v.to_str().ok()) {
         raw_token = Some(key_val.trim());
-    } else if let Some(key_val) = headers.get("anthropic-auth-token").and_then(|v| v.to_str().ok()) {
+    } else if let Some(key_val) = headers
+        .get("anthropic-auth-token")
+        .and_then(|v| v.to_str().ok())
+    {
         raw_token = Some(key_val.trim());
     } else if let Some(key_val) = headers.get("api-key").and_then(|v| v.to_str().ok()) {
         raw_token = Some(key_val.trim());
@@ -106,7 +112,7 @@ pub(crate) async fn handle_request(
             }
         }
     }
-    
+
     let attempt_started = Instant::now();
 
     let execute_result = crate::domains::model_gateway::gateway::execute_model_request(
@@ -115,7 +121,8 @@ pub(crate) async fn handle_request(
         &requested_tags,
         standard_body,
         override_token,
-    ).await;
+    )
+    .await;
 
     let mut res = match execute_result {
         Ok(r) => r,
@@ -142,7 +149,7 @@ pub(crate) async fn handle_request(
             )),
             None => Box::pin(mapped_rest),
         };
-        
+
         let account = res.account.unwrap_or_default();
         let dummy_settings = crate::config::llm_settings::LLMSettings {
             provider: account.provider.clone(),
@@ -155,7 +162,8 @@ pub(crate) async fn handle_request(
         let standard_stream = upstream_adapter.response_stream_to_standard(Box::pin(io_stream));
         let acc_key = account_health_key(&account);
         let mod_key = model_health_key(&account, &requested_model);
-        let standard_stream = track_provider_stream(standard_stream, acc_key, mod_key, attempt_started);
+        let standard_stream =
+            track_provider_stream(standard_stream, acc_key, mod_key, attempt_started);
 
         let stream_audit = Arc::new(Mutex::new(StreamAuditState::new(
             account.id.clone(),
@@ -170,14 +178,15 @@ pub(crate) async fn handle_request(
         )));
         // 先取扫描阶段的共享句柄，map 闭包随后 move 走原句柄
         let audit_for_scan = stream_audit.clone();
-        let intercepted_stream = futures::stream::StreamExt::map(standard_stream, move |chunk_res| {
-            if let Ok(chunk) = &chunk_res {
-                if let Ok(mut audit) = stream_audit.lock() {
-                    audit.push_response(&String::from_utf8_lossy(chunk));
+        let intercepted_stream =
+            futures::stream::StreamExt::map(standard_stream, move |chunk_res| {
+                if let Ok(chunk) = &chunk_res {
+                    if let Ok(mut audit) = stream_audit.lock() {
+                        audit.push_response(&String::from_utf8_lossy(chunk));
+                    }
                 }
-            }
-            chunk_res
-        });
+                chunk_res
+            });
 
         // 终态/TTFT/usage 解析放在独立的行缓冲阶段：SSE 事件被网络分片时，
         // 逐 chunk 解析会静默丢失首 token 与用量统计。扫描器只在拿到
@@ -310,7 +319,7 @@ pub(crate) async fn handle_request(
 
     let response_body_text = serde_json::to_string(&final_res).unwrap_or_default();
     let account = res.account.unwrap_or_default();
-    
+
     let mut usage = res.usage;
     record_proxy_audit(ApiUsageRecord {
         account_id: account.id.clone(),
@@ -442,27 +451,59 @@ fn build_source_info(account: &LLMAccount, model_name: &str) -> serde_json::Valu
     let mod_snapshot = health.snapshot(&mod_key);
 
     let (circuit, failure_tier, primary_health) = match (&acc_snapshot, &mod_snapshot) {
-        (Some(acc), _) if acc.circuit == crate::domains::model_gateway::health::ProviderCircuitState::Open => {
-            (crate::domains::model_gateway::health::ProviderCircuitState::Open, "account", Some(acc.clone()))
+        (Some(acc), _)
+            if acc.circuit == crate::domains::model_gateway::health::ProviderCircuitState::Open =>
+        {
+            (
+                crate::domains::model_gateway::health::ProviderCircuitState::Open,
+                "account",
+                Some(acc.clone()),
+            )
         }
-        (_, Some(m)) if m.circuit == crate::domains::model_gateway::health::ProviderCircuitState::Open => {
-            (crate::domains::model_gateway::health::ProviderCircuitState::Open, "model", Some(m.clone()))
+        (_, Some(m))
+            if m.circuit == crate::domains::model_gateway::health::ProviderCircuitState::Open =>
+        {
+            (
+                crate::domains::model_gateway::health::ProviderCircuitState::Open,
+                "model",
+                Some(m.clone()),
+            )
         }
-        (Some(acc), _) if acc.circuit == crate::domains::model_gateway::health::ProviderCircuitState::HalfOpen => {
-            (crate::domains::model_gateway::health::ProviderCircuitState::HalfOpen, "account", Some(acc.clone()))
+        (Some(acc), _)
+            if acc.circuit
+                == crate::domains::model_gateway::health::ProviderCircuitState::HalfOpen =>
+        {
+            (
+                crate::domains::model_gateway::health::ProviderCircuitState::HalfOpen,
+                "account",
+                Some(acc.clone()),
+            )
         }
-        (_, Some(m)) if m.circuit == crate::domains::model_gateway::health::ProviderCircuitState::HalfOpen => {
-            (crate::domains::model_gateway::health::ProviderCircuitState::HalfOpen, "model", Some(m.clone()))
+        (_, Some(m))
+            if m.circuit
+                == crate::domains::model_gateway::health::ProviderCircuitState::HalfOpen =>
+        {
+            (
+                crate::domains::model_gateway::health::ProviderCircuitState::HalfOpen,
+                "model",
+                Some(m.clone()),
+            )
         }
-        (_, Some(m)) => {
-            (crate::domains::model_gateway::health::ProviderCircuitState::Closed, "none", Some(m.clone()))
-        }
-        (Some(acc), None) => {
-            (crate::domains::model_gateway::health::ProviderCircuitState::Closed, "none", Some(acc.clone()))
-        }
-        (None, None) => {
-            (crate::domains::model_gateway::health::ProviderCircuitState::Closed, "none", None)
-        }
+        (_, Some(m)) => (
+            crate::domains::model_gateway::health::ProviderCircuitState::Closed,
+            "none",
+            Some(m.clone()),
+        ),
+        (Some(acc), None) => (
+            crate::domains::model_gateway::health::ProviderCircuitState::Closed,
+            "none",
+            Some(acc.clone()),
+        ),
+        (None, None) => (
+            crate::domains::model_gateway::health::ProviderCircuitState::Closed,
+            "none",
+            None,
+        ),
     };
 
     serde_json::json!({
@@ -488,10 +529,14 @@ fn mark_configured_model(
         || settings.model.trim().is_empty()
         || settings.api_key.trim().is_empty()
         || settings.base_url.trim().is_empty()
-    { return; }
-    let model = models.entry(settings.model.clone()).or_insert_with(|| serde_json::json!({
-        "id": settings.model, "object":"model", "owned_by":"configured", "sources":[]
-    }));
+    {
+        return;
+    }
+    let model = models.entry(settings.model.clone()).or_insert_with(|| {
+        serde_json::json!({
+            "id": settings.model, "object":"model", "owned_by":"configured", "sources":[]
+        })
+    });
     // Configuration is routing intent, not an invented account/health receipt.
     model["configured"] = serde_json::json!(true);
     model["configured_default"] = serde_json::json!(true);
@@ -669,11 +714,17 @@ mod configured_model_tests {
         mark_configured_model(&mut models, &settings);
         assert_eq!(models[&settings.model]["configured_default"], true);
         assert_eq!(models[&settings.model]["sources"], serde_json::json!([]));
-        assert!(!serde_json::to_string(&models).unwrap().contains("not-a-real-key"));
+        assert!(
+            !serde_json::to_string(&models)
+                .unwrap()
+                .contains("not-a-real-key")
+        );
         for disabled in [true, false] {
             let mut empty = std::collections::HashMap::new();
             settings.enabled = !disabled;
-            if !disabled { settings.api_key.clear(); }
+            if !disabled {
+                settings.api_key.clear();
+            }
             mark_configured_model(&mut empty, &settings);
             assert!(empty.is_empty());
         }

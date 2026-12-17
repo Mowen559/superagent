@@ -1,14 +1,16 @@
 use crate::config::llm_settings::LLMAccount;
 use std::time::{Duration, Instant};
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
-use crate::domains::model_gateway::model_attempt_router::ModelErrorClass;
-use crate::domains::model_gateway::routing::{ModelRequirements, ModelRouteRuntime, ProviderAttemptOutcome, ProviderAttemptReceipt, ProviderCandidate};
 use crate::domains::model_gateway::health::{ProviderAdmission, ProviderHealthRuntime};
-use crate::domains::model_gateway::protocols::upstream::{adapter_for_provider, UpstreamAdapter};
-
-
+use crate::domains::model_gateway::model_attempt_router::ModelErrorClass;
+use crate::domains::model_gateway::protocols::upstream::{UpstreamAdapter, adapter_for_provider};
+use crate::domains::model_gateway::routing::{
+    ModelRequirements, ModelRouteRuntime, ProviderAttemptOutcome, ProviderAttemptReceipt,
+    ProviderCandidate,
+};
+use serde::{Deserialize, Serialize};
 
 /// Map a BCP-47 locale (e.g. `zh-CN` / `en-US`) to an output-language
 /// instruction for prompts. Defaults to Simplified Chinese.
@@ -39,7 +41,7 @@ pub fn strip_code_fences(response: &str) -> String {
     trimmed.to_string()
 }
 
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct TokenUsage {
     pub prompt_tokens: u32,
     pub completion_tokens: u32,
@@ -164,4 +166,3 @@ pub(crate) fn failed_route_message(receipts: &[ProviderAttemptReceipt]) -> Strin
         render_receipts(receipts)
     )
 }
-

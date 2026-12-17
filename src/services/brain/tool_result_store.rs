@@ -53,7 +53,10 @@ impl ToolResultStore {
     pub fn persist(&self, content: &str) -> Result<StoredToolResult, String> {
         fs::create_dir_all(&self.root)
             .map_err(|error| format!("failed to create tool result store: {error}"))?;
-        let id = format!("{:016x}", xxh3_64(format!("{}\0{}", self.root.display(), content).as_bytes()));
+        let id = format!(
+            "{:016x}",
+            xxh3_64(format!("{}\0{}", self.root.display(), content).as_bytes())
+        );
         let path = self.path_for_id(&id);
         if !path.exists() {
             let temporary = self.root.join(format!(".{}.tmp", Uuid::new_v4()));
@@ -169,9 +172,11 @@ mod tests {
     fn rejects_path_traversal_references() {
         let dir = tempdir().unwrap();
         let store = ToolResultStore::new(dir.path().to_path_buf());
-        assert!(store
-            .read_slice("tool-result://../../secret", 0, 10)
-            .is_err());
+        assert!(
+            store
+                .read_slice("tool-result://../../secret", 0, 10)
+                .is_err()
+        );
     }
 
     #[test]

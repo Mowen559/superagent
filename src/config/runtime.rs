@@ -135,14 +135,23 @@ impl RuntimeConfig {
 
     pub fn project_notes_path(&self, project: &Path) -> PathBuf {
         use sha2::Digest;
-        let canonical=std::fs::canonicalize(project).unwrap_or_else(|_|project.to_path_buf());
-        let id=sha2::Sha256::digest(canonical.to_string_lossy().as_bytes()).iter().map(|b|format!("{b:02x}")).collect::<String>();
-        self.projects_root.join(".project-memory").join(id).join("supermemory.json")
+        let canonical = std::fs::canonicalize(project).unwrap_or_else(|_| project.to_path_buf());
+        let id = sha2::Sha256::digest(canonical.to_string_lossy().as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>();
+        self.projects_root
+            .join(".project-memory")
+            .join(id)
+            .join("supermemory.json")
     }
 
-    pub fn legacy_project_notes_path(&self, project:&Path)->PathBuf {
-        let managed=self.project_notes_path(project);
-        self.shadow_git_root.join("project-notes").join(managed.parent().unwrap().file_name().unwrap()).join("supermemory.json")
+    pub fn legacy_project_notes_path(&self, project: &Path) -> PathBuf {
+        let managed = self.project_notes_path(project);
+        self.shadow_git_root
+            .join("project-notes")
+            .join(managed.parent().unwrap().file_name().unwrap())
+            .join("supermemory.json")
     }
 
     /// Get knowledge graph file candidates
@@ -153,8 +162,14 @@ impl RuntimeConfig {
             candidates.push(explicit);
         }
 
-        let project = project_path.map(PathBuf::from).unwrap_or_else(|| self.project_root.clone());
-        candidates.push(project.join(".understand-anything").join("knowledge-graph.json"));
+        let project = project_path
+            .map(PathBuf::from)
+            .unwrap_or_else(|| self.project_root.clone());
+        candidates.push(
+            project
+                .join(".understand-anything")
+                .join("knowledge-graph.json"),
+        );
         candidates.push(project.join(".supermemory").join("knowledge-graph.json"));
 
         candidates

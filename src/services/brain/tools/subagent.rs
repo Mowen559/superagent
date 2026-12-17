@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::domains::agent_cognitive::executor::ToolExecutor;
 use crate::services::brain::subagent_runtime::{SubagentLaunchRequest, SubagentRuntime};
@@ -13,15 +13,36 @@ pub struct InvokeSubagentTool {
     parent_session_id: String,
 }
 
-pub struct RetrySubagentTool {runtime:Arc<SubagentRuntime>}
-impl RetrySubagentTool {pub fn new(runtime:Arc<SubagentRuntime>)->Self {Self{runtime}}}
+pub struct RetrySubagentTool {
+    runtime: Arc<SubagentRuntime>,
+}
+impl RetrySubagentTool {
+    pub fn new(runtime: Arc<SubagentRuntime>) -> Self {
+        Self { runtime }
+    }
+}
 impl ToolExecutor for RetrySubagentTool {
-    fn name(&self)->&'static str {"retry_subagent"}
-    fn description(&self)->&'static str {"Explicitly replace one owned failed/cancelled/timed-out, reaped isolated implementation worker once, preserving its exact original task/role/permissions. Wait for cancellation to settle first. This is not a new unrelated invoke. Old terminal history stays visible. Reviews and replacement chains cannot be retried this way; after replacement collect artifacts and rerun parent validation."}
-    fn parameters_schema(&self)->Value {json!({"type":"object","additionalProperties":false,"required":["Subagent_ID"],"properties":{"Subagent_ID":{"type":"string"}}})}
-    fn execute(&self,args:Value)->Result<Value,String> {
-        if args.as_object().is_some_and(|a|a.keys().any(|k|k!="Subagent_ID")) {return Err("retry accepts only the owned predecessor ID; original task cannot be overridden".into());}
-        let id=subagent_id(&args)?;let old=self.runtime.status(&id).ok_or("unknown predecessor")?;
+    fn name(&self) -> &'static str {
+        "retry_subagent"
+    }
+    fn description(&self) -> &'static str {
+        "Explicitly replace one owned failed/cancelled/timed-out, reaped isolated implementation worker once, preserving its exact original task/role/permissions. Wait for cancellation to settle first. This is not a new unrelated invoke. Old terminal history stays visible. Reviews and replacement chains cannot be retried this way; after replacement collect artifacts and rerun parent validation."
+    }
+    fn parameters_schema(&self) -> Value {
+        json!({"type":"object","additionalProperties":false,"required":["Subagent_ID"],"properties":{"Subagent_ID":{"type":"string"}}})
+    }
+    fn execute(&self, args: Value) -> Result<Value, String> {
+        if args
+            .as_object()
+            .is_some_and(|a| a.keys().any(|k| k != "Subagent_ID"))
+        {
+            return Err(
+                "retry accepts only the owned predecessor ID; original task cannot be overridden"
+                    .into(),
+            );
+        }
+        let id = subagent_id(&args)?;
+        let old = self.runtime.status(&id).ok_or("unknown predecessor")?;
         self.runtime.retry(&old.handle.parent_run_id,&id).map(|h|json!({"status":"accepted","handle":h,"replacesSubagentId":id,"businessVerified":false}))
     }
 }
@@ -59,7 +80,7 @@ impl ToolExecutor for InvokeSubagentTool {
         })
     }
 
-    fn prompt_projection(&self)->Option<String> {
+    fn prompt_projection(&self) -> Option<String> {
         Some("[Delegation coordination] Use the default worker timeout unless the user supplied a deadline; multi-turn model work can take minutes. WaitSeconds is only a status wait, not a task deadline. While independent workers execute, advance your own integration work instead of only polling. Results are delivered automatically; use bounded waits when a result is actually needed. Cancellation is not task completion. If an isolated implementation worker fails or is cancelled, wait until it is reaped, then use retry_subagent with its ID to create a single linked replacement of the same frozen task. A new unrelated invoke does not discharge the old failure. Collect successful artifacts and rerun parent validation before finishing; failed reviews remain blocking.".into())
     }
 
@@ -123,7 +144,10 @@ impl ToolExecutor for CheckWorkerStatusTool {
     fn execute(&self, args: Value) -> Result<Value, String> {
         let wait = match args.get("WaitSeconds") {
             None => 0,
-            Some(value) => value.as_u64().filter(|v| *v <= 30).ok_or("WaitSeconds must be an integer in 0..=30")?,
+            Some(value) => value
+                .as_u64()
+                .filter(|v| *v <= 30)
+                .ok_or("WaitSeconds must be an integer in 0..=30")?,
         };
         let id =
             optional_string(&args, "Subagent_ID").or_else(|| optional_string(&args, "Worker_ID"));
@@ -138,11 +162,16 @@ impl ToolExecutor for CheckWorkerStatusTool {
             let deadline = std::time::Instant::now() + Duration::from_secs(wait);
             while !snapshot.state.is_terminal() && std::time::Instant::now() < deadline {
                 std::thread::sleep(Duration::from_millis(50));
-                snapshot = self.runtime.status(&id).ok_or("owned subagent no longer available")?;
+                snapshot = self
+                    .runtime
+                    .status(&id)
+                    .ok_or("owned subagent no longer available")?;
             }
             serde_json::to_value(snapshot).map_err(|error| error.to_string())
         } else {
-            if wait > 0 { return Err("Subagent_ID is required when waiting".into()); }
+            if wait > 0 {
+                return Err("Subagent_ID is required when waiting".into());
+            }
             Ok(json!({ "subagents": self.runtime.list(Some(&self.parent_session_id)) }))
         }
     }
@@ -232,16 +261,42 @@ fn parent_depth() -> u8 {
         .unwrap_or(0)
 }
 
-pub struct CollectSubagentChangesTool { runtime:Arc<SubagentRuntime>,parent:String }
-impl CollectSubagentChangesTool { pub fn new(runtime:Arc<SubagentRuntime>,parent:impl Into<String>)->Self{Self{runtime,parent:parent.into()}} }
-impl ToolExecutor for CollectSubagentChangesTool{
-    fn name(&self)->&'static str{"collect_subagent_changes"}
-    fn description(&self)->&'static str{"Inspect settled owned worktree changes, then explicitly apply their ExpectedDigest into this parent workspace. Conflicts and readonly/receipt guards are enforced; collection is not business verification."}
-    fn parameters_schema(&self)->Value{json!({"type":"object","properties":{"Subagent_ID":{"type":"string"},"Action":{"type":"string","enum":["inspect","apply"]},"ExpectedDigest":{"type":"string"}},"required":["Subagent_ID","Action"]})}
-    fn execute(&self,args:Value)->Result<Value,String>{
-        let snapshot=self.runtime.status(&subagent_id(&args)?).ok_or("unknown owned subagent")?;
-        if snapshot.handle.parent_session_id!=self.parent{return Err("subagent is not owned by this session".into());}
-        self.runtime.collect_changes(&snapshot.handle.parent_run_id,&snapshot.handle.subagent_id,&required_string(&args,"Action")?,optional_string(&args,"ExpectedDigest").as_deref())
+pub struct CollectSubagentChangesTool {
+    runtime: Arc<SubagentRuntime>,
+    parent: String,
+}
+impl CollectSubagentChangesTool {
+    pub fn new(runtime: Arc<SubagentRuntime>, parent: impl Into<String>) -> Self {
+        Self {
+            runtime,
+            parent: parent.into(),
+        }
+    }
+}
+impl ToolExecutor for CollectSubagentChangesTool {
+    fn name(&self) -> &'static str {
+        "collect_subagent_changes"
+    }
+    fn description(&self) -> &'static str {
+        "Inspect settled owned worktree changes, then explicitly apply their ExpectedDigest into this parent workspace. Conflicts and readonly/receipt guards are enforced; collection is not business verification."
+    }
+    fn parameters_schema(&self) -> Value {
+        json!({"type":"object","properties":{"Subagent_ID":{"type":"string"},"Action":{"type":"string","enum":["inspect","apply"]},"ExpectedDigest":{"type":"string"}},"required":["Subagent_ID","Action"]})
+    }
+    fn execute(&self, args: Value) -> Result<Value, String> {
+        let snapshot = self
+            .runtime
+            .status(&subagent_id(&args)?)
+            .ok_or("unknown owned subagent")?;
+        if snapshot.handle.parent_session_id != self.parent {
+            return Err("subagent is not owned by this session".into());
+        }
+        self.runtime.collect_changes(
+            &snapshot.handle.parent_run_id,
+            &snapshot.handle.subagent_id,
+            &required_string(&args, "Action")?,
+            optional_string(&args, "ExpectedDigest").as_deref(),
+        )
     }
 }
 

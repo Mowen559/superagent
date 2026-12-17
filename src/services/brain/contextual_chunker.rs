@@ -254,9 +254,11 @@ mod tests {
     fn chunks_cjk_by_char_without_exceeding_limit() {
         let chunks = ContextualChunker::new(64).chunk_text(&"知".repeat(150), "上下文");
         assert_eq!(chunks.len(), 3);
-        assert!(chunks
-            .iter()
-            .all(|chunk| chunk.content.chars().count() <= 64));
+        assert!(
+            chunks
+                .iter()
+                .all(|chunk| chunk.content.chars().count() <= 64)
+        );
     }
 
     #[test]

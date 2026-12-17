@@ -2,13 +2,15 @@ pub mod extractors;
 pub mod runtime;
 pub mod types;
 
-pub use runtime::{shared_runtime, KnowledgeCorpusRuntime};
+pub use runtime::{KnowledgeCorpusRuntime, shared_runtime};
 pub use types::{
     IngestDisposition, IngestReceipt, KnowledgeCorpusError, KnowledgeHit, RebuildReceipt,
 };
 
 #[cfg(test)]
-pub(crate) use extractors::{parse_docx_xml, DocxDocumentAdapter, DocumentExtractor, PdfDocumentAdapter};
+pub(crate) use extractors::{
+    DocumentExtractor, DocxDocumentAdapter, PdfDocumentAdapter, parse_docx_xml,
+};
 #[cfg(test)]
 pub(crate) use types::ExtractedContent;
 

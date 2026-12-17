@@ -54,7 +54,7 @@ pub fn get_audio_devices() -> Vec<String> {
     let output = cmd
         .args(["-list_devices", "true", "-f", "dshow", "-i", "dummy"])
         .output();
-    
+
     let mut devices = Vec::new();
     if let Ok(output) = output {
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -79,17 +79,21 @@ pub enum AudioConfig {
     Both { mic: String, sys: String },
 }
 
-
 pub fn get_default_mic() -> Option<String> {
     let devices = get_audio_devices();
-    devices.into_iter().find(|d| d.contains("麦克风") || d.to_lowercase().contains("mic"))
+    devices
+        .into_iter()
+        .find(|d| d.contains("麦克风") || d.to_lowercase().contains("mic"))
 }
 
 pub fn get_default_sys_audio() -> Option<String> {
     let devices = get_audio_devices();
     devices.into_iter().find(|d| {
         let lower = d.to_lowercase();
-        lower.contains("立体声混音") || lower.contains("stereo mix") || lower.contains("virtual-audio-capturer") || lower.contains("cable output")
+        lower.contains("立体声混音")
+            || lower.contains("stereo mix")
+            || lower.contains("virtual-audio-capturer")
+            || lower.contains("cable output")
     })
 }
 
@@ -154,24 +158,40 @@ impl FfmpegEngine {
             "pipe:1",
             "-y",
         ]);
-        
+
         match &audio_config {
             AudioConfig::None => {}
             AudioConfig::Mic(dev) => {
-                let dev_name = if dev.is_empty() { get_default_mic().unwrap_or_default() } else { dev.clone() };
+                let dev_name = if dev.is_empty() {
+                    get_default_mic().unwrap_or_default()
+                } else {
+                    dev.clone()
+                };
                 if !dev_name.is_empty() {
                     cmd.args(["-f", "dshow", "-i", &format!("audio={dev_name}")]);
                 }
             }
             AudioConfig::System(dev) => {
-                let dev_name = if dev.is_empty() { get_default_sys_audio().unwrap_or_default() } else { dev.clone() };
+                let dev_name = if dev.is_empty() {
+                    get_default_sys_audio().unwrap_or_default()
+                } else {
+                    dev.clone()
+                };
                 if !dev_name.is_empty() {
                     cmd.args(["-f", "dshow", "-i", &format!("audio={dev_name}")]);
                 }
             }
             AudioConfig::Both { mic, sys } => {
-                let mic_name = if mic.is_empty() { get_default_mic().unwrap_or_default() } else { mic.clone() };
-                let sys_name = if sys.is_empty() { get_default_sys_audio().unwrap_or_default() } else { sys.clone() };
+                let mic_name = if mic.is_empty() {
+                    get_default_mic().unwrap_or_default()
+                } else {
+                    mic.clone()
+                };
+                let sys_name = if sys.is_empty() {
+                    get_default_sys_audio().unwrap_or_default()
+                } else {
+                    sys.clone()
+                };
                 let mut inputs = 0;
                 if !sys_name.is_empty() {
                     cmd.args(["-f", "dshow", "-i", &format!("audio={sys_name}")]);
@@ -358,7 +378,14 @@ mod tests {
         for (x, width, height) in [(0, 0, 10), (0, 10, -1), (i32::MAX, 10, 10)] {
             assert!(
                 engine
-                    .start(x, 0, width, height, PathBuf::from("invalid.mp4"), AudioConfig::None)
+                    .start(
+                        x,
+                        0,
+                        width,
+                        height,
+                        PathBuf::from("invalid.mp4"),
+                        AudioConfig::None
+                    )
                     .unwrap_err()
                     .contains("Invalid recording region")
             );

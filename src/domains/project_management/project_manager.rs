@@ -3,9 +3,9 @@
 //! Inspired by codebase-memory-mcp's `list_projects`, `index_status`, and `delete_project`.
 //! Discovers, queries health metadata, and manages the lifecycle of indexed graph databases.
 
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use rusqlite::Connection;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct IndexedProjectInfo {
@@ -66,7 +66,8 @@ impl ProjectIndexManager {
         let conn = Connection::open_with_flags(
             db_path,
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        ).ok()?;
+        )
+        .ok()?;
 
         let node_count: usize = conn
             .query_row("SELECT COUNT(*) FROM nodes", [], |r| r.get(0))
@@ -102,7 +103,7 @@ impl ProjectIndexManager {
         }
 
         std::fs::remove_file(db_path).map_err(|e| format!("Failed to delete index: {}", e))?;
-        
+
         // Also remove wal and shm files if present
         let wal = db_path.with_extension("db-wal");
         if wal.exists() {

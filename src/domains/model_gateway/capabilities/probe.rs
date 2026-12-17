@@ -1,15 +1,18 @@
 use chrono::Utc;
 use futures::StreamExt;
-use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE, USER_AGENT};
-use serde_json::{json, Value};
+use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue, USER_AGENT};
+use serde_json::{Value, json};
 
+use super::assessment::contains_key;
+use super::discovery::{CapabilityDiscoveryError, CapabilityDiscoveryErrorKind};
+use super::policy::{CapabilityEvidencePolicy, MAX_PROBE_BYTES, PROBE_MAX_TOKENS, TINY_PNG};
+use super::types::{
+    CapabilityEvidenceSource, CapabilityObservation, CapabilityObservationOutcome,
+    CapabilityProfile,
+};
+use super::utils::{account_settings, header_value};
 use crate::config::llm_settings::LLMAccount;
 use crate::domains::model_gateway::protocols::upstream::adapter_for_provider;
-use super::policy::{CapabilityEvidencePolicy, MAX_PROBE_BYTES, PROBE_MAX_TOKENS, TINY_PNG};
-use super::types::{CapabilityEvidenceSource, CapabilityObservation, CapabilityObservationOutcome, CapabilityProfile};
-use super::discovery::{CapabilityDiscoveryError, CapabilityDiscoveryErrorKind};
-use super::assessment::contains_key;
-use super::utils::{account_settings, header_value};
 
 #[derive(Debug)]
 pub(crate) struct ProbeFailure {
@@ -160,4 +163,3 @@ pub(crate) fn validate_adapted_probe(
         Err(ProbeFailure::failed("capability_lost_during_adaptation"))
     }
 }
-

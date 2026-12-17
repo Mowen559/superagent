@@ -1,20 +1,19 @@
+use crate::AppState;
 use crate::config::llm_settings;
 use crate::domains::model_gateway::capabilities::{
-    apply_discovery_report, plan_recertification_for_account, CapabilityDiscoveryError,
-    CapabilityDiscoveryErrorKind, CapabilityDiscoveryRequest, ProviderCapabilityRuntime,
+    CapabilityDiscoveryError, CapabilityDiscoveryErrorKind, CapabilityDiscoveryRequest,
+    ProviderCapabilityRuntime, apply_discovery_report, plan_recertification_for_account,
 };
-use crate::AppState;
 use axum::{
+    Json, Router,
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
     response::IntoResponse,
     routing::{delete, get, post, put},
-    Json, Router,
 };
 use serde::Deserialize;
 use serde_json::json;
 use std::sync::Arc;
-
 
 use super::*;
 
@@ -31,7 +30,6 @@ pub struct TestLlmBody {
     pub prompt: Option<String>,
 }
 
-
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct OAuthStartBody {
     pub provider: String,
@@ -41,11 +39,11 @@ pub struct OAuthStartBody {
     pub session_key: Option<String>,
 }
 
-
 pub(crate) type CapabilityApiError = (StatusCode, Json<serde_json::Value>);
 
-
-pub(crate) fn require_capability_discovery_header(headers: &HeaderMap) -> Result<(), CapabilityApiError> {
+pub(crate) fn require_capability_discovery_header(
+    headers: &HeaderMap,
+) -> Result<(), CapabilityApiError> {
     let supplied = headers
         .get("x-hub-capability-discovery")
         .and_then(|value| value.to_str().ok());
@@ -73,12 +71,10 @@ pub(crate) fn capability_error(error: CapabilityDiscoveryError) -> CapabilityApi
     (status, Json(json!({ "error": error })))
 }
 
-
 #[derive(Deserialize)]
 pub(crate) struct ToggleBody {
     pub(crate) state: Option<bool>,
 }
-
 
 #[derive(Deserialize)]
 pub struct AccountQuery {
@@ -87,10 +83,7 @@ pub struct AccountQuery {
     pub search: Option<String>,
 }
 
-
 #[derive(Deserialize)]
 pub(crate) struct RoutingBody {
     pub(crate) strategy: String,
 }
-
-

@@ -2,7 +2,7 @@
 //! 让大模型可以使用语言服务器查询定义、悬停文档和引用
 
 use crate::domains::agent_cognitive::executor::ToolExecutor;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::Path;
 
 /// LSP 语义分析工具

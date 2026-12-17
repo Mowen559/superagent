@@ -14,7 +14,9 @@ impl AgentBackend for QwenBackend {
         opts: ExecOptions,
         cancel_rx: tokio::sync::watch::Receiver<bool>,
         _control_rx: Option<
-            tokio::sync::mpsc::UnboundedReceiver<crate::domains::project_management::task_manager::TaskControl>,
+            tokio::sync::mpsc::UnboundedReceiver<
+                crate::domains::project_management::task_manager::TaskControl,
+            >,
         >,
     ) -> BackendResult<AgentSession> {
         stream_json::run(

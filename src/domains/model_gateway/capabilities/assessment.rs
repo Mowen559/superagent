@@ -1,15 +1,15 @@
-use std::collections::{HashMap, HashSet};
 use chrono::{DateTime, Utc};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
+use std::collections::{HashMap, HashSet};
 
-use crate::config::llm_settings::LLMAccount;
 use super::policy::{CapabilityEvidencePolicy, MAX_PROBE_REQUESTS, MAX_SELECTED_MODELS};
 use super::types::{
-    CapabilityAssessment, CapabilityEvidenceSource, CapabilityFreshness,
-    CapabilityObservation, CapabilityObservationOutcome, CapabilityProfile, CapabilityVerdict,
-    RecertificationItem, RecertificationPlan,
+    CapabilityAssessment, CapabilityEvidenceSource, CapabilityFreshness, CapabilityObservation,
+    CapabilityObservationOutcome, CapabilityProfile, CapabilityVerdict, RecertificationItem,
+    RecertificationPlan,
 };
 use super::utils::parse_timestamp;
+use crate::config::llm_settings::LLMAccount;
 
 pub fn assess_model_profile(info: &Value, profile: CapabilityProfile) -> CapabilityAssessment {
     assess_model_profile_at(
@@ -79,7 +79,7 @@ pub fn assess_context_limit_at(
                     CapabilityFreshness::Invalid,
                     Some(CapabilityEvidenceSource::Catalog),
                     None,
-                )
+                );
             }
         }
     } else {
@@ -352,4 +352,3 @@ pub(crate) fn contains_key(value: &Value, keys: &[&str]) -> bool {
         _ => false,
     }
 }
-

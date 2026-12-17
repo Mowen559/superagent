@@ -1,10 +1,10 @@
 use crate::config::runtime::RuntimeConfig;
-use crate::domains::version_control::git_service;
-use crate::domains::model_gateway::providers::LlmProvider;
 use crate::domains::code_analysis::requirement_analyzer::RequirementAnalyzer;
+use crate::domains::model_gateway::providers::LlmProvider;
+use crate::domains::version_control::git_service;
 use crate::services::workspace_guard::WorkspaceGuard;
 use reqwest::Client;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::io::{self, BufRead, Write};
 use tokio::runtime::Builder;
 
@@ -248,18 +248,39 @@ async fn handle_request(
                         Ok(pair) => pair,
                         Err(err_json) => return Ok(err_json),
                     };
-                    let query = args.get("query").or_else(|| args.get("name_pattern")).and_then(|q| q.as_str());
+                    let query = args
+                        .get("query")
+                        .or_else(|| args.get("name_pattern"))
+                        .and_then(|q| q.as_str());
                     let label = args.get("label").and_then(|l| l.as_str());
                     let file_pattern = args.get("file_pattern").and_then(|f| f.as_str());
-                    let min_degree = args.get("min_degree").and_then(|d| d.as_u64()).map(|d| d as usize);
-                    let max_degree = args.get("max_degree").and_then(|d| d.as_u64()).map(|d| d as usize);
+                    let min_degree = args
+                        .get("min_degree")
+                        .and_then(|d| d.as_u64())
+                        .map(|d| d as usize);
+                    let max_degree = args
+                        .get("max_degree")
+                        .and_then(|d| d.as_u64())
+                        .map(|d| d as usize);
                     let limit = args.get("limit").and_then(|l| l.as_u64()).unwrap_or(50) as usize;
                     let offset = args.get("offset").and_then(|o| o.as_u64()).unwrap_or(0) as usize;
 
                     let rt = crate::domains::code_analysis::code_intelligence::CodeIntelligenceRuntime::new(&db_path_str);
-                    match rt.search_graph(label, query, file_pattern, min_degree, max_degree, limit, offset) {
-                        Ok(results) => json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&results).unwrap_or_default() }] }),
-                        Err(e) => json!({ "isError": true, "content": [{ "type": "text", "text": format!("Search graph failed: {}", e) }] }),
+                    match rt.search_graph(
+                        label,
+                        query,
+                        file_pattern,
+                        min_degree,
+                        max_degree,
+                        limit,
+                        offset,
+                    ) {
+                        Ok(results) => {
+                            json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&results).unwrap_or_default() }] })
+                        }
+                        Err(e) => {
+                            json!({ "isError": true, "content": [{ "type": "text", "text": format!("Search graph failed: {}", e) }] })
+                        }
                     }
                 }
                 "search_code" => {
@@ -274,8 +295,12 @@ async fn handle_request(
                     let rt = crate::domains::code_analysis::code_intelligence::CodeIntelligenceRuntime::new(&db_path_str);
                     let proj_path = std::path::Path::new(&safe_project);
                     match rt.search_code(query, file_pattern, Some(proj_path), limit) {
-                        Ok(matches) => json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&matches).unwrap_or_default() }] }),
-                        Err(e) => json!({ "isError": true, "content": [{ "type": "text", "text": format!("Search code failed: {}", e) }] }),
+                        Ok(matches) => {
+                            json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&matches).unwrap_or_default() }] })
+                        }
+                        Err(e) => {
+                            json!({ "isError": true, "content": [{ "type": "text", "text": format!("Search code failed: {}", e) }] })
+                        }
                     }
                 }
                 "classify_update" => {
@@ -291,17 +316,28 @@ async fn handle_request(
                 }
                 "detect_language_concepts" => {
                     if let Some(content) = args.get("content").and_then(|c| c.as_str()) {
-                        let concepts = crate::services::language_lesson::detect_concepts_in_content(content, "");
+                        let concepts = crate::services::language_lesson::detect_concepts_in_content(
+                            content, "",
+                        );
                         json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&concepts).unwrap_or_default() }] })
                     } else {
-                        let (_safe_project, db_path_str) = match resolve_safe_project(args, config) {
+                        let (_safe_project, db_path_str) = match resolve_safe_project(args, config)
+                        {
                             Ok(pair) => pair,
                             Err(err_json) => return Ok(err_json),
                         };
-                        let limit = args.get("limit").and_then(|l| l.as_u64()).unwrap_or(200) as usize;
-                        match crate::services::language_lesson::detect_project_concepts(&db_path_str, limit) {
-                            Ok(report) => json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&report).unwrap_or_default() }] }),
-                            Err(e) => json!({ "isError": true, "content": [{ "type": "text", "text": format!("Detect concepts failed: {}", e) }] }),
+                        let limit =
+                            args.get("limit").and_then(|l| l.as_u64()).unwrap_or(200) as usize;
+                        match crate::services::language_lesson::detect_project_concepts(
+                            &db_path_str,
+                            limit,
+                        ) {
+                            Ok(report) => {
+                                json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&report).unwrap_or_default() }] })
+                            }
+                            Err(e) => {
+                                json!({ "isError": true, "content": [{ "type": "text", "text": format!("Detect concepts failed: {}", e) }] })
+                            }
                         }
                     }
                 }
@@ -341,7 +377,9 @@ async fn handle_request(
                     let output = args.get("output").and_then(|o| o.as_str()).unwrap_or("");
                     let rule_name = args.get("rule_name").and_then(|r| r.as_str());
                     let rule = match rule_name {
-                        Some(name) => crate::services::pipeline_filter::get_builtin_rules().iter().find(|r| r.name == name),
+                        Some(name) => crate::services::pipeline_filter::get_builtin_rules()
+                            .iter()
+                            .find(|r| r.name == name),
                         None => crate::services::pipeline_filter::get_builtin_rules().first(),
                     };
                     let filtered = if let Some(r) = rule {
@@ -358,9 +396,17 @@ async fn handle_request(
                     };
                     let target_id = args.get("target_id").and_then(|q| q.as_str()).unwrap_or("");
                     let limit = args.get("limit").and_then(|l| l.as_u64()).unwrap_or(20) as usize;
-                    match crate::domains::knowledge_graph::graph_service::get_callers(&db_path_str, target_id, limit) {
-                        Ok(nodes) => json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&nodes).unwrap_or_default() }] }),
-                        Err(e) => json!({ "isError": true, "content": [{ "type": "text", "text": format!("Get callers failed: {}", e) }] }),
+                    match crate::domains::knowledge_graph::graph_service::get_callers(
+                        &db_path_str,
+                        target_id,
+                        limit,
+                    ) {
+                        Ok(nodes) => {
+                            json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&nodes).unwrap_or_default() }] })
+                        }
+                        Err(e) => {
+                            json!({ "isError": true, "content": [{ "type": "text", "text": format!("Get callers failed: {}", e) }] })
+                        }
                     }
                 }
                 "get_callees" => {
@@ -370,9 +416,17 @@ async fn handle_request(
                     };
                     let source_id = args.get("source_id").and_then(|q| q.as_str()).unwrap_or("");
                     let limit = args.get("limit").and_then(|l| l.as_u64()).unwrap_or(20) as usize;
-                    match crate::domains::knowledge_graph::graph_service::get_callees(&db_path_str, source_id, limit) {
-                        Ok(nodes) => json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&nodes).unwrap_or_default() }] }),
-                        Err(e) => json!({ "isError": true, "content": [{ "type": "text", "text": format!("Get callees failed: {}", e) }] }),
+                    match crate::domains::knowledge_graph::graph_service::get_callees(
+                        &db_path_str,
+                        source_id,
+                        limit,
+                    ) {
+                        Ok(nodes) => {
+                            json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&nodes).unwrap_or_default() }] })
+                        }
+                        Err(e) => {
+                            json!({ "isError": true, "content": [{ "type": "text", "text": format!("Get callees failed: {}", e) }] })
+                        }
                     }
                 }
                 "get_impact" => {
@@ -382,9 +436,17 @@ async fn handle_request(
                     };
                     let target_id = args.get("target_id").and_then(|q| q.as_str()).unwrap_or("");
                     let depth = args.get("depth").and_then(|d| d.as_u64()).unwrap_or(3) as usize;
-                    match crate::domains::knowledge_graph::graph_service::get_impact(&db_path_str, target_id, depth) {
-                        Ok(nodes) => json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&nodes).unwrap_or_default() }] }),
-                        Err(e) => json!({ "isError": true, "content": [{ "type": "text", "text": format!("Get impact failed: {}", e) }] }),
+                    match crate::domains::knowledge_graph::graph_service::get_impact(
+                        &db_path_str,
+                        target_id,
+                        depth,
+                    ) {
+                        Ok(nodes) => {
+                            json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&nodes).unwrap_or_default() }] })
+                        }
+                        Err(e) => {
+                            json!({ "isError": true, "content": [{ "type": "text", "text": format!("Get impact failed: {}", e) }] })
+                        }
                     }
                 }
                 "trace_path" => {
@@ -392,12 +454,28 @@ async fn handle_request(
                         Ok(pair) => pair,
                         Err(err_json) => return Ok(err_json),
                     };
-                    let function_name = args.get("function_name").and_then(|f| f.as_str()).unwrap_or("");
-                    let direction = args.get("direction").and_then(|d| d.as_str()).unwrap_or("outbound");
+                    let function_name = args
+                        .get("function_name")
+                        .and_then(|f| f.as_str())
+                        .unwrap_or("");
+                    let direction = args
+                        .get("direction")
+                        .and_then(|d| d.as_str())
+                        .unwrap_or("outbound");
                     let depth = args.get("depth").and_then(|d| d.as_u64()).unwrap_or(3) as usize;
-                    match crate::domains::knowledge_graph::graph_service::trace_path(&db_path_str, function_name, direction, depth, "calls") {
-                        Ok(trace) => json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&trace).unwrap_or_default() }] }),
-                        Err(e) => json!({ "isError": true, "content": [{ "type": "text", "text": format!("Trace path failed: {}", e) }] }),
+                    match crate::domains::knowledge_graph::graph_service::trace_path(
+                        &db_path_str,
+                        function_name,
+                        direction,
+                        depth,
+                        "calls",
+                    ) {
+                        Ok(trace) => {
+                            json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&trace).unwrap_or_default() }] })
+                        }
+                        Err(e) => {
+                            json!({ "isError": true, "content": [{ "type": "text", "text": format!("Trace path failed: {}", e) }] })
+                        }
                     }
                 }
                 "get_graph_schema" => {
@@ -405,9 +483,15 @@ async fn handle_request(
                         Ok(pair) => pair,
                         Err(err_json) => return Ok(err_json),
                     };
-                    match crate::domains::knowledge_graph::graph_service::get_graph_schema(&db_path_str) {
-                        Ok(schema) => json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&schema).unwrap_or_default() }] }),
-                        Err(e) => json!({ "isError": true, "content": [{ "type": "text", "text": format!("Get graph schema failed: {}", e) }] }),
+                    match crate::domains::knowledge_graph::graph_service::get_graph_schema(
+                        &db_path_str,
+                    ) {
+                        Ok(schema) => {
+                            json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&schema).unwrap_or_default() }] })
+                        }
+                        Err(e) => {
+                            json!({ "isError": true, "content": [{ "type": "text", "text": format!("Get graph schema failed: {}", e) }] })
+                        }
                     }
                 }
                 "get_code_snippet" => {
@@ -415,16 +499,26 @@ async fn handle_request(
                         Ok(pair) => pair,
                         Err(err_json) => return Ok(err_json),
                     };
-                    let qualified_name = args.get("qualified_name").and_then(|q| q.as_str()).unwrap_or("");
-                    let include_neighbors = args.get("include_neighbors").and_then(|b| b.as_bool()).unwrap_or(true);
+                    let qualified_name = args
+                        .get("qualified_name")
+                        .and_then(|q| q.as_str())
+                        .unwrap_or("");
+                    let include_neighbors = args
+                        .get("include_neighbors")
+                        .and_then(|b| b.as_bool())
+                        .unwrap_or(true);
                     match crate::domains::knowledge_graph::graph_service::get_code_snippet(
                         &db_path_str,
                         qualified_name,
                         include_neighbors,
                         Some(std::path::Path::new(&safe_project)),
                     ) {
-                        Ok(snippet) => json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&snippet).unwrap_or_default() }] }),
-                        Err(e) => json!({ "isError": true, "content": [{ "type": "text", "text": format!("Get code snippet failed: {}", e) }] }),
+                        Ok(snippet) => {
+                            json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&snippet).unwrap_or_default() }] })
+                        }
+                        Err(e) => {
+                            json!({ "isError": true, "content": [{ "type": "text", "text": format!("Get code snippet failed: {}", e) }] })
+                        }
                     }
                 }
                 "get_dead_code" => {
@@ -433,9 +527,16 @@ async fn handle_request(
                         Err(err_json) => return Ok(err_json),
                     };
                     let limit = args.get("limit").and_then(|l| l.as_u64()).unwrap_or(20) as usize;
-                    match crate::domains::knowledge_graph::graph_service::get_dead_code(&db_path_str, limit) {
-                        Ok(dead) => json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&dead).unwrap_or_default() }] }),
-                        Err(e) => json!({ "isError": true, "content": [{ "type": "text", "text": format!("Get dead code failed: {}", e) }] }),
+                    match crate::domains::knowledge_graph::graph_service::get_dead_code(
+                        &db_path_str,
+                        limit,
+                    ) {
+                        Ok(dead) => {
+                            json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&dead).unwrap_or_default() }] })
+                        }
+                        Err(e) => {
+                            json!({ "isError": true, "content": [{ "type": "text", "text": format!("Get dead code failed: {}", e) }] })
+                        }
                     }
                 }
                 "get_architecture" => {
@@ -467,7 +568,10 @@ async fn handle_request(
                         Err(err_json) => return Ok(err_json),
                     };
                     let root = std::path::Path::new(&safe_project);
-                    let action = args.get("action").and_then(|a| a.as_str()).unwrap_or("list");
+                    let action = args
+                        .get("action")
+                        .and_then(|a| a.as_str())
+                        .unwrap_or("list");
                     match action {
                         "create" => {
                             let title = args.get("title").and_then(|t| t.as_str()).unwrap_or("Untitled ADR");
@@ -509,7 +613,8 @@ async fn handle_request(
                     }
                 }
                 "get_token_savings" => {
-                    let stats = crate::domains::token_compression::TokenSavingsTracker::global().get_stats();
+                    let stats = crate::domains::token_compression::TokenSavingsTracker::global()
+                        .get_stats();
                     json!({ "content": [{ "type": "text", "text": serde_json::to_string_pretty(&stats).unwrap_or_default() }] })
                 }
                 _ => {
@@ -536,12 +641,11 @@ fn resolve_safe_project(args: &Value, config: &RuntimeConfig) -> Result<(String,
                 .unwrap_or_else(|_| ".".to_string())
         }
     } else {
-        WorkspaceGuard::resolve_project_str(&config.projects_root, project).map_err(|msg| {
-            json!({ "isError": true, "content": [{ "type": "text", "text": msg }] })
-        })?
+        WorkspaceGuard::resolve_project_str(&config.projects_root, project).map_err(
+            |msg| json!({ "isError": true, "content": [{ "type": "text", "text": msg }] }),
+        )?
     };
     let db_path = config.codebase_memory_db_path(Some(&safe_project));
     let db_path_str = db_path.to_string_lossy().to_string();
     Ok((safe_project, db_path_str))
 }
-

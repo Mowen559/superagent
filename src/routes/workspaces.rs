@@ -1,15 +1,15 @@
+use crate::AppState;
+use crate::domains::project_management::project_inventory::{InventoryLimits, inspect_project};
 use crate::models::memory::SupermemoryRecord;
 use crate::models::reverse::{ReverseEngineeringOptions, ReverseEngineeringRequest};
 use crate::services::brain::knowledge_corpus::KnowledgeCorpusRuntime;
-use crate::domains::project_management::project_inventory::{inspect_project, InventoryLimits};
 use crate::services::supermemory_store::SupermemoryStore;
-use crate::AppState;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{
+    Json, Router,
     extract::{Query, State},
     routing::{get, post},
-    Json, Router,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -43,10 +43,7 @@ pub fn router() -> Router<Arc<AppState>> {
             "/api/workspaces/shadow-snapshot",
             post(workspace_shadow_snapshot),
         )
-        .route(
-            "/api/workspaces/verify",
-            post(verify_workspace),
-        )
+        .route("/api/workspaces/verify", post(verify_workspace))
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -203,7 +200,7 @@ async fn open_workspace(
     let project = match state.workspace_capabilities.open(&project) {
         Ok(path) => path.to_string_lossy().to_string(),
         Err(error) => {
-            return (StatusCode::BAD_REQUEST, Json(json!({ "error": error }))).into_response()
+            return (StatusCode::BAD_REQUEST, Json(json!({ "error": error }))).into_response();
         }
     };
     Json(json!({ "workspace": workspace_descriptor(&state, &project) })).into_response()
@@ -254,8 +251,9 @@ async fn workspace_intelligence(
     let limit = params.limit.unwrap_or(20);
     let graph_db = state.runtime_config.codebase_memory_db_path(Some(&project));
     let graph_db_str = graph_db.to_string_lossy().to_string();
-    let overview = crate::domains::knowledge_graph::understand_service::understand_project(&graph_db_str)
-        .unwrap_or_else(|error| json!({ "indexed": false, "error": error }));
+    let overview =
+        crate::domains::knowledge_graph::understand_service::understand_project(&graph_db_str)
+            .unwrap_or_else(|error| json!({ "indexed": false, "error": error }));
     let indexed = overview
         .get("indexed")
         .and_then(|value| value.as_bool())
@@ -267,7 +265,8 @@ async fn workspace_intelligence(
     if indexed && should_refresh_wiki {
         let git_status = crate::domains::version_control::git_service::get_status(&project).ok();
         let shadow_history =
-            crate::domains::version_control::git_service::get_ai_history(&project, limit).unwrap_or_default();
+            crate::domains::version_control::git_service::get_ai_history(&project, limit)
+                .unwrap_or_default();
         let wiki = synthesize_workspace_wiki(
             &state,
             &project,
@@ -319,7 +318,8 @@ async fn workspace_intelligence(
     let documents = data.corpus.documents;
     let git_status = crate::domains::version_control::git_service::get_status(&project).ok();
     let shadow_history =
-        crate::domains::version_control::git_service::get_ai_history(&project, limit).unwrap_or_default();
+        crate::domains::version_control::git_service::get_ai_history(&project, limit)
+            .unwrap_or_default();
     let latest_analysis = state.task_manager.latest_project_analysis(&project);
     let latest_development_run = state.task_manager.latest_project_task(&project, "agent");
 
@@ -362,7 +362,7 @@ async fn reverse_plan_workspace(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing requirement" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let trace_id = uuid::Uuid::new_v4().to_string();
@@ -472,7 +472,7 @@ async fn workspace_knowledge(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({ "error": error.to_string() })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let query = params.q.unwrap_or_default();
@@ -486,7 +486,7 @@ async fn workspace_knowledge(
                     StatusCode::BAD_REQUEST,
                     Json(json!({ "error": error.to_string() })),
                 )
-                    .into_response()
+                    .into_response();
             }
         }
     };
@@ -593,7 +593,10 @@ async fn workspace_shadow_history(
         Ok(project) => project,
         Err(response) => return response,
     };
-    match crate::domains::version_control::git_service::get_ai_history(&project, params.limit.unwrap_or(50)) {
+    match crate::domains::version_control::git_service::get_ai_history(
+        &project,
+        params.limit.unwrap_or(50),
+    ) {
         Ok(history) => Json(json!({ "history": history })).into_response(),
         Err(error) => (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -696,7 +699,7 @@ async fn verify_workspace(
                 StatusCode::BAD_REQUEST,
                 Json(json!({"error": "Missing project or path"})),
             )
-                .into_response()
+                .into_response();
         }
     };
 

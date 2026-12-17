@@ -1,13 +1,13 @@
 use axum::{
+    Json, Router,
     extract::Path,
     routing::{delete, get, post},
-    Json, Router,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::services::agent::registry_db::{
-    delete_mcp, delete_skill, get_all_mcps, get_all_skills, upsert_mcp_server, upsert_skill,
-    McpServerRow, SkillRow,
+    McpServerRow, SkillRow, delete_mcp, delete_skill, get_all_mcps, get_all_skills,
+    upsert_mcp_server, upsert_skill,
 };
 
 #[derive(Serialize)]

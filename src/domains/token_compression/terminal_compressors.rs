@@ -1,6 +1,6 @@
 //! 终端构建日志与 CLI 命令输出专用智能剪枝压缩器
 
-use super::{never_worse, CompressionResult, TokenSavingsTracker};
+use super::{CompressionResult, TokenSavingsTracker, never_worse};
 
 /// 判断单行是否为无价值的终端下载或构建进度条噪声
 pub fn is_terminal_noise(line: &str) -> bool {
@@ -224,7 +224,11 @@ pub fn compress_git_status(content: &str) -> CompressionResult {
     }
 
     let mut out = Vec::new();
-    let branch_str = if branch.is_empty() { "unknown" } else { &branch };
+    let branch_str = if branch.is_empty() {
+        "unknown"
+    } else {
+        &branch
+    };
     out.push(format!(
         "[Git Status] branch: {} | Staged: {}, Modified: {}, Untracked: {}",
         branch_str,

@@ -1,5 +1,5 @@
-use crate::services::brain::run_plan::TaskKind;
 use crate::services::brain::events::SessionEvent;
+use crate::services::brain::run_plan::TaskKind;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
@@ -35,14 +35,14 @@ pub struct EvolutionStrategy {
 #[serde(rename_all = "camelCase")]
 pub struct DistilledLesson {
     pub id: String,
-    pub domain: String,             // 领域/模块标签 (如 "engine-service", "iam", "controller", "mybatis", "rust")
-    pub trigger_scenario: String,   // 触发场景/任务特征
-    pub trap_pattern: String,       // 踩坑反模式
-    pub golden_solution: String,    // Historical field name; automatic records are observations, not certified fixes
-    pub confidence_score: f32,      // 置信度 (0.0 - 1.0)
-    pub usage_count: u32,           // 命中复用次数
+    pub domain: String, // 领域/模块标签 (如 "engine-service", "iam", "controller", "mybatis", "rust")
+    pub trigger_scenario: String, // 触发场景/任务特征
+    pub trap_pattern: String, // 踩坑反模式
+    pub golden_solution: String, // Historical field name; automatic records are observations, not certified fixes
+    pub confidence_score: f32,   // 置信度 (0.0 - 1.0)
+    pub usage_count: u32,        // 命中复用次数
     pub updated_at: String,
-    #[serde(default, skip_serializing_if="Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub recovery_evidence: Option<super::recovery_candidate::RecoveryCandidate>,
 }
 
@@ -58,7 +58,7 @@ pub struct EvolutionReport {
 #[serde(rename_all = "camelCase")]
 struct EvolutionData {
     version: u32,
-    #[serde(default, skip_serializing_if="Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     source_project: Option<String>,
     strategies: Vec<EvolutionStrategy>,
     #[serde(default)]
@@ -68,14 +68,14 @@ struct EvolutionData {
 /// 证据驱动与轨迹自省进化的核心经验记忆体 (Hermes Evolution Engine)
 #[derive(Debug, Clone)]
 pub struct EvolutionMemory {
-    workspace:Option<PathBuf>,
-    config:Option<crate::config::runtime::RuntimeConfig>,
+    workspace: Option<PathBuf>,
+    config: Option<crate::config::runtime::RuntimeConfig>,
     path: PathBuf,
     project: Option<String>,
 }
 
 impl EvolutionMemory {
-    pub fn scope_receipt(&self)->serde_json::Value {
+    pub fn scope_receipt(&self) -> serde_json::Value {
         serde_json::json!({"sourceProject":self.project,"storageKind":if self.project.is_some(){"project_runtime"}else{"legacy_unscoped"},"storeTarget":self.path,"reliability":"unverified_historical_experience"})
     }
     pub fn default_location() -> Self {
@@ -84,108 +84,165 @@ impl EvolutionMemory {
     }
 
     pub fn new(path: PathBuf) -> Self {
-        Self { path,project:None,workspace:None,config:None }
+        Self {
+            path,
+            project: None,
+            workspace: None,
+            config: None,
+        }
     }
 
-    pub fn for_project(config:&crate::config::runtime::RuntimeConfig,workspace:&std::path::Path)->Self {
-        let (project,notes)=super::project_memory::managed_scope(config,workspace);
-        Self {config:Some(config.clone()),workspace:Some(workspace.to_path_buf()),path:notes.with_file_name("evolution.json"),project:Some(super::project_memory::project_identity(&project))}
+    pub fn for_project(
+        config: &crate::config::runtime::RuntimeConfig,
+        workspace: &std::path::Path,
+    ) -> Self {
+        let (project, notes) = super::project_memory::managed_scope(config, workspace);
+        Self {
+            config: Some(config.clone()),
+            workspace: Some(workspace.to_path_buf()),
+            path: notes.with_file_name("evolution.json"),
+            project: Some(super::project_memory::project_identity(&project)),
+        }
     }
 
     /// 记录并持久化一条提炼出的实战经验
     pub fn record_lesson(&self, lesson: DistilledLesson) -> io::Result<()> {
-        self.record_lesson_confirmed(lesson).map(|_|())
+        self.record_lesson_confirmed(lesson).map(|_| ())
     }
 
-    pub fn record_lesson_confirmed(&self, lesson:DistilledLesson)->io::Result<DistilledLesson> {
-        super::project_memory::reject_sensitive(&lesson).map_err(|_|io::Error::other("sensitive memory rejected"))?;
+    pub fn record_lesson_confirmed(&self, lesson: DistilledLesson) -> io::Result<DistilledLesson> {
+        super::project_memory::reject_sensitive(&lesson)
+            .map_err(|_| io::Error::other("sensitive memory rejected"))?;
         self.with_write_lock(|| {
-            let mut data=self.load()?;
-            let expected=if let Some(existing)=data.lessons.iter_mut().find(|l|l.id==lesson.id || (lesson.recovery_evidence.is_none()&&l.recovery_evidence.is_none()&&l.trigger_scenario==lesson.trigger_scenario)) {
-                existing.confidence_score=(existing.confidence_score*0.7+lesson.confidence_score*0.3).min(1.0);
-                existing.usage_count+=1;existing.updated_at=chrono::Utc::now().to_rfc3339();existing.clone()
-            } else {data.lessons.push(lesson.clone());lesson};
+            let mut data = self.load()?;
+            let expected = if let Some(existing) = data.lessons.iter_mut().find(|l| {
+                l.id == lesson.id
+                    || (lesson.recovery_evidence.is_none()
+                        && l.recovery_evidence.is_none()
+                        && l.trigger_scenario == lesson.trigger_scenario)
+            }) {
+                existing.confidence_score =
+                    (existing.confidence_score * 0.7 + lesson.confidence_score * 0.3).min(1.0);
+                existing.usage_count += 1;
+                existing.updated_at = chrono::Utc::now().to_rfc3339();
+                existing.clone()
+            } else {
+                data.lessons.push(lesson.clone());
+                lesson
+            };
             self.save(&data)?;
-            let saved=self.load()?.lessons.into_iter().find(|l|l.id==expected.id).ok_or_else(||io::Error::other("readback missing"))?;
-            if serde_json::to_value(&saved).ok()!=serde_json::to_value(&expected).ok(){return Err(io::Error::other("readback mismatch"));}
+            let saved = self
+                .load()?
+                .lessons
+                .into_iter()
+                .find(|l| l.id == expected.id)
+                .ok_or_else(|| io::Error::other("readback missing"))?;
+            if serde_json::to_value(&saved).ok() != serde_json::to_value(&expected).ok() {
+                return Err(io::Error::other("readback mismatch"));
+            }
             Ok(saved)
         })
     }
 
-    fn with_write_lock<T>(&self,action:impl FnOnce()->io::Result<T>)->io::Result<T> {
-        let _guard=EVOLUTION_WRITE_LOCK.lock().map_err(|_|io::Error::other("memory lock unavailable"))?;
-        let parent=self.path.parent().unwrap_or(std::path::Path::new("."));fs::create_dir_all(parent)?;
-        let mut name=self.path.file_name().unwrap_or_default().to_os_string();name.push(".lock");
-        let file=std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(parent.join(name))?;
-        let mut lock=fd_lock::RwLock::new(file);let _lock=lock.write()?;
+    fn with_write_lock<T>(&self, action: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
+        let _guard = EVOLUTION_WRITE_LOCK
+            .lock()
+            .map_err(|_| io::Error::other("memory lock unavailable"))?;
+        let parent = self.path.parent().unwrap_or(std::path::Path::new("."));
+        fs::create_dir_all(parent)?;
+        let mut name = self.path.file_name().unwrap_or_default().to_os_string();
+        name.push(".lock");
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(parent.join(name))?;
+        let mut lock = fd_lock::RwLock::new(file);
+        let _lock = lock.write()?;
         action()
     }
 
     /// 根据当前任务上下文，自适应检索关联度最高的实战经验 (Hermes Dynamic Recall)
-    pub fn retrieve_relevant_lessons(&self,_query:&str)->io::Result<Vec<DistilledLesson>> {
+    pub fn retrieve_relevant_lessons(&self, _query: &str) -> io::Result<Vec<DistilledLesson>> {
         // Old lesson scores and success counts are inspection history, not
         // held-out evidence. Active experiences are projected by Governance.
-        self.load()?;Ok(vec![])
+        self.load()?;
+        Ok(vec![])
     }
 
-    pub fn workspace(&self)->Option<&std::path::Path>{self.workspace.as_deref()}
-    pub fn project_scope(&self)->Option<(&crate::config::runtime::RuntimeConfig,&std::path::Path)>{Some((self.config.as_ref()?,self.workspace.as_deref()?))}
+    pub fn workspace(&self) -> Option<&std::path::Path> {
+        self.workspace.as_deref()
+    }
+    pub fn project_scope(
+        &self,
+    ) -> Option<(&crate::config::runtime::RuntimeConfig, &std::path::Path)> {
+        Some((self.config.as_ref()?, self.workspace.as_deref()?))
+    }
 
     /// 查阅所有已提炼沉淀的实战经验
     pub fn list_lessons(&self) -> io::Result<Vec<DistilledLesson>> {
         let mut lessons = self.load()?.lessons;
-        lessons.sort_by(|a, b| b.confidence_score.partial_cmp(&a.confidence_score).unwrap_or(std::cmp::Ordering::Equal));
+        lessons.sort_by(|a, b| {
+            b.confidence_score
+                .partial_cmp(&a.confidence_score)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         Ok(lessons)
     }
 
     /// 动态 ELO 置信度强化与衰减反馈 (Hermes 3 RLVR Feedback Loop)
-    pub fn update_lesson_feedback(&self, lesson_id: &str, positive: bool) -> io::Result<Option<DistilledLesson>> {
+    pub fn update_lesson_feedback(
+        &self,
+        lesson_id: &str,
+        positive: bool,
+    ) -> io::Result<Option<DistilledLesson>> {
         self.with_write_lock(|| {
-        let mut data = self.load()?;
-        let mut updated = None;
-        let mut prune_index = None;
+            let mut data = self.load()?;
+            let mut updated = None;
+            let mut prune_index = None;
 
-        for (idx, lesson) in data.lessons.iter_mut().enumerate() {
-            if lesson.id == lesson_id {
-                lesson.usage_count += 1;
-                lesson.updated_at = chrono::Utc::now().to_rfc3339();
-                if positive {
-                    lesson.confidence_score = (lesson.confidence_score + 0.05).min(1.0);
-                } else {
-                    lesson.confidence_score = (lesson.confidence_score - 0.15).max(0.0);
-                }
+            for (idx, lesson) in data.lessons.iter_mut().enumerate() {
+                if lesson.id == lesson_id {
+                    lesson.usage_count += 1;
+                    lesson.updated_at = chrono::Utc::now().to_rfc3339();
+                    if positive {
+                        lesson.confidence_score = (lesson.confidence_score + 0.05).min(1.0);
+                    } else {
+                        lesson.confidence_score = (lesson.confidence_score - 0.15).max(0.0);
+                    }
 
-                // 自动淘汰机制：若置信度低于 0.40 且被使用过，予以自动淘汰剪枝
-                if lesson.confidence_score < 0.40 && lesson.usage_count >= 2 {
-                    prune_index = Some(idx);
-                } else {
-                    updated = Some(lesson.clone());
+                    // 自动淘汰机制：若置信度低于 0.40 且被使用过，予以自动淘汰剪枝
+                    if lesson.confidence_score < 0.40 && lesson.usage_count >= 2 {
+                        prune_index = Some(idx);
+                    } else {
+                        updated = Some(lesson.clone());
+                    }
+                    break;
                 }
-                break;
             }
-        }
 
-        if let Some(idx) = prune_index {
-            data.lessons.remove(idx);
+            if let Some(idx) = prune_index {
+                data.lessons.remove(idx);
+            }
 
-        }
-
-        self.save(&data)?;
-        Ok(updated)
+            self.save(&data)?;
+            Ok(updated)
         })
     }
 
     /// 主动扫描并清理过期的低置信度经验条目
     pub fn prune_stale_lessons(&self) -> io::Result<usize> {
         self.with_write_lock(|| {
-        let mut data = self.load()?;
-        let initial_len = data.lessons.len();
-        data.lessons.retain(|l| l.confidence_score >= 0.40 || l.usage_count < 2);
-        let pruned_count = initial_len.saturating_sub(data.lessons.len());
-        if pruned_count > 0 {
-            self.save(&data)?;
-        }
-        Ok(pruned_count)
+            let mut data = self.load()?;
+            let initial_len = data.lessons.len();
+            data.lessons
+                .retain(|l| l.confidence_score >= 0.40 || l.usage_count < 2);
+            let pruned_count = initial_len.saturating_sub(data.lessons.len());
+            if pruned_count > 0 {
+                self.save(&data)?;
+            }
+            Ok(pruned_count)
         })
     }
 
@@ -196,30 +253,46 @@ impl EvolutionMemory {
         events: &[SessionEvent],
         is_success: bool,
     ) -> Option<DistilledLesson> {
-        if !is_success {return None;}
+        if !is_success {
+            return None;
+        }
         // Prompt text, command output and edit contents are deliberately excluded.
         let _ = prompt;
-        let evidence=super::recovery_candidate::extract(events,true).into_iter().next()?;
-        if let Some(root)=self.workspace.as_ref() {
-            if !super::recovery_candidate::is_current(&evidence,root) {return None;}
+        let evidence = super::recovery_candidate::extract(events, true)
+            .into_iter()
+            .next()?;
+        if let Some(root) = self.workspace.as_ref() {
+            if !super::recovery_candidate::is_current(&evidence, root) {
+                return None;
+            }
         }
         let lesson = DistilledLesson {
-            id:format!("lesson-{}",Uuid::new_v4()),domain:"observed_recovery_candidate".into(),
-            trigger_scenario:format!("Same-check recovery {}",evidence.failure.action_digest),
-            trap_pattern:evidence.failure_reason.clone(),golden_solution:evidence.summary(),
-            confidence_score:0.0,usage_count:0,updated_at:chrono::Utc::now().to_rfc3339(),
-            recovery_evidence:Some(evidence),
+            id: format!("lesson-{}", Uuid::new_v4()),
+            domain: "observed_recovery_candidate".into(),
+            trigger_scenario: format!("Same-check recovery {}", evidence.failure.action_digest),
+            trap_pattern: evidence.failure_reason.clone(),
+            golden_solution: evidence.summary(),
+            confidence_score: 0.0,
+            usage_count: 0,
+            updated_at: chrono::Utc::now().to_rfc3339(),
+            recovery_evidence: Some(evidence),
         };
         super::project_memory::reject_sensitive(&lesson).ok()?;
         self.record_lesson(lesson.clone()).ok()?;
-        self.list_lessons().ok()?.into_iter().find(|saved|saved.id==lesson.id)
+        self.list_lessons()
+            .ok()?
+            .into_iter()
+            .find(|saved| saved.id == lesson.id)
     }
 
-    pub fn observe(&self,report:&EvolutionReport)->io::Result<()> {
-        self.observe_confirmed(report).map(|_|())
+    pub fn observe(&self, report: &EvolutionReport) -> io::Result<()> {
+        self.observe_confirmed(report).map(|_| ())
     }
 
-    pub fn observe_confirmed(&self,report:&EvolutionReport)->io::Result<Vec<EvolutionStrategy>> {
+    pub fn observe_confirmed(
+        &self,
+        report: &EvolutionReport,
+    ) -> io::Result<Vec<EvolutionStrategy>> {
         self.with_write_lock(|| {
             let mut data=self.load()?;data.version=1;
             let succeeded=report.completed&&report.plan_closed;
@@ -237,8 +310,9 @@ impl EvolutionMemory {
         })
     }
 
-    pub fn promoted_guidance(&self,_task_kind:TaskKind)->io::Result<Vec<String>> {
-        self.load()?;Ok(vec![])
+    pub fn promoted_guidance(&self, _task_kind: TaskKind) -> io::Result<Vec<String>> {
+        self.load()?;
+        Ok(vec![])
     }
 
     pub fn list(&self) -> io::Result<Vec<EvolutionStrategy>> {
@@ -248,7 +322,9 @@ impl EvolutionMemory {
     }
 
     fn load(&self) -> io::Result<EvolutionData> {
-        if self.path.exists()&&!self.path.is_file(){return Err(io::Error::other("memory target is not a file"));}
+        if self.path.exists() && !self.path.is_file() {
+            return Err(io::Error::other("memory target is not a file"));
+        }
         let backup = self.path.with_extension("json.bak");
         let source = if self.path.is_file() {
             Some(&self.path)
@@ -260,22 +336,28 @@ impl EvolutionMemory {
         let Some(source) = source else {
             return Ok(EvolutionData {
                 version: 1,
-                source_project:self.project.clone(),
+                source_project: self.project.clone(),
                 strategies: Vec::new(),
                 lessons: Vec::new(),
             });
         };
-        let data:EvolutionData=serde_json::from_slice(&fs::read(source)?)
+        let data: EvolutionData = serde_json::from_slice(&fs::read(source)?)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-        if self.project.is_some() && data.source_project!=self.project {
-            return Err(io::Error::new(io::ErrorKind::InvalidData,"evolution memory source does not match current project; legacy data was not adopted"));
+        if self.project.is_some() && data.source_project != self.project {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "evolution memory source does not match current project; legacy data was not adopted",
+            ));
         }
         Ok(data)
     }
 
     fn save(&self, data: &EvolutionData) -> io::Result<()> {
-        super::project_memory::reject_sensitive(data).map_err(|_|io::Error::other("sensitive memory rejected"))?;
-        if self.path.exists()&&!self.path.is_file(){return Err(io::Error::other("memory target is not a file"));}
+        super::project_memory::reject_sensitive(data)
+            .map_err(|_| io::Error::other("sensitive memory rejected"))?;
+        if self.path.exists() && !self.path.is_file() {
+            return Err(io::Error::other("memory target is not a file"));
+        }
         if let Some(parent) = self.path.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -334,7 +416,9 @@ fn update_strategy(
     strategy.updated_at = now;
     strategy.state = if strategy.failures >= REJECTION_FAILURES && strategy.successes == 0 {
         StrategyState::Rejected
-    } else {StrategyState::Candidate};
+    } else {
+        StrategyState::Candidate
+    };
 }
 
 fn base_strategy(kind: TaskKind) -> (&'static str, &'static str) {
@@ -383,10 +467,12 @@ mod tests {
         for _ in 0..2 {
             memory.observe(&report(true)).unwrap();
         }
-        assert!(memory
-            .promoted_guidance(TaskKind::Execution)
-            .unwrap()
-            .is_empty());
+        assert!(
+            memory
+                .promoted_guidance(TaskKind::Execution)
+                .unwrap()
+                .is_empty()
+        );
         memory.observe(&report(true)).unwrap();
         assert_eq!(
             memory.promoted_guidance(TaskKind::Execution).unwrap().len(),
@@ -403,10 +489,12 @@ mod tests {
         }
         let strategy = memory.list().unwrap().remove(0);
         assert_eq!(strategy.state, StrategyState::Rejected);
-        assert!(memory
-            .promoted_guidance(TaskKind::Execution)
-            .unwrap()
-            .is_empty());
+        assert!(
+            memory
+                .promoted_guidance(TaskKind::Execution)
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
@@ -437,10 +525,12 @@ mod tests {
         for _ in 0..2 {
             memory.observe(&report(false)).unwrap();
         }
-        assert!(memory
-            .promoted_guidance(TaskKind::Execution)
-            .unwrap()
-            .is_empty());
+        assert!(
+            memory
+                .promoted_guidance(TaskKind::Execution)
+                .unwrap()
+                .is_empty()
+        );
         assert_eq!(memory.list().unwrap()[0].state, StrategyState::Candidate);
     }
 
@@ -456,15 +546,29 @@ mod tests {
 
     #[test]
     fn test_distill_and_retrieve_lesson() {
-        let directory=tempdir().unwrap();let memory=EvolutionMemory::new(directory.path().join("evolution.json"));
-        let events=super::super::recovery_candidate::tests::successful_fixture(false);
-        let lesson=memory.distill_trajectory("sk-not-to-be-copied-1234567890",&events,true).unwrap();
-        assert_eq!(lesson.domain,"observed_recovery_candidate");
+        let directory = tempdir().unwrap();
+        let memory = EvolutionMemory::new(directory.path().join("evolution.json"));
+        let events = super::super::recovery_candidate::tests::successful_fixture(false);
+        let lesson = memory
+            .distill_trajectory("sk-not-to-be-copied-1234567890", &events, true)
+            .unwrap();
+        assert_eq!(lesson.domain, "observed_recovery_candidate");
         assert!(lesson.recovery_evidence.is_some());
-        assert_eq!(memory.list_lessons().unwrap().len(),1);
-        assert!(memory.retrieve_relevant_lessons("").unwrap().is_empty(),"candidate cannot become active guidance");
-        assert!(!std::fs::read_to_string(directory.path().join("evolution.json")).unwrap().contains("sk-not-to-be-copied"));
-        assert!(memory.distill_trajectory("repair",&events,false).is_none());
+        assert_eq!(memory.list_lessons().unwrap().len(), 1);
+        assert!(
+            memory.retrieve_relevant_lessons("").unwrap().is_empty(),
+            "candidate cannot become active guidance"
+        );
+        assert!(
+            !std::fs::read_to_string(directory.path().join("evolution.json"))
+                .unwrap()
+                .contains("sk-not-to-be-copied")
+        );
+        assert!(
+            memory
+                .distill_trajectory("repair", &events, false)
+                .is_none()
+        );
     }
 
     #[test]
@@ -474,7 +578,7 @@ mod tests {
         let memory = EvolutionMemory::new(path);
 
         let lesson = DistilledLesson {
-            recovery_evidence:None,
+            recovery_evidence: None,
             id: "les_elo_1".to_string(),
             domain: "mybatis".to_string(),
             trigger_scenario: "querying active users".to_string(),
@@ -487,12 +591,18 @@ mod tests {
         memory.record_lesson(lesson.clone()).unwrap();
 
         // 1. Positive reward
-        let rewarded = memory.update_lesson_feedback("les_elo_1", true).unwrap().unwrap();
+        let rewarded = memory
+            .update_lesson_feedback("les_elo_1", true)
+            .unwrap()
+            .unwrap();
         assert!((rewarded.confidence_score - 0.55).abs() < f32::EPSILON);
         assert_eq!(rewarded.usage_count, 2);
 
         // 2. Penalty
-        let penalized = memory.update_lesson_feedback("les_elo_1", false).unwrap().unwrap();
+        let penalized = memory
+            .update_lesson_feedback("les_elo_1", false)
+            .unwrap()
+            .unwrap();
         assert!((penalized.confidence_score - 0.40).abs() < f32::EPSILON);
 
         // 3. Further penalty drops below 0.40 -> automatically pruned!

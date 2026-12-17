@@ -1,26 +1,32 @@
 use axum::{
+    Json, Router,
     extract::State,
     http::HeaderMap,
     response::{IntoResponse, Response},
     routing::{get, post},
-    Json, Router,
 };
 use reqwest::StatusCode;
 use serde_json::Value;
 
+use crate::AppState;
 use crate::config::llm_settings;
+use crate::domains::model_gateway::health::{ProviderAdmission, ProviderHealthRuntime};
+use crate::domains::model_gateway::protocols::{
+    ProtocolConverter, anthropic::AnthropicConverter, gemini::GeminiConverter,
+    openai::OpenAiConverter, openai_responses::OpenAiResponsesConverter,
+    upstream::adapter_for_provider,
+};
+use crate::domains::model_gateway::routing::{
+    ModelRequirements, ModelRouteRuntime, ProviderAttemptOutcome, ProviderAttemptReceipt,
+    provider_health_key,
+};
 use crate::services::auth_validator;
 use crate::services::usage_tracker::ApiUsageRecord;
-use crate::domains::model_gateway::routing::{provider_health_key, ModelRequirements, ModelRouteRuntime, ProviderAttemptOutcome, ProviderAttemptReceipt};
-use crate::domains::model_gateway::health::{ProviderAdmission, ProviderHealthRuntime};
-use crate::domains::model_gateway::protocols::{anthropic::AnthropicConverter, gemini::GeminiConverter, openai::OpenAiConverter, openai_responses::OpenAiResponsesConverter, upstream::adapter_for_provider, ProtocolConverter};
-use crate::AppState;
 
 use std::{
     sync::{Arc, Mutex},
     time::Instant,
 };
-
 
 use super::audit::elapsed_ms;
 
@@ -93,24 +99,56 @@ impl ProviderStreamHealthGuard {
         let duration = elapsed_ms(self.started);
         match outcome {
             ProviderAttemptOutcome::Succeeded => {
-                ProviderHealthRuntime::global().finish_attempt(&self.mod_key, ProviderAttemptOutcome::Succeeded, duration);
-                ProviderHealthRuntime::global().finish_attempt(&self.acc_key, ProviderAttemptOutcome::Succeeded, duration);
+                ProviderHealthRuntime::global().finish_attempt(
+                    &self.mod_key,
+                    ProviderAttemptOutcome::Succeeded,
+                    duration,
+                );
+                ProviderHealthRuntime::global().finish_attempt(
+                    &self.acc_key,
+                    ProviderAttemptOutcome::Succeeded,
+                    duration,
+                );
             }
             ProviderAttemptOutcome::Authentication => {
-                ProviderHealthRuntime::global().finish_attempt(&self.acc_key, ProviderAttemptOutcome::Authentication, duration);
-                ProviderHealthRuntime::global().finish_attempt(&self.mod_key, ProviderAttemptOutcome::Authentication, duration);
+                ProviderHealthRuntime::global().finish_attempt(
+                    &self.acc_key,
+                    ProviderAttemptOutcome::Authentication,
+                    duration,
+                );
+                ProviderHealthRuntime::global().finish_attempt(
+                    &self.mod_key,
+                    ProviderAttemptOutcome::Authentication,
+                    duration,
+                );
             }
             ProviderAttemptOutcome::RateLimited => {
-                ProviderHealthRuntime::global().finish_attempt(&self.mod_key, ProviderAttemptOutcome::RateLimited, duration);
-                ProviderHealthRuntime::global().finish_attempt(&self.acc_key, ProviderAttemptOutcome::Succeeded, duration);
+                ProviderHealthRuntime::global().finish_attempt(
+                    &self.mod_key,
+                    ProviderAttemptOutcome::RateLimited,
+                    duration,
+                );
+                ProviderHealthRuntime::global().finish_attempt(
+                    &self.acc_key,
+                    ProviderAttemptOutcome::Succeeded,
+                    duration,
+                );
             }
             ProviderAttemptOutcome::Transient => {
-                ProviderHealthRuntime::global().finish_attempt(&self.mod_key, ProviderAttemptOutcome::Transient, duration);
+                ProviderHealthRuntime::global().finish_attempt(
+                    &self.mod_key,
+                    ProviderAttemptOutcome::Transient,
+                    duration,
+                );
                 ProviderHealthRuntime::global().cancel_attempt(&self.acc_key);
             }
             _ => {
                 ProviderHealthRuntime::global().finish_attempt(&self.mod_key, outcome, duration);
-                ProviderHealthRuntime::global().finish_attempt(&self.acc_key, ProviderAttemptOutcome::Succeeded, duration);
+                ProviderHealthRuntime::global().finish_attempt(
+                    &self.acc_key,
+                    ProviderAttemptOutcome::Succeeded,
+                    duration,
+                );
             }
         }
         self.finished = true;
@@ -159,4 +197,3 @@ pub(crate) fn stream_block_terminal_outcome(block: &str) -> Option<ProviderAttem
     }
     None
 }
-

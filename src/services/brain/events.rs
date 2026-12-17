@@ -1,3 +1,4 @@
+use crate::domains::agent_cognitive::contracts::ReflexDecision;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -43,7 +44,10 @@ pub enum SessionEvent {
     },
     UserInput(String),
     /// 用户输入附带图片（多模态）：`images` 为本地可读路径或 data URL。
-    UserInputWithImages { text: String, images: Vec<String> },
+    UserInputWithImages {
+        text: String,
+        images: Vec<String>,
+    },
     ModelThought(String),
     ContextCompacted {
         summary: String,
@@ -59,6 +63,14 @@ pub enum SessionEvent {
         result: Value,
     },
     SystemWarning(String),
+    ReflexDecisionRecorded {
+        event_type: String,
+        input_fingerprint: String,
+        #[serde(default)]
+        registry_fingerprint: String,
+        decision: ReflexDecision,
+        at: String,
+    },
     SupervisorIntervention(String),
     SteeringInjected {
         lease_id: String,
@@ -123,13 +135,19 @@ impl SessionEvent {
             Self::SystemWarning(text) => {
                 serde_json::json!({ "role": "user", "content": format!("[System Guard] {}", text) })
             }
+            Self::ReflexDecisionRecorded { decision, .. } => serde_json::json!({
+                "role": "system",
+                "content": format!("[Deterministic reflex: {} / {:?}]", decision.response_code, decision.outcome)
+            }),
             Self::SupervisorIntervention(text) => {
                 serde_json::json!({ "role": "user", "content": format!("[SUPERVISOR HIGH-PRIORITY INTERVENTION]: {}", text) })
             }
             Self::SteeringInjected { content, .. } => {
                 serde_json::json!({ "role": "user", "content": content })
             }
-            Self::MemoryPersistenceRecorded { .. } => serde_json::json!({"role":"system","content":"[memory_audit_internal]"}),
+            Self::MemoryPersistenceRecorded { .. } => {
+                serde_json::json!({"role":"system","content":"[memory_audit_internal]"})
+            }
             Self::TraceCheckpoint { .. } => {
                 serde_json::json!({ "role": "system", "content": "[trace_checkpoint_internal]" })
             }
@@ -151,7 +169,7 @@ impl SessionEvent {
                 })
             }
             Self::ToolResult { id, result } => {
-                let result=tool_result_for_model(result);
+                let result = tool_result_for_model(result);
                 serde_json::json!({
                     "role": "tool",
                     "tool_call_id": id,
@@ -163,9 +181,11 @@ impl SessionEvent {
 }
 
 /// Execution provenance is retained in the ledger, without increasing model context.
-pub(crate) fn tool_result_for_model(result:&Value)->Value {
-    let mut result=result.clone();
-    if let Some(object)=result.as_object_mut(){object.remove(super::recovery_candidate::FIELD);}
+pub(crate) fn tool_result_for_model(result: &Value) -> Value {
+    let mut result = result.clone();
+    if let Some(object) = result.as_object_mut() {
+        object.remove(super::recovery_candidate::FIELD);
+    }
     result
 }
 

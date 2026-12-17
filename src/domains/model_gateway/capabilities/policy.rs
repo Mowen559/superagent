@@ -1,7 +1,7 @@
-use std::time::Duration;
-use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use super::types::CapabilityEvidenceSource;
 use super::utils::ttl_hours_from_env;
+use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use std::time::Duration;
 
 pub const MAX_CATALOG_BYTES: usize = 2 * 1024 * 1024;
 pub const MAX_CATALOG_MODELS: usize = 256;
@@ -82,7 +82,11 @@ impl CapabilityEvidencePolicy {
         }
     }
 
-    pub(crate) fn expires_at(self, observed_at: DateTime<Utc>, source: CapabilityEvidenceSource) -> String {
+    pub(crate) fn expires_at(
+        self,
+        observed_at: DateTime<Utc>,
+        source: CapabilityEvidenceSource,
+    ) -> String {
         (observed_at + self.ttl_for(source)).to_rfc3339()
     }
 }

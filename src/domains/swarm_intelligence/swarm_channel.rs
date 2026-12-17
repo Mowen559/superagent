@@ -136,17 +136,29 @@ impl SwarmChannel {
 
         for m in &unread {
             match m.msg_type {
-                ChannelMessageType::BlockerAlert => blockers.push(format!("- [!] [{}] {}", m.sender, m.summary)),
-                ChannelMessageType::Progress => progress.push(format!("- [*] [{}] {}", m.sender, m.summary)),
-                ChannelMessageType::BrainDirective => directives.push(format!("- [>] [{}] {}", m.sender, m.summary)),
+                ChannelMessageType::BlockerAlert => {
+                    blockers.push(format!("- [!] [{}] {}", m.sender, m.summary))
+                }
+                ChannelMessageType::Progress => {
+                    progress.push(format!("- [*] [{}] {}", m.sender, m.summary))
+                }
+                ChannelMessageType::BrainDirective => {
+                    directives.push(format!("- [>] [{}] {}", m.sender, m.summary))
+                }
                 _ => others.push(format!("- [-] [{}] {}", m.sender, m.summary)),
             }
         }
 
         let mut lines = Vec::new();
-        lines.push(format!("【蜂群统一信息区最新归纳 ({} 条未读)】", unread.len()));
+        lines.push(format!(
+            "【蜂群统一信息区最新归纳 ({} 条未读)】",
+            unread.len()
+        ));
         if !blockers.is_empty() {
-            lines.push(format!("⚠️ 紧急求助/阻断 (共 {} 件，需中枢立即介入):", blockers.len()));
+            lines.push(format!(
+                "⚠️ 紧急求助/阻断 (共 {} 件，需中枢立即介入):",
+                blockers.len()
+            ));
             lines.extend(blockers);
         }
         if !progress.is_empty() {

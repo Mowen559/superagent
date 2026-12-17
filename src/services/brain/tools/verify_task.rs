@@ -1,9 +1,9 @@
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use crate::services::brain::capabilities::shell::{LocalShellProvider, ShellService};
 use crate::domains::agent_cognitive::executor::ToolExecutor;
+use crate::services::brain::capabilities::shell::{LocalShellProvider, ShellService};
 
 pub struct VerifyTaskTool {
     pub shell: Arc<LocalShellProvider>,
@@ -12,7 +12,10 @@ pub struct VerifyTaskTool {
 
 impl VerifyTaskTool {
     pub fn new(shell: Arc<LocalShellProvider>, workspace_root: PathBuf) -> Self {
-        Self { shell, workspace_root }
+        Self {
+            shell,
+            workspace_root,
+        }
     }
 
     fn extract_failure_highlights(output: &str) -> Vec<String> {
@@ -86,9 +89,18 @@ impl ToolExecutor for VerifyTaskTool {
         let cwd_str = run_dir.to_string_lossy().to_string();
 
         let output_val = self.shell.execute(command, &cwd_str, false, 90)?;
-        let exit_code = output_val.get("exit_code").and_then(|c| c.as_i64()).unwrap_or(-1);
-        let stdout = output_val.get("stdout").and_then(|s| s.as_str()).unwrap_or("");
-        let stderr = output_val.get("stderr").and_then(|s| s.as_str()).unwrap_or("");
+        let exit_code = output_val
+            .get("exit_code")
+            .and_then(|c| c.as_i64())
+            .unwrap_or(-1);
+        let stdout = output_val
+            .get("stdout")
+            .and_then(|s| s.as_str())
+            .unwrap_or("");
+        let stderr = output_val
+            .get("stderr")
+            .and_then(|s| s.as_str())
+            .unwrap_or("");
         let is_success = exit_code == 0;
 
         let full_output = format!("{}\n{}", stdout, stderr);
@@ -113,7 +125,9 @@ impl ToolExecutor for VerifyTaskTool {
                 "output_tail": full_output.lines().rev().take(20).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n")
             })
         };
-        result["__hub_original_streams"] = output_val.get("__hub_original_streams").cloned()
+        result["__hub_original_streams"] = output_val
+            .get("__hub_original_streams")
+            .cloned()
             .unwrap_or_else(|| json!({"stdout":stdout,"stderr":stderr}));
         Ok(result)
     }

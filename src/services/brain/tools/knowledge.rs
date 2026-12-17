@@ -1,6 +1,6 @@
 use crate::domains::agent_cognitive::executor::ToolExecutor;
 use crate::services::brain::knowledge_corpus::KnowledgeCorpusRuntime;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 pub struct KnowledgeSearchTool {

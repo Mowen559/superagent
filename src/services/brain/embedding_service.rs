@@ -39,7 +39,9 @@ impl FastEmbedService {
                 .unwrap_or(false);
 
         if !has_local_cache && !allow_auto_download {
-            anyhow::bail!("FastEmbed local model cache not found. Bypassing embedding to prevent network hang; fallback to lexical search.");
+            anyhow::bail!(
+                "FastEmbed local model cache not found. Bypassing embedding to prevent network hang; fallback to lexical search."
+            );
         }
 
         let mut options = InitOptions::new(EmbeddingModel::AllMiniLML6V2);

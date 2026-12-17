@@ -4,11 +4,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use serde::{Deserialize, Serialize};
+use crate::config::app_paths::AppPaths;
 use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
-use crate::config::app_paths::AppPaths;
 
 use crate::domains::model_gateway::routing::ProviderAttemptOutcome;
 
@@ -65,8 +65,7 @@ pub struct ProviderHealthRuntime {
     entries: Arc<Mutex<HashMap<String, ProviderHealthEntry>>>,
 }
 
-#[derive(Debug, Clone)]
-#[derive(Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct ProviderHealthEntry {
     circuit: ProviderCircuitState,
     consecutive_failures: u32,
@@ -102,13 +101,15 @@ impl Default for ProviderHealthRuntime {
 }
 
 impl ProviderHealthRuntime {
-    
     fn get_persistence_path() -> PathBuf {
         AppPaths::new().data_path(&["health_ledger.json"])
     }
 
     fn save_to_disk(&self) {
-        let entries = self.entries.lock().unwrap_or_else(|error| error.into_inner());
+        let entries = self
+            .entries
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         if let Ok(json) = serde_json::to_string_pretty(&*entries) {
             let path = Self::get_persistence_path();
             if let Some(parent) = path.parent() {
@@ -217,7 +218,10 @@ impl ProviderHealthRuntime {
                 let open_until = entry.open_until.unwrap_or(now);
                 if now < open_until {
                     ProviderAdmission::Rejected {
-                        retry_after_ms: open_until.signed_duration_since(now).num_milliseconds().max(0) as u64,
+                        retry_after_ms: open_until
+                            .signed_duration_since(now)
+                            .num_milliseconds()
+                            .max(0) as u64,
                     }
                 } else if entry.probe_in_flight {
                     ProviderAdmission::Rejected { retry_after_ms: 1 }
@@ -297,7 +301,11 @@ impl ProviderHealthRuntime {
         self.save_to_disk();
     }
 
-    fn snapshot_at(&self, provider_key: &str, now: DateTime<Utc>) -> Option<ProviderHealthSnapshot> {
+    fn snapshot_at(
+        &self,
+        provider_key: &str,
+        now: DateTime<Utc>,
+    ) -> Option<ProviderHealthSnapshot> {
         let entries = self
             .entries
             .lock()
@@ -308,7 +316,11 @@ impl ProviderHealthRuntime {
     }
 }
 
-fn open_circuit(entry: &mut ProviderHealthEntry, policy: &ProviderHealthPolicy, now: DateTime<Utc>) {
+fn open_circuit(
+    entry: &mut ProviderHealthEntry,
+    policy: &ProviderHealthPolicy,
+    now: DateTime<Utc>,
+) {
     entry.open_count = entry.open_count.saturating_add(1);
     let exponent = entry.open_count.saturating_sub(1).min(20);
     let multiplier = 2_u32.saturating_pow(exponent);
@@ -317,7 +329,9 @@ fn open_circuit(entry: &mut ProviderHealthEntry, policy: &ProviderHealthPolicy, 
         .saturating_mul(multiplier)
         .min(policy.max_cooldown);
     entry.circuit = ProviderCircuitState::Open;
-    entry.open_until = Some(now + chrono::Duration::from_std(cooldown).unwrap_or_else(|_| chrono::Duration::zero()));
+    entry.open_until = Some(
+        now + chrono::Duration::from_std(cooldown).unwrap_or_else(|_| chrono::Duration::zero()),
+    );
 }
 
 fn snapshot_entry(
@@ -328,7 +342,12 @@ fn snapshot_entry(
     let retry_after_ms = entry
         .open_until
         .filter(|deadline| *deadline > now)
-        .map(|deadline| deadline.signed_duration_since(now).num_milliseconds().max(0) as u64)
+        .map(|deadline| {
+            deadline
+                .signed_duration_since(now)
+                .num_milliseconds()
+                .max(0) as u64
+        })
         .unwrap_or(0);
     ProviderHealthSnapshot {
         provider_key: provider_key.to_string(),
@@ -381,7 +400,10 @@ mod tests {
         let now = Utc::now();
         for offset in 0..3 {
             assert_eq!(
-                runtime.begin_attempt_at("provider", now + chrono::Duration::milliseconds(offset as i64)),
+                runtime.begin_attempt_at(
+                    "provider",
+                    now + chrono::Duration::milliseconds(offset as i64)
+                ),
                 ProviderAdmission::Allowed
             );
             runtime.finish_attempt_at(

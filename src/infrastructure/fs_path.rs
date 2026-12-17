@@ -29,18 +29,38 @@ mod run_workspace_tests {
     #[test]
     fn baseline_origin_remains_readable_but_file_writes_stay_isolated() {
         let stage = tempfile::tempdir().unwrap();
-        let origin = stage.path().join("origin"); let workspace = stage.path().join("run/workspace");
-        std::fs::create_dir_all(origin.join(".supermemory")).unwrap(); std::fs::create_dir_all(&workspace).unwrap();
+        let origin = stage.path().join("origin");
+        let workspace = stage.path().join("run/workspace");
+        std::fs::create_dir_all(origin.join(".supermemory")).unwrap();
+        std::fs::create_dir_all(&workspace).unwrap();
         std::fs::write(origin.join("user.txt"), "user pending changes").unwrap();
-        std::fs::write(workspace.parent().unwrap().join("baseline.json"), serde_json::json!({"projectPath":origin}).to_string()).unwrap();
+        std::fs::write(
+            workspace.parent().unwrap().join("baseline.json"),
+            serde_json::json!({"projectPath":origin}).to_string(),
+        )
+        .unwrap();
         let (execution, knowledge) = run_workspace_roots(&workspace);
         assert_eq!(knowledge, origin);
         let tool = crate::services::brain::tools::fs::WriteFileTool::new(execution.clone());
-        tool.execute(serde_json::json!({"TargetFile":"result.txt","CodeContent":"isolated result"})).unwrap();
-        assert_eq!(std::fs::read_to_string(execution.join("result.txt")).unwrap(), "isolated result");
+        tool.execute(
+            serde_json::json!({"TargetFile":"result.txt","CodeContent":"isolated result"}),
+        )
+        .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(execution.join("result.txt")).unwrap(),
+            "isolated result"
+        );
         assert!(!origin.join("result.txt").exists());
-        assert_eq!(std::fs::read_to_string(origin.join("user.txt")).unwrap(), "user pending changes");
-        assert!(tool.execute(serde_json::json!({"TargetFile":origin.join("user.txt"),"CodeContent":"overwrite"})).is_err());
+        assert_eq!(
+            std::fs::read_to_string(origin.join("user.txt")).unwrap(),
+            "user pending changes"
+        );
+        assert!(
+            tool.execute(
+                serde_json::json!({"TargetFile":origin.join("user.txt"),"CodeContent":"overwrite"})
+            )
+            .is_err()
+        );
     }
 }
 

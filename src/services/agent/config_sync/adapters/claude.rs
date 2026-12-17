@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -67,7 +67,10 @@ impl CliConfigAdapter for ClaudeConfigAdapter {
             }
         }
 
-        let revision = format!("sha256:{}", crate::shared_kernel::crypto::sha256_str(&content));
+        let revision = format!(
+            "sha256:{}",
+            crate::shared_kernel::crypto::sha256_str(&content)
+        );
 
         Ok(EffectiveCliConfig {
             requested_model: requested_model.clone(),
@@ -122,8 +125,9 @@ impl CliConfigAdapter for ClaudeConfigAdapter {
             if let Value::Object(ref mut env_obj) = env_obj {
                 if let Some(p) = provider {
                     if p.is_local_proxy {
-                        let auth_token = crate::services::agent::provider_store::global_provider_store()
-                            .generate_proxy_token(&p.provider_id);
+                        let auth_token =
+                            crate::services::agent::provider_store::global_provider_store()
+                                .generate_proxy_token(&p.provider_id);
 
                         env_obj.remove("ANTHROPIC_API_KEY");
                         // Format the base_url. Claude uses anthropic API, so if the upstream is deepcloud, we point to hub_base_url/anthropic
@@ -159,7 +163,11 @@ impl CliConfigAdapter for ClaudeConfigAdapter {
         Ok(())
     }
 
-    async fn probe(&self, install: &CliInstallation, config: &EffectiveCliConfig) -> Result<ProbeResult, SyncError> {
+    async fn probe(
+        &self,
+        install: &CliInstallation,
+        config: &EffectiveCliConfig,
+    ) -> Result<ProbeResult, SyncError> {
         // Semantic validation: ensure required fields are present
         if config.effective_base_url.is_none() {
             return Ok(ProbeResult {
@@ -174,7 +182,8 @@ impl CliConfigAdapter for ClaudeConfigAdapter {
         // CLI Probe
         let cli_probe = match std::process::Command::new(&install.executable)
             .arg("--version")
-            .output() {
+            .output()
+        {
             Ok(output) if output.status.success() => "PASSED".to_string(),
             _ => "FAILED".to_string(),
         };

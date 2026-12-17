@@ -18,25 +18,25 @@ impl SemanticCompactor {
     /// but gracefully clamping to the user's soft limit if provided.
     pub fn new(model_physical_limit: usize) -> Self {
         let settings = AgentSettings::load();
-        
+
         // Dynamic Resolution: min(User Limit, Physical Limit)
         let active_limit = match settings.user_context_limit {
             Some(ul) => std::cmp::min(ul as usize, model_physical_limit),
             None => model_physical_limit,
         };
-        
+
         // Safety Buffer: Trigger compression at 80% capacity
         let trigger_threshold = (active_limit as f64 * 0.80) as usize;
-        
+
         let config = CompactionConfig {
             max_tool_output_chars: settings.max_tool_output_chars,
             preserve_recent_messages: 10, // Always preserve last 10 messages (System prompt is handled separately in logic)
             max_total_tokens_estimate: trigger_threshold,
         };
-        
+
         Self { config }
     }
-    
+
     #[cfg(test)]
     pub fn new_for_test(config: CompactionConfig) -> Self {
         Self { config }

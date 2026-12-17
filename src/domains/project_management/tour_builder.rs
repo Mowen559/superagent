@@ -107,7 +107,9 @@ impl TourBuilder {
         let (sorted_names, has_cycles) = Self::robust_toposort(&graph);
 
         let mut steps = Vec::new();
-        let mut markdown = String::from("# Codebase Guided Tour\n\nBased on dependency topology, here is the recommended reading order to understand the codebase:\n\n");
+        let mut markdown = String::from(
+            "# Codebase Guided Tour\n\nBased on dependency topology, here is the recommended reading order to understand the codebase:\n\n",
+        );
 
         if has_cycles {
             markdown.push_str("> [!NOTE]\n> Cyclic dependencies were detected and gracefully resolved via greedy edge breaking. All nodes are included below.\n\n");

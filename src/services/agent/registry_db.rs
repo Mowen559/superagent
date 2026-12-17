@@ -1,5 +1,5 @@
 use crate::config::app_paths::AppPaths;
-use rusqlite::{params, Connection, Result};
+use rusqlite::{Connection, Result, params};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Once;

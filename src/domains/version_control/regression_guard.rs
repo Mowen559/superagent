@@ -133,7 +133,8 @@ impl RegressionRollbackGuard {
     /// 添加自定义作用域白名单约束
     pub fn with_allowed_scope(mut self, allowed_scopes: Vec<String>) -> Self {
         if !allowed_scopes.is_empty() {
-            self.audit_rules.push(AuditRule::AllowedScope(allowed_scopes));
+            self.audit_rules
+                .push(AuditRule::AllowedScope(allowed_scopes));
         }
         self
     }
@@ -183,7 +184,9 @@ impl RegressionRollbackGuard {
             match rule {
                 AuditRule::ProtectedPrefix(prefix) => {
                     let norm_prefix = prefix.replace('\\', "/");
-                    if normalized.starts_with(&norm_prefix) || normalized.contains(&format!("/{}", norm_prefix)) {
+                    if normalized.starts_with(&norm_prefix)
+                        || normalized.contains(&format!("/{}", norm_prefix))
+                    {
                         return AuditVerdict::Violated {
                             path: target_path_str.to_string(),
                             rule_description: format!("【架构铁律拦截】路径包含受保护目录 '{}'！", prefix),
@@ -195,8 +198,12 @@ impl RegressionRollbackGuard {
                     if normalized.contains(pat) {
                         return AuditVerdict::Violated {
                             path: target_path_str.to_string(),
-                            rule_description: format!("【敏感路径拦截】路径命中受保护的系统/凭据模式 '{}'！", pat),
-                            suggested_action: "严禁擅自修改内部凭证、中间产物或 Git 元数据目录。".to_string(),
+                            rule_description: format!(
+                                "【敏感路径拦截】路径命中受保护的系统/凭据模式 '{}'！",
+                                pat
+                            ),
+                            suggested_action: "严禁擅自修改内部凭证、中间产物或 Git 元数据目录。"
+                                .to_string(),
                         };
                     }
                 }
@@ -246,12 +253,17 @@ impl RegressionRollbackGuard {
         let mut framework = "Unknown".to_string();
 
         // 1. Rust cargo test 匹配
-        if test_output.contains("running ") && (test_output.contains("test result: ") || test_output.contains("failures:")) {
+        if test_output.contains("running ")
+            && (test_output.contains("test result: ") || test_output.contains("failures:"))
+        {
             framework = "Cargo Test (Rust)".to_string();
             for line in test_output.lines() {
                 let trimmed = line.trim();
                 if trimmed.starts_with("test ") && trimmed.ends_with("... FAILED") {
-                    let test_name = trimmed.trim_start_matches("test ").trim_end_matches("... FAILED").trim();
+                    let test_name = trimmed
+                        .trim_start_matches("test ")
+                        .trim_end_matches("... FAILED")
+                        .trim();
                     failed_tests.push(test_name.to_string());
                 } else if trimmed.starts_with("failures:") {
                     // 后续行可能列出 failed test 名字
@@ -263,7 +275,10 @@ impl RegressionRollbackGuard {
             framework = "Maven/Gradle (Java)".to_string();
             for line in test_output.lines() {
                 let trimmed = line.trim();
-                if trimmed.contains("FAILURE!") || trimmed.contains("<<< FAILURE!") || trimmed.contains("<<< ERROR!") {
+                if trimmed.contains("FAILURE!")
+                    || trimmed.contains("<<< FAILURE!")
+                    || trimmed.contains("<<< ERROR!")
+                {
                     failed_tests.push(trimmed.to_string());
                 }
             }
@@ -416,12 +431,13 @@ mod tests {
 
     #[test]
     fn test_audit_mutation_path_blocks_common_module() {
-        let guard = RegressionRollbackGuard::new(".", "run-101")
-            .with_default_architectural_rules();
+        let guard = RegressionRollbackGuard::new(".", "run-101").with_default_architectural_rules();
 
         let verdict = guard.audit_mutation_path("common/src/main/java/common/Result.java");
         match verdict {
-            AuditVerdict::Violated { rule_description, .. } => {
+            AuditVerdict::Violated {
+                rule_description, ..
+            } => {
                 assert!(rule_description.contains("common/"));
             }
             AuditVerdict::Allowed => panic!("Should have blocked modification to common/"),
@@ -436,8 +452,7 @@ mod tests {
 
     #[test]
     fn test_audit_mutation_path_blocks_sensitive_patterns() {
-        let guard = RegressionRollbackGuard::new(".", "run-102")
-            .with_default_architectural_rules();
+        let guard = RegressionRollbackGuard::new(".", "run-102").with_default_architectural_rules();
 
         let git_verdict = guard.audit_mutation_path(".git/config");
         assert!(matches!(git_verdict, AuditVerdict::Violated { .. }));
@@ -475,7 +490,10 @@ test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured
         let report = RegressionRollbackGuard::audit_regression_from_output(output);
         assert!(report.has_regression);
         assert_eq!(report.framework, "Cargo Test (Rust)");
-        assert_eq!(report.failed_tests, vec!["payment::test_charge".to_string()]);
+        assert_eq!(
+            report.failed_tests,
+            vec!["payment::test_charge".to_string()]
+        );
     }
 
     #[test]
@@ -508,10 +526,15 @@ test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured
 
         // 篡改文件内容
         fs::write(&file_path, "{\"mode\": \"corrupted_by_ai\"}").unwrap();
-        assert_eq!(fs::read_to_string(&file_path).unwrap(), "{\"mode\": \"corrupted_by_ai\"}");
+        assert_eq!(
+            fs::read_to_string(&file_path).unwrap(),
+            "{\"mode\": \"corrupted_by_ai\"}"
+        );
 
         // 触发回滚
-        let receipt = guard.rollback_workspace("Self-healing max retries degraded").unwrap();
+        let receipt = guard
+            .rollback_workspace("Self-healing max retries degraded")
+            .unwrap();
         assert!(receipt.success);
         assert_eq!(receipt.reverted_files, vec!["config.json".to_string()]);
 

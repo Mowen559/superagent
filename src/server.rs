@@ -14,10 +14,10 @@ use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 use crate::config::app_paths::AppPaths;
 use crate::config::runtime::RuntimeConfig;
+use crate::domains::project_management::task_manager::TaskManager;
 use crate::services::brain::capabilities::certification::CertificationGatekeeper;
 use crate::services::brain::evolution_memory::EvolutionMemory;
 use crate::services::brain::tool_approval_store::ToolApprovalStore;
-use crate::domains::project_management::task_manager::TaskManager;
 use crate::services::visual_pipeline::VisualPipelineRuntime;
 use crate::services::workspace_capability::WorkspaceCapabilityRegistry;
 
@@ -99,7 +99,11 @@ async fn shutdown_signal(state: Arc<AppState>) {
     }
 
     tracing::info!("Draining in-flight tasks and operations...");
-    if let Err(e) = state.task_manager.drain_active_tasks("server shutdown", std::time::Duration::from_secs(10)).await {
+    if let Err(e) = state
+        .task_manager
+        .drain_active_tasks("server shutdown", std::time::Duration::from_secs(10))
+        .await
+    {
         tracing::error!("Failed to drain tasks cleanly: {}", e);
     } else {
         tracing::info!("In-flight tasks drained successfully.");
@@ -128,7 +132,6 @@ fn build_state() -> Arc<AppState> {
     tracing::info!("LLM settings file: {}", llm_settings_path.display());
     tracing::info!("Claude settings file: {}", claude_settings_path.display());
     tracing::info!("Persona settings file: {}", persona_settings_path.display());
-
 
     let runtime_config = RuntimeConfig::from_env(&app_paths);
     let task_manager = Arc::new(TaskManager::new(&app_paths));
@@ -192,7 +195,15 @@ fn build_router(state: Arc<AppState>) -> Router {
                 }
             },
         ))
-        .allow_credentials(true).allow_methods(vec![axum::http::Method::GET, axum::http::Method::POST, axum::http::Method::PUT, axum::http::Method::DELETE, axum::http::Method::PATCH, axum::http::Method::OPTIONS])
+        .allow_credentials(true)
+        .allow_methods(vec![
+            axum::http::Method::GET,
+            axum::http::Method::POST,
+            axum::http::Method::PUT,
+            axum::http::Method::DELETE,
+            axum::http::Method::PATCH,
+            axum::http::Method::OPTIONS,
+        ])
         .allow_headers(tower_http::cors::AllowHeaders::mirror_request());
 
     Router::new()
@@ -292,4 +303,3 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
     }
 }
-

@@ -1,5 +1,7 @@
+use crate::domains::version_control::regression_guard::{
+    RegressionAuditReport, RegressionRollbackGuard,
+};
 use serde::{Deserialize, Serialize};
-use crate::domains::version_control::regression_guard::{RegressionAuditReport, RegressionRollbackGuard};
 
 /// 验证状态凭据
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,10 +33,7 @@ pub enum GateDecision {
         max_attempts: usize,
     },
     /// 自愈重试超限，强制转为透明诊断报告交付
-    MaxRetriesDegraded {
-        attempts: usize,
-        diagnostic: String,
-    },
+    MaxRetriesDegraded { attempts: usize, diagnostic: String },
 }
 
 /// 门禁策略
@@ -66,7 +65,9 @@ impl Default for VerificationGateGuard {
 
 impl VerificationGateGuard {
     /// New acceptance input invalidates a check, not the fact of past writes.
-    pub fn invalidate_verification(&mut self) { self.latest_receipt=None; }
+    pub fn invalidate_verification(&mut self) {
+        self.latest_receipt = None;
+    }
     pub fn new(policy: VerificationPolicy, max_retries: usize) -> Self {
         Self {
             policy,
@@ -78,7 +79,6 @@ impl VerificationGateGuard {
             rejection_count: 0,
         }
     }
-
 
     pub fn is_mutation_tool(tool_name: &str) -> bool {
         matches!(
@@ -199,7 +199,9 @@ impl VerificationGateGuard {
         }
 
         // 核心检查 2：有写盘改动，但改动之后从未执行过验证
-        if self.mutation_count_since_last_verification > 0 || (self.total_mutation_count > 0 && self.latest_receipt.is_none()) {
+        if self.mutation_count_since_last_verification > 0
+            || (self.total_mutation_count > 0 && self.latest_receipt.is_none())
+        {
             return self.trigger_rejection(
                 "你修改了文件/代码，但在修改后尚未执行任何运行验证或测试！",
                 "请立即调用验证工具（如 run_command / run_spider / evaluate_codebase）运行测试脚本或验证探针，确认改动真实有效且无报错。",
@@ -237,8 +239,6 @@ impl VerificationGateGuard {
         self.rejection_count = 0;
     }
 
-
-
     pub fn rejection_count(&self) -> usize {
         self.rejection_count
     }
@@ -262,14 +262,18 @@ mod tests {
     #[test]
     fn test_mutation_requires_verification() {
         let mut gate = VerificationGateGuard::default();
-        
+
         // 模拟修改了代码文件
         gate.observe_tool_execution("write_to_file", None, true, "File written successfully");
-        
+
         // 试图草草交差
         let decision = gate.evaluate_conclusion_attempt(false);
         match decision {
-            GateDecision::RejectAndSteer { current_attempt, max_attempts, .. } => {
+            GateDecision::RejectAndSteer {
+                current_attempt,
+                max_attempts,
+                ..
+            } => {
                 assert_eq!(current_attempt, 1);
                 assert_eq!(max_attempts, 3);
             }
@@ -280,13 +284,18 @@ mod tests {
     #[test]
     fn test_verification_success_allows_passage() {
         let mut gate = VerificationGateGuard::default();
-        
+
         // 修改代码
         gate.observe_tool_execution("replace_in_file", None, true, "ok");
-        
+
         // 执行验证并成功
-        gate.observe_tool_execution("run_command", Some("cargo test".to_string()), true, "test result: ok");
-        
+        gate.observe_tool_execution(
+            "run_command",
+            Some("cargo test".to_string()),
+            true,
+            "test result: ok",
+        );
+
         let decision = gate.evaluate_conclusion_attempt(false);
         assert_eq!(decision, GateDecision::Passed);
     }
@@ -294,15 +303,23 @@ mod tests {
     #[test]
     fn test_new_mutation_invalidates_previous_verification() {
         let mut gate = VerificationGateGuard::default();
-        
+
         // 第一次修改与验证
         gate.observe_tool_execution("write_to_file", None, true, "ok");
-        gate.observe_tool_execution("run_command", Some("python test.py".to_string()), true, "ok");
-        assert_eq!(gate.evaluate_conclusion_attempt(false), GateDecision::Passed);
+        gate.observe_tool_execution(
+            "run_command",
+            Some("python test.py".to_string()),
+            true,
+            "ok",
+        );
+        assert_eq!(
+            gate.evaluate_conclusion_attempt(false),
+            GateDecision::Passed
+        );
 
         // 又进行了第二次修改，但没有再次验证
         gate.observe_tool_execution("patch_file", None, true, "ok");
-        
+
         // 再次试图交差，必须被打回！
         let decision = gate.evaluate_conclusion_attempt(false);
         match decision {
@@ -314,7 +331,7 @@ mod tests {
     #[test]
     fn test_failed_verification_blocks_passage() {
         let mut gate = VerificationGateGuard::default();
-        
+
         // 修改代码并执行测试，测试失败
         gate.observe_tool_execution("write_to_file", None, true, "ok");
         gate.observe_tool_execution(
@@ -336,7 +353,7 @@ mod tests {
     #[test]
     fn test_max_retries_degrades_gracefully() {
         let mut gate = VerificationGateGuard::new(VerificationPolicy::Strict, 2);
-        
+
         gate.observe_tool_execution("write_to_file", None, true, "ok");
         gate.observe_tool_execution("run_command", None, false, "syntax error");
 
@@ -351,7 +368,10 @@ mod tests {
         // 第 3 次超限（> 2），转为降级透明报告
         let d3 = gate.evaluate_conclusion_attempt(false);
         match d3 {
-            GateDecision::MaxRetriesDegraded { attempts, diagnostic } => {
+            GateDecision::MaxRetriesDegraded {
+                attempts,
+                diagnostic,
+            } => {
                 assert_eq!(attempts, 3);
                 assert!(diagnostic.contains("禁止假装完成"));
             }

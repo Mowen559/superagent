@@ -80,9 +80,7 @@ impl RepoMapEngine {
         let mut in_degree: HashMap<i64, usize> = HashMap::new();
 
         let edge_rows = edge_stmt
-            .query_map([], |row| {
-                Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?))
-            })
+            .query_map([], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)))
             .map_err(|e| e.to_string())?;
 
         for r in edge_rows.flatten() {
@@ -153,7 +151,11 @@ impl RepoMapEngine {
             });
         }
 
-        ranked.sort_by(|a, b| b.rank_score.partial_cmp(&a.rank_score).unwrap_or(std::cmp::Ordering::Equal));
+        ranked.sort_by(|a, b| {
+            b.rank_score
+                .partial_cmp(&a.rank_score)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
         let selected: Vec<RankedSymbol> = ranked.into_iter().take(max_symbols).collect();
 
         // 5. Group by file and format into an Aider-style Tree Map
@@ -167,7 +169,10 @@ impl RepoMapEngine {
             syms.sort_by_key(|s| s.start_line);
             out.push_str(&format!("📄 `{}`:\n", file));
             for sym in syms {
-                out.push_str(&format!("  │  L{}: {} `{}`\n", sym.start_line, sym.label, sym.name));
+                out.push_str(&format!(
+                    "  │  L{}: {} `{}`\n",
+                    sym.start_line, sym.label, sym.name
+                ));
             }
         }
 

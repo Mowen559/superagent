@@ -6,7 +6,7 @@
 use crate::domains::agent_cognitive::executor::ToolExecutor;
 use lazy_static::lazy_static;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -224,7 +224,11 @@ mod tests {
             }
         })];
 
-        let count = registry.register_service_tools("engine-service", "http://127.0.0.1:8080/invoke", tools);
+        let count = registry.register_service_tools(
+            "engine-service",
+            "http://127.0.0.1:8080/invoke",
+            tools,
+        );
         assert_eq!(count, 1);
 
         let list = registry.get_all_tools();

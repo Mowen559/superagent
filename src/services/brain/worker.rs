@@ -6,7 +6,7 @@ pub async fn run_worker(
     tool_policy: Option<String>,
     image_paths: Vec<String>,
     thinking_level: Option<String>,
-) {
+) -> Result<(), String> {
     if let Some(ref level) = thinking_level {
         unsafe {
             std::env::set_var("HUB_THINKING_LEVEL", level);
@@ -47,34 +47,32 @@ pub async fn run_worker(
             std::env::set_var("HUB_AGENT_SESSION_ID", new_session_id);
         }
     }
-    use crate::services::brain::capabilities::shell::LocalShellProvider;
     use crate::domains::agent_cognitive::executor::AgentLoop;
+    use crate::services::brain::capabilities::shell::LocalShellProvider;
+    use crate::services::brain::tools::benchmark_tool::GoldenBenchmarkTool;
+    use crate::services::brain::tools::checkpoint::{CreateCheckpointTool, RevertToCheckpointTool};
     use crate::services::brain::tools::fs::{
         FindByNameTool, GrepSearchTool, ListDirectoryTool, MultiReplaceTool, ReadFileTool,
         ReplaceInFileTool, ViewOutlineTool, WriteFileTool,
     };
+    use crate::services::brain::tools::hermes::HermesTool;
+    use crate::services::brain::tools::impact_radar::ImpactRadarTool;
     use crate::services::brain::tools::interaction::AskUserTool;
     use crate::services::brain::tools::lsp_tool::LspTool;
     use crate::services::brain::tools::manage_process::ManageProcessTool;
     use crate::services::brain::tools::native_graph::NativeSearchGraphTool;
+    use crate::services::brain::tools::native_harness::NativeHarnessTool;
     use crate::services::brain::tools::native_memory::NativeMemoryTool;
+    use crate::services::brain::tools::openclaw::OpenclawTool;
+    use crate::services::brain::tools::project_index_tool::ProjectIndexTool;
     use crate::services::brain::tools::reload_plugins::ReloadPluginsTool;
     use crate::services::brain::tools::shadow_git_tool::ShadowGitTool;
     use crate::services::brain::tools::shell::RunCommandTool;
     use crate::services::brain::tools::skill_tool::SkillTool;
-    use crate::services::brain::tools::checkpoint::{
-        CreateCheckpointTool, RevertToCheckpointTool,
-    };
-    use crate::services::brain::tools::impact_radar::ImpactRadarTool;
-    use crate::services::brain::tools::benchmark_tool::GoldenBenchmarkTool;
     use crate::services::brain::tools::synthesize_tool::SynthesizeTool;
     use crate::services::brain::tools::todo::ManageTaskTool;
     use crate::services::brain::tools::tool_result::ReadToolResultTool;
     use crate::services::brain::tools::web::WebFetchTool;
-    use crate::services::brain::tools::project_index_tool::ProjectIndexTool;
-    use crate::services::brain::tools::openclaw::OpenclawTool;
-    use crate::services::brain::tools::hermes::HermesTool;
-    use crate::services::brain::tools::native_harness::NativeHarnessTool;
     use std::sync::Arc;
 
     let app_paths = crate::config::app_paths::AppPaths::new();
@@ -87,7 +85,8 @@ pub async fn run_worker(
     let cwd_path = project.map(std::path::PathBuf::from).unwrap_or_else(|| {
         std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))
     });
-    let (effective_root, resolved_project_path) = crate::infrastructure::fs_path::run_workspace_roots(&cwd_path);
+    let (effective_root, resolved_project_path) =
+        crate::infrastructure::fs_path::run_workspace_roots(&cwd_path);
     let project_path_str = resolved_project_path.to_string_lossy().to_string();
 
     // 潜意识唤醒：从 SuperMemory 检索与当前 Prompt 最相关的项目规范与历史经验
@@ -127,17 +126,45 @@ pub async fn run_worker(
         full_system_prompt.push('\n');
     }
     // 动态技能侦测与挂载 (Proactive Domain Skill Scouting & Mounting)
-    let matched_skills = crate::domains::agent_cognitive::capability_scout::CapabilityScout::scout_and_match_skills(prompt, &cwd_path);
-    full_system_prompt.push_str(&crate::domains::agent_cognitive::capability_scout::CapabilityScout::render_task_skills(
-        prompt, &matched_skills, true));
+    let matched_skills =
+        crate::domains::agent_cognitive::capability_scout::CapabilityScout::scout_and_match_skills(
+            prompt, &cwd_path,
+        );
+    full_system_prompt.push_str(
+        &crate::domains::agent_cognitive::capability_scout::CapabilityScout::render_task_skills(
+            prompt,
+            &matched_skills,
+            true,
+        ),
+    );
     for skill in &matched_skills {
-        eprintln!("[Skill Scout] {} '{}' (score: {:.1})",
-            if skill.explicitly_named(prompt) { "Explicit" } else { "Recommended" }, skill.name, skill.score);
+        eprintln!(
+            "[Skill Scout] {} '{}' (score: {:.1})",
+            if skill.explicitly_named(prompt) {
+                "Explicit"
+            } else {
+                "Recommended"
+            },
+            skill.name,
+            skill.score
+        );
     }
 
-    let mut agent = AgentLoop::with_workspace_model(&full_system_prompt, effective_root.clone(), model.as_deref());
+    let mut agent = AgentLoop::with_workspace_model(
+        &full_system_prompt,
+        effective_root.clone(),
+        model.as_deref(),
+    );
+    if let Err(error) = agent.enable_cognitive_process() {
+        eprintln!("[CognitiveUnavailable] {error}");
+        return Err(error);
+    }
     agent.emit_jsonl = true;
-    crate::services::brain::native_capabilities::register(&mut agent,&effective_root,model.as_deref());
+    crate::services::brain::native_capabilities::register(
+        &mut agent,
+        &effective_root,
+        model.as_deref(),
+    );
 
     // 注册核心能力与工具箱 (Fully Armed Superagent Toolset)
     let provider = Arc::new(LocalShellProvider);
@@ -156,7 +183,9 @@ pub async fn run_worker(
     agent.register_tool(Box::new(GrepSearchTool::new(effective_root.clone())));
     agent.register_tool(Box::new(ShadowGitTool));
     agent.register_tool(Box::new(WebFetchTool));
-    agent.register_tool(Box::new(NativeSearchGraphTool::new(resolved_project_path.clone())));
+    agent.register_tool(Box::new(NativeSearchGraphTool::new(
+        resolved_project_path.clone(),
+    )));
     agent.register_tool(Box::new(ProjectIndexTool::new(effective_root.clone())));
     agent.register_tool(Box::new(NativeMemoryTool::new(effective_root.clone())));
     agent.register_tool(Box::new(ManageTaskTool::new(effective_root.clone())));
@@ -168,7 +197,9 @@ pub async fn run_worker(
     agent.register_tool(Box::new(SkillTool::new(effective_root.clone())));
     agent.register_tool(Box::new(ReloadPluginsTool::new(agent.get_tools_ref())));
     agent.register_tool(Box::new(CreateCheckpointTool::new(effective_root.clone())));
-    agent.register_tool(Box::new(RevertToCheckpointTool::new(effective_root.clone())));
+    agent.register_tool(Box::new(RevertToCheckpointTool::new(
+        effective_root.clone(),
+    )));
     agent.register_tool(Box::new(
         crate::services::brain::tools::checkpoint::ListCheckpointsTool::new(effective_root.clone()),
     ));
@@ -193,9 +224,16 @@ pub async fn run_worker(
             effective_root.clone(),
         ),
     ));
-    agent.register_tool(Box::new(crate::services::brain::tools::code_review::CodeReviewTool::new(effective_root.clone())));
+    agent.register_tool(Box::new(
+        crate::services::brain::tools::code_review::CodeReviewTool::new(effective_root.clone()),
+    ));
     agent.register_tool(Box::new(OpenclawTool));
-    agent.register_tool(Box::new(HermesTool::new(crate::services::brain::evolution_memory::EvolutionMemory::for_project(&runtime_config,&effective_root))));
+    agent.register_tool(Box::new(HermesTool::new(
+        crate::services::brain::evolution_memory::EvolutionMemory::for_project(
+            &runtime_config,
+            &effective_root,
+        ),
+    )));
     agent.register_tool(Box::new(NativeHarnessTool));
     agent.register_tool(Box::new(
         crate::services::brain::tools::self_persona_tool::UpdateSelfPersonaTool::new(
@@ -205,20 +243,26 @@ pub async fn run_worker(
 
     // 自动扫描与装载动态插件与 MCP 工具
 
-    agent.plugin_registry.load_dynamic_plugins_from(&effective_root);
+    agent
+        .plugin_registry
+        .load_dynamic_plugins_from(&effective_root);
 
     crate::services::brain::subagent_runtime::register_tools(&mut agent, model.as_deref());
 
-    agent.register_tool(Box::new(ReadToolResultTool::from_shared(agent.tool_result_store())));
+    agent.register_tool(Box::new(ReadToolResultTool::from_shared(
+        agent.tool_result_store(),
+    )));
 
     // 启动后台 Stdin 异步消息循环，打通与 Hub 主进程的双向交互（支持 AskUser 回复与动态干预）
     let interaction_runtime = agent.interaction_runtime.clone();
     let steering_queue = agent.steering_queue.clone();
-    let subagents = agent.ctx.resolve::<crate::services::brain::subagent_runtime::SubagentRuntime>("subagent_runtime");
+    let subagents = agent
+        .ctx
+        .resolve::<crate::services::brain::subagent_runtime::SubagentRuntime>("subagent_runtime");
     let stdin_handle = tokio::spawn(async move {
-        use tokio::io::{AsyncBufReadExt, BufReader};
         use crate::services::brain::ipc::IpcMessage;
         use crate::services::brain::steering_queue::SteeringSource;
+        use tokio::io::{AsyncBufReadExt, BufReader};
 
         let stdin = tokio::io::stdin();
         let mut reader = BufReader::new(stdin);
@@ -230,7 +274,9 @@ pub async fn run_worker(
             if let Ok(msg) = serde_json::from_str::<IpcMessage>(&line) {
                 match msg {
                     IpcMessage::SubagentControl(control) => {
-                        if let Some(runtime) = &subagents { runtime.handle_control(control); }
+                        if let Some(runtime) = &subagents {
+                            runtime.handle_control(control);
+                        }
                     }
                     IpcMessage::UserResponse {
                         request_id,
@@ -239,11 +285,8 @@ pub async fn run_worker(
                         let _ = interaction_runtime.deliver_response(&request_id, &response);
                     }
                     IpcMessage::Intervene(instruction) => {
-                        let _ = steering_queue.enqueue(
-                            SteeringSource::Supervisor,
-                            &instruction,
-                            None,
-                        );
+                        let _ =
+                            steering_queue.enqueue(SteeringSource::Supervisor, &instruction, None);
                     }
                     _ => {}
                 }
@@ -252,17 +295,27 @@ pub async fn run_worker(
         }
     });
 
-    let heartbeat = std::env::var("HUB_PARENT_RUN_ID").ok().map(|_|tokio::spawn(async {
-        loop {tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-            crate::services::brain::ipc::send_to_hub(crate::services::brain::ipc::IpcMessage::Heartbeat);
-        }
-    }));
-    let run_res = agent.run_with_images(prompt, load_image_data_urls(&image_paths)).await;
-    if let Some(heartbeat)=heartbeat{heartbeat.abort();let _=heartbeat.await;}
+    let heartbeat = std::env::var("HUB_PARENT_RUN_ID").ok().map(|_| {
+        tokio::spawn(async {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+                crate::services::brain::ipc::send_to_hub(
+                    crate::services::brain::ipc::IpcMessage::Heartbeat,
+                );
+            }
+        })
+    });
+    let run_res = agent
+        .run_with_images(prompt, load_image_data_urls(&image_paths))
+        .await;
+    if let Some(heartbeat) = heartbeat {
+        heartbeat.abort();
+        let _ = heartbeat.await;
+    }
     stdin_handle.abort();
 
     // Automatic memory decisions have already been finalized and audited by AgentLoop.
-    let allow_auto_persistence=agent.automatic_memory_allowed();
+    let allow_auto_persistence = agent.automatic_memory_allowed();
 
     // 自动技能结晶飞轮 (Auto-Skill Crystallization Flywheel)
     if run_res.is_ok() && allow_auto_persistence {
@@ -300,6 +353,7 @@ pub async fn run_worker(
     }
     use std::io::Write;
     let _ = std::io::stdout().flush();
+    Ok(())
 }
 
 /// 将落盘图片读取为 data URL（worker 侧一次性内联，投影阶段零 IO）。
@@ -380,7 +434,10 @@ mod tests {
             "严禁以客服式",
             "要求用户做选择题",
         ] {
-            assert!(!prompt.contains(forbidden), "unexpected term '{forbidden}' in worker prompt");
+            assert!(
+                !prompt.contains(forbidden),
+                "unexpected term '{forbidden}' in worker prompt"
+            );
         }
     }
 }

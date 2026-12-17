@@ -24,12 +24,11 @@ use futures::stream::{self, Stream, StreamExt};
 use serde::Deserialize;
 use serde_json::json;
 
+use crate::AppState;
 use crate::models::task::TaskStatus;
 use crate::services::agent::{
-    self, types::SyncConfigPayload, AgentKind, AgentMessage, ExecOptions,
+    self, AgentKind, AgentMessage, ExecOptions, types::SyncConfigPayload,
 };
-use crate::AppState;
-
 
 use super::*;
 
@@ -79,7 +78,7 @@ pub(crate) async fn interact_with_task(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "action must be respond or steer" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     if state.task_manager.send_control(&task_id, control) {

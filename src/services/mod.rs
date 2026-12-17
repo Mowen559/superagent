@@ -1,17 +1,16 @@
 pub mod agent;
 pub mod analysis_service;
-pub mod indexer_paths;
 pub mod brain;
 pub mod claude_cli;
 pub mod cost_calculator;
 pub mod file_service;
+pub mod indexer_paths;
 pub mod language_rules;
 pub mod progress;
 pub mod project_context;
 pub mod supermemory_store;
 pub mod visual_pipeline;
 pub use snow_ui_selector as ui_selector;
-
 
 pub mod auth_validator;
 pub mod cli_auth;
@@ -25,6 +24,6 @@ pub mod keyring_auth;
 pub mod subscription;
 pub mod usage_tracker;
 
-pub mod openclaw_adapter;
 pub mod language_lesson;
+pub mod openclaw_adapter;
 pub mod pipeline_filter;

@@ -4,7 +4,7 @@
 
 use crate::domains::agent_cognitive::executor::ToolExecutor;
 use crate::services::brain::tools::dynamic_tool::scan_dynamic_tools;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -111,9 +111,11 @@ mod tests {
         let reloaded_tools = reload_result["reloaded_tools"]
             .as_array()
             .expect("reloaded_tools should be array");
-        assert!(reloaded_tools
-            .iter()
-            .any(|t| t.as_str() == Some("dynamic_greet")));
+        assert!(
+            reloaded_tools
+                .iter()
+                .any(|t| t.as_str() == Some("dynamic_greet"))
+        );
 
         // 2. 从内存工具池中获取 dynamic_greet 并执行
         let lock = tools.lock().unwrap();

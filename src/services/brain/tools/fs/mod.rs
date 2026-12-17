@@ -19,8 +19,6 @@ pub use diagnostics::{
     analyze_symbol_impact_radar, collect_file_diagnostics, format_arch_advisories,
     record_shadow_backup,
 };
-pub use read_tools::{
-    extract_symbol_outline, ListDirectoryTool, ReadFileTool, ViewOutlineTool,
-};
+pub use read_tools::{ListDirectoryTool, ReadFileTool, ViewOutlineTool, extract_symbol_outline};
 pub use search_tools::{AstGrepTool, FindByNameTool, GrepSearchTool};
 pub use write_tools::{MultiReplaceTool, ReplaceInFileTool, WriteFileTool};

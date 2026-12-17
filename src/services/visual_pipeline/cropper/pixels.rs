@@ -10,13 +10,19 @@ pub fn clip_rect(rect: [i32; 4], width: u32, height: u32) -> Option<[usize; 4]> 
 }
 
 fn byte_len(width: u32, height: u32) -> Result<usize, &'static str> {
-    (width as usize).checked_mul(height as usize)
-        .and_then(|size| size.checked_mul(4)).ok_or("frame size overflow")
+    (width as usize)
+        .checked_mul(height as usize)
+        .and_then(|size| size.checked_mul(4))
+        .ok_or("frame size overflow")
 }
 
 pub fn paint_snapshot(
-    target: &mut [u8], original: &[u8], dimmed: &[u8],
-    width: u32, height: u32, selection: Option<[i32; 4]>,
+    target: &mut [u8],
+    original: &[u8],
+    dimmed: &[u8],
+    width: u32,
+    height: u32,
+    selection: Option<[i32; 4]>,
 ) -> Result<(), &'static str> {
     let size = byte_len(width, height)?;
     if target.len() != size || original.len() != size || dimmed.len() != size {
@@ -35,12 +41,16 @@ pub fn paint_snapshot(
 }
 
 pub fn crop_rgba(
-    bgra: &[u8], width: u32, height: u32, selection: [i32; 4],
+    bgra: &[u8],
+    width: u32,
+    height: u32,
+    selection: [i32; 4],
 ) -> Result<Vec<u8>, &'static str> {
     if bgra.len() != byte_len(width, height)? {
         return Err("frame buffer size mismatch");
     }
-    let [left, top, right, bottom] = clip_rect(selection, width, height).ok_or("empty selection")?;
+    let [left, top, right, bottom] =
+        clip_rect(selection, width, height).ok_or("empty selection")?;
     let mut rgba = Vec::with_capacity((right - left) * (bottom - top) * 4);
     for y in top..bottom {
         let start = (y * width as usize + left) * 4;
@@ -58,7 +68,9 @@ mod tests {
     use super::*;
 
     fn source() -> Vec<u8> {
-        (0..8).flat_map(|y| (0..8).flat_map(move |x| [x, y, 100, 255])).collect()
+        (0..8)
+            .flat_map(|y| (0..8).flat_map(move |x| [x, y, 100, 255]))
+            .collect()
     }
 
     #[test]
@@ -72,7 +84,9 @@ mod tests {
                 let offset = (y * 8 + x) * 4;
                 let expected = if (2..5).contains(&x) && (1..3).contains(&y) {
                     &original[offset..offset + 4]
-                } else { &dimmed[offset..offset + 4] };
+                } else {
+                    &dimmed[offset..offset + 4]
+                };
                 assert_eq!(&preview[offset..offset + 4], expected);
             }
         }
@@ -80,15 +94,21 @@ mod tests {
 
     #[test]
     fn png_crop_matches_the_bright_preview_without_red_blue_swap() {
-        assert_eq!(crop_rgba(&source(), 8, 8, [2, 1, 4, 3]).unwrap(),
-            vec![100, 1, 2, 255, 100, 1, 3, 255, 100, 2, 2, 255, 100, 2, 3, 255]);
+        assert_eq!(
+            crop_rgba(&source(), 8, 8, [2, 1, 4, 3]).unwrap(),
+            vec![
+                100, 1, 2, 255, 100, 1, 3, 255, 100, 2, 2, 255, 100, 2, 3, 255
+            ]
+        );
     }
 
     #[test]
     fn dragging_outside_frame_clips_instead_of_reading_invalid_memory() {
         assert_eq!(clip_rect([-20, -10, 2, 1], 8, 8), Some([0, 0, 2, 1]));
-        assert_eq!(crop_rgba(&source(), 8, 8, [-20, -10, 2, 1]).unwrap(),
-            vec![100, 0, 0, 255, 100, 0, 1, 255]);
+        assert_eq!(
+            crop_rgba(&source(), 8, 8, [-20, -10, 2, 1]).unwrap(),
+            vec![100, 0, 0, 255, 100, 0, 1, 255]
+        );
         assert_eq!(clip_rect([8, 8, 12, 12], 8, 8), None);
         assert_eq!(clip_rect([4, 4, 4, 7], 8, 8), None);
     }

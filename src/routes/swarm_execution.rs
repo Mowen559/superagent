@@ -28,7 +28,10 @@ pub fn router() -> Router<Arc<AppState>> {
             "/api/swarm/runs/{task_id}/children/{child_id}/cancel",
             post(cancel_child),
         )
-        .route("/api/swarm/runs/{task_id}/children/{child_id}/retry",post(retry_child))
+        .route(
+            "/api/swarm/runs/{task_id}/children/{child_id}/retry",
+            post(retry_child),
+        )
         .route(
             "/api/swarm/runs/{task_id}/children/{child_id}/changes",
             post(collect_child),
@@ -292,12 +295,38 @@ async fn cancel_child(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RetryRequest {}
-async fn retry_child(State(state):State<Arc<AppState>>,Path((id,child)):Path<(String,String)>,Json(_body):Json<RetryRequest>)->Response {
-    let task=match managed_parent(&state,&id){Ok(t)=>t,Err(e)=>return e};
-    if let Err(e)=active_parent(&state,&task){return e;}
-    let view=projection(&state,&task);
-    if !view["children"].as_array().is_some_and(|list|list.iter().any(|s|s["handle"]["subagentId"]==child)) {return failure(StatusCode::NOT_FOUND,"child_not_found","predecessor not owned by this parent Run");}
-    queued(&state,&id,TaskControl::Subagent(SubagentControl::Retry{parent_run_id:view["parent"]["parentRunId"].as_str().unwrap().into(),subagent_id:child.clone()}),&format!("retry:{child}"))
+async fn retry_child(
+    State(state): State<Arc<AppState>>,
+    Path((id, child)): Path<(String, String)>,
+    Json(_body): Json<RetryRequest>,
+) -> Response {
+    let task = match managed_parent(&state, &id) {
+        Ok(t) => t,
+        Err(e) => return e,
+    };
+    if let Err(e) = active_parent(&state, &task) {
+        return e;
+    }
+    let view = projection(&state, &task);
+    if !view["children"]
+        .as_array()
+        .is_some_and(|list| list.iter().any(|s| s["handle"]["subagentId"] == child))
+    {
+        return failure(
+            StatusCode::NOT_FOUND,
+            "child_not_found",
+            "predecessor not owned by this parent Run",
+        );
+    }
+    queued(
+        &state,
+        &id,
+        TaskControl::Subagent(SubagentControl::Retry {
+            parent_run_id: view["parent"]["parentRunId"].as_str().unwrap().into(),
+            subagent_id: child.clone(),
+        }),
+        &format!("retry:{child}"),
+    )
 }
 
 #[derive(Deserialize)]
@@ -552,12 +581,44 @@ mod tests {
             matches!(rx.try_recv().unwrap(),TaskControl::Subagent(SubagentControl::Cancel{subagent_id,..}) if subagent_id=="owned")
         );
         assert!(rx.try_recv().is_err());
-        assert_eq!(call(state.clone(),"POST",&format!("{url}/foreign/retry"),Some(json!({}))).await.0,StatusCode::NOT_FOUND);
-        assert!(call(state.clone(),"POST",&format!("{url}/owned/retry"),Some(json!({"prompt":"override task"}))).await.0.is_client_error());
-        assert!(rx.try_recv().is_err(),"invalid retry may not enqueue a control");
-        let (status,body)=call(state.clone(),"POST",&format!("{url}/owned/retry"),Some(json!({}))).await;
-        assert_eq!(status,StatusCode::ACCEPTED);assert_eq!(body["executionStarted"],false);
-        assert!(matches!(rx.try_recv().unwrap(),TaskControl::Subagent(SubagentControl::Retry{subagent_id,..}) if subagent_id=="owned"));
+        assert_eq!(
+            call(
+                state.clone(),
+                "POST",
+                &format!("{url}/foreign/retry"),
+                Some(json!({}))
+            )
+            .await
+            .0,
+            StatusCode::NOT_FOUND
+        );
+        assert!(
+            call(
+                state.clone(),
+                "POST",
+                &format!("{url}/owned/retry"),
+                Some(json!({"prompt":"override task"}))
+            )
+            .await
+            .0
+            .is_client_error()
+        );
+        assert!(
+            rx.try_recv().is_err(),
+            "invalid retry may not enqueue a control"
+        );
+        let (status, body) = call(
+            state.clone(),
+            "POST",
+            &format!("{url}/owned/retry"),
+            Some(json!({})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        assert_eq!(body["executionStarted"], false);
+        assert!(
+            matches!(rx.try_recv().unwrap(),TaskControl::Subagent(SubagentControl::Retry{subagent_id,..}) if subagent_id=="owned")
+        );
     }
 
     #[tokio::test]

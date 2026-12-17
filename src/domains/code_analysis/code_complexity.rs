@@ -4,8 +4,8 @@
 //! Analyzes cyclomatic complexity, cognitive complexity, loop nesting depth,
 //! linear scans in loops (hidden O(N^2) risks), allocations in loops, and recursive calls.
 
-use serde::{Deserialize, Serialize};
 use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -33,7 +33,11 @@ pub struct ComplexityAnalyzer;
 
 impl ComplexityAnalyzer {
     /// Analyzes the raw source code of a single function or method
-    pub fn analyze_function_source(name: &str, file_path: &str, source: &str) -> FunctionComplexity {
+    pub fn analyze_function_source(
+        name: &str,
+        file_path: &str,
+        source: &str,
+    ) -> FunctionComplexity {
         let mut cyclomatic = 1;
         let mut cognitive = 0;
         let mut current_depth = 0;
@@ -115,7 +119,11 @@ impl ComplexityAnalyzer {
             // Check recursion
             if !clean_name.is_empty() && trimmed.contains(&format!("{}(", clean_name)) {
                 // Ignore function header line itself
-                if !trimmed.starts_with("fn ") && !trimmed.starts_with("pub fn ") && !trimmed.starts_with("def ") && !trimmed.starts_with("function ") {
+                if !trimmed.starts_with("fn ")
+                    && !trimmed.starts_with("pub fn ")
+                    && !trimmed.starts_with("def ")
+                    && !trimmed.starts_with("function ")
+                {
                     is_recursive = true;
                 }
             }
@@ -174,7 +182,10 @@ impl ComplexityAnalyzer {
     }
 
     /// Evaluates functions indexed in graph database
-    pub fn analyze_project_complexity(db_path: &str, limit: usize) -> Result<ComplexityReport, String> {
+    pub fn analyze_project_complexity(
+        db_path: &str,
+        limit: usize,
+    ) -> Result<ComplexityReport, String> {
         let p = Path::new(db_path);
         if !p.exists() {
             return Ok(ComplexityReport {
@@ -188,18 +199,21 @@ impl ComplexityAnalyzer {
         let conn = Connection::open_with_flags(
             p,
             rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        ).map_err(|e| e.to_string())?;
+        )
+        .map_err(|e| e.to_string())?;
 
         let mut stmt = conn.prepare(
             "SELECT name, file_path, properties FROM nodes WHERE label IN ('Function', 'Method') LIMIT ?1"
         ).map_err(|e| e.to_string())?;
 
-        let rows = stmt.query_map(rusqlite::params![(limit * 3) as i64], |r| {
-            let name: String = r.get(0)?;
-            let file_path: String = r.get(1)?;
-            let props: Option<String> = r.get(2).ok();
-            Ok((name, file_path, props.unwrap_or_default()))
-        }).map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(rusqlite::params![(limit * 3) as i64], |r| {
+                let name: String = r.get(0)?;
+                let file_path: String = r.get(1)?;
+                let props: Option<String> = r.get(2).ok();
+                Ok((name, file_path, props.unwrap_or_default()))
+            })
+            .map_err(|e| e.to_string())?;
 
         let mut analyzed = Vec::new();
         for item in rows.flatten() {

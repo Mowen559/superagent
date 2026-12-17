@@ -1,14 +1,14 @@
 //! 运行时蜂群桥接层：把 `ruflo_adapter` 蜂群路由与 `TaskManager` / `SubagentRuntime` 真实执行面打通。
 use std::collections::BTreeMap;
 
-use axum::{http::StatusCode, Json};
-use serde_json::{json, Value};
+use axum::{Json, http::StatusCode};
+use serde_json::{Value, json};
 
+use crate::AppState;
 use crate::domains::project_management::task_manager::TaskControl;
 use crate::models::task::{Task, TaskStatus};
 use crate::services::agent::AgentMessage;
 use crate::services::brain::subagent_runtime::SubagentControl;
-use crate::AppState;
 
 pub struct LiveSwarmProjection {
     pub active_parents: Vec<String>,
@@ -67,10 +67,7 @@ pub fn collect_live_swarm(state: &AppState) -> LiveSwarmProjection {
         .into_iter()
         .filter(|t| {
             t.task_type == "agent"
-                && t.payload
-                    .as_ref()
-                    .and_then(|p| p["agent"].as_str())
-                    == Some("superagent")
+                && t.payload.as_ref().and_then(|p| p["agent"].as_str()) == Some("superagent")
         })
         .take(12)
     {
@@ -129,10 +126,7 @@ pub fn find_active_bound_parent(
             .filter(|t| {
                 t.status == TaskStatus::Running
                     && t.task_type == "agent"
-                    && t.payload
-                        .as_ref()
-                        .and_then(|p| p["agent"].as_str())
-                        == Some("superagent")
+                    && t.payload.as_ref().and_then(|p| p["agent"].as_str()) == Some("superagent")
             })
             .collect()
     };
@@ -244,11 +238,7 @@ pub fn shutdown_bridge_runs(state: &AppState) -> (StatusCode, Json<Value>) {
     for task in state.task_manager.list_tasks() {
         if !task.status.is_terminal()
             && task.task_type == "agent"
-            && task
-                .payload
-                .as_ref()
-                .and_then(|p| p["agent"].as_str())
-                == Some("superagent")
+            && task.payload.as_ref().and_then(|p| p["agent"].as_str()) == Some("superagent")
             && state.task_manager.cancel_task(&task.id)
         {
             cancelled += 1;

@@ -1,7 +1,7 @@
 //! MCP (Model Context Protocol) 工具清单与输入 Schema 定义
 //! 从 `mcp_server.rs` 抽离 340 行静态协议声明，实现协议契约与分发逻辑分离。
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// 返回 Hub 作为 MCP Server 暴露的全部工具 Schema 列表
 pub fn build_tools_list_response() -> Value {

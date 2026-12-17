@@ -1,6 +1,6 @@
 use crate::services::usage_tracker::{self, DailyUsage, UsageLog};
 use axum::extract::Query;
-use axum::{routing::get, Json, Router};
+use axum::{Json, Router, routing::get};
 use serde::Deserialize;
 
 #[derive(Deserialize)]

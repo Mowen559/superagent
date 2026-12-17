@@ -60,35 +60,125 @@ pub struct DynamicIntentEngine;
 
 /// Current authorization phase, separated from proposed future actions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CurrentRequestStage { Execution, ProposalOnly, InvestigationOnly }
+pub enum CurrentRequestStage {
+    Execution,
+    ProposalOnly,
+    InvestigationOnly,
+}
 
 impl CurrentRequestStage {
     pub fn classify(prompt: &str) -> Self {
-        let quoted = regex::Regex::new(r#"(?s)```.*?(?:```|$)|“[^”]*”|「[^」]*」|"[^"\n]*"|(?:^|[ \t(])'[^'\n]*'"#).unwrap();
+        let quoted = regex::Regex::new(
+            r#"(?s)```.*?(?:```|$)|“[^”]*”|「[^」]*」|"[^"\n]*"|(?:^|[ \t(])'[^'\n]*'"#,
+        )
+        .unwrap();
         let normalized = quoted.replace_all(prompt, " ").to_lowercase();
         // A trailing, unqualified no-change instruction governs the current
         // task. Exact clause boundaries avoid treating "don't change file B"
         // as a ban on an otherwise authorized edit to file A.
         let no_changes = regex::Regex::new(r"(?:^|[，,。.;；\n])\s*(?:请|先)?(?:不要|禁止|别)(?:修改|改动)(?:任何)?(?:文件|代码)\s*[。.!！]*\s*$").unwrap();
-        if no_changes.is_match(&normalized) { return Self::InvestigationOnly; }
+        if no_changes.is_match(&normalized) {
+            return Self::InvestigationOnly;
+        }
         let mut prefix = normalized.trim_start();
         for _ in 0..3 {
-            if let Some(rest) = ["这次", "本轮", "please ", "请你", "请", "帮我"].iter().find_map(|p| prefix.strip_prefix(p)) {
+            if let Some(rest) = ["这次", "本轮", "please ", "请你", "请", "帮我"]
+                .iter()
+                .find_map(|p| prefix.strip_prefix(p))
+            {
                 prefix = rest.trim_start_matches([' ', ':', '：']);
-            } else { break; }
+            } else {
+                break;
+            }
         }
-        if ["只做规划","只给方案","只要方案","只制定计划","仅做规划","planning only","plan only","proposal only"]
-            .iter().any(|p| prefix.starts_with(p)) { return Self::ProposalOnly; }
-        if ["只做调查","只做分析","只做复核","只做审查","只分析","仅分析","只检查","只做逆向理解","investigation only","analysis only","read-only investigation"]
-            .iter().any(|p| prefix.starts_with(p)) { return Self::InvestigationOnly; }
-        let clauses: Vec<_> = normalized.split(['，','。','；',';', '\n']).filter(|c| {
-            !["不用等","无需等","不必等","无需确认","不用确认","do not wait","don't wait","no approval needed"].iter().any(|p| c.contains(p))
-        }).collect();
-        let planning = clauses.iter().any(|c| ["先","first","本轮","这次"].iter().any(|p| c.contains(p)))
-            && clauses.iter().any(|c| ["方案","计划","选项","proposal","plan","options"].iter().any(|p| c.contains(p)));
-        let deferred = clauses.iter().any(|c| ["等我确认","待我确认","等我选择","等我选定","等我批准","确认后再","同意后再","批准后再","选定后再","选择后再","暂不实施","先不要改","先别改","wait for my approval","wait for my confirmation","until i approve","until i confirm","after my approval"]
-            .iter().any(|p| c.contains(p)));
-        if planning && deferred { Self::ProposalOnly } else { Self::Execution }
+        if [
+            "只做规划",
+            "只给方案",
+            "只要方案",
+            "只制定计划",
+            "仅做规划",
+            "planning only",
+            "plan only",
+            "proposal only",
+        ]
+        .iter()
+        .any(|p| prefix.starts_with(p))
+        {
+            return Self::ProposalOnly;
+        }
+        if [
+            "只做调查",
+            "只做分析",
+            "只做复核",
+            "只做审查",
+            "只分析",
+            "仅分析",
+            "只检查",
+            "只做逆向理解",
+            "investigation only",
+            "analysis only",
+            "read-only investigation",
+        ]
+        .iter()
+        .any(|p| prefix.starts_with(p))
+        {
+            return Self::InvestigationOnly;
+        }
+        let clauses: Vec<_> = normalized
+            .split(['，', '。', '；', ';', '\n'])
+            .filter(|c| {
+                ![
+                    "不用等",
+                    "无需等",
+                    "不必等",
+                    "无需确认",
+                    "不用确认",
+                    "do not wait",
+                    "don't wait",
+                    "no approval needed",
+                ]
+                .iter()
+                .any(|p| c.contains(p))
+            })
+            .collect();
+        let planning = clauses.iter().any(|c| {
+            ["先", "first", "本轮", "这次"]
+                .iter()
+                .any(|p| c.contains(p))
+        }) && clauses.iter().any(|c| {
+            ["方案", "计划", "选项", "proposal", "plan", "options"]
+                .iter()
+                .any(|p| c.contains(p))
+        });
+        let deferred = clauses.iter().any(|c| {
+            [
+                "等我确认",
+                "待我确认",
+                "等我选择",
+                "等我选定",
+                "等我批准",
+                "确认后再",
+                "同意后再",
+                "批准后再",
+                "选定后再",
+                "选择后再",
+                "暂不实施",
+                "先不要改",
+                "先别改",
+                "wait for my approval",
+                "wait for my confirmation",
+                "until i approve",
+                "until i confirm",
+                "after my approval",
+            ]
+            .iter()
+            .any(|p| c.contains(p))
+        });
+        if planning && deferred {
+            Self::ProposalOnly
+        } else {
+            Self::Execution
+        }
     }
 }
 
@@ -106,7 +196,9 @@ impl DynamicIntentEngine {
 
         // 3. 提取否定约束与保护路径 (特别遵循不改动 common 铁律)
         let mut constraints = Self::extract_constraints(&normalized);
-        if CurrentRequestStage::classify(prompt) != CurrentRequestStage::Execution { constraints.read_only_mode = true; }
+        if CurrentRequestStage::classify(prompt) != CurrentRequestStage::Execution {
+            constraints.read_only_mode = true;
+        }
         if constraints.read_only_mode {
             goal = if goal == ActionGoal::ArchitectureExploration {
                 goal
@@ -135,15 +227,57 @@ impl DynamicIntentEngine {
     }
 
     fn resolve_goal(norm: &str) -> ActionGoal {
-        let feasibility_question = contains_any(norm,
-            &["是否可以", "是否能", "能否", "可不可以", "可行性", "is it possible", "can this"])
-            && contains_any(norm, &["看看", "分析", "评估", "检查", "可行性", "is it possible", "can this"]);
-        let requests_delivery = contains_any(norm, &[
-            "帮我生成", "请生成", "直接生成", "并生成", "再生成", "然后生成",
-            "帮我写", "请编写", "直接写", "并实现", "再实现", "然后实现",
-            "并修复", "再修复", "然后修复", "请修复", "帮我修复", "直接转换",
-            "then implement", "then generate", "please generate", "please create", "please fix",
-        ]);
+        let feasibility_question = contains_any(
+            norm,
+            &[
+                "是否可以",
+                "是否能",
+                "能否",
+                "可不可以",
+                "可行性",
+                "is it possible",
+                "can this",
+            ],
+        ) && contains_any(
+            norm,
+            &[
+                "看看",
+                "分析",
+                "评估",
+                "检查",
+                "可行性",
+                "is it possible",
+                "can this",
+            ],
+        );
+        let requests_delivery = contains_any(
+            norm,
+            &[
+                "帮我生成",
+                "请生成",
+                "直接生成",
+                "并生成",
+                "再生成",
+                "然后生成",
+                "帮我写",
+                "请编写",
+                "直接写",
+                "并实现",
+                "再实现",
+                "然后实现",
+                "并修复",
+                "再修复",
+                "然后修复",
+                "请修复",
+                "帮我修复",
+                "直接转换",
+                "then implement",
+                "then generate",
+                "please generate",
+                "please create",
+                "please fix",
+            ],
+        );
         if feasibility_question && !requests_delivery {
             ActionGoal::TargetedInvestigation
         } else if contains_affirmative(
@@ -445,24 +579,79 @@ fn contains_any(value: &str, needles: &[&str]) -> bool {
 
 // Advisory verb cues must not turn a restriction into an instruction to act.
 fn contains_affirmative(value: &str, needles: &[&str]) -> bool {
-    needles.iter().any(|needle| value.match_indices(needle).any(|(start, _)| {
-        if needle.is_ascii() {
-            let end=start+needle.len();let word=|c:char|c.is_ascii_alphanumeric()||c=='_';
-            if value[..start].chars().next_back().is_some_and(word)||value[end..].chars().next().is_some_and(word){return false;}
-        }
-        let prefix=value[..start].rsplit(|c:char|matches!(c,','|'，'|'.'|'。'|';'|'；'|'!'|'！'|'?'|'？'|'\n')).next().unwrap_or("").trim_end();
-        let mut words:Vec<_>=prefix.split_whitespace().collect();
-        while words.last().is_some_and(|w|["to","just","also","automatically","directly","ever","again","immediately"].contains(w)){words.pop();}
-        if words.last().is_some_and(|w|["not","never","don't","cannot","can't","without","no","neither","nor"].contains(w)){return false;}
-        for negative in ["不要","不必","无需","禁止","避免","没有","不再","别","不","未"] {
-            for (at,_) in prefix.match_indices(negative) {
-                let mut tail=prefix[at+negative.len()..].trim_start();
-                loop {let next=["再","继续","额外","主动","自行","直接","去","急着","进行","另外","马上","立即","自动","尝试","只","仅"].iter().find_map(|m|tail.strip_prefix(m));if let Some(rest)=next{tail=rest.trim_start();}else{break;}}
-                if tail.is_empty()||["创","构","新","编","改","填","覆","重"].contains(&tail){return false;}
+    needles.iter().any(|needle| {
+        value.match_indices(needle).any(|(start, _)| {
+            if needle.is_ascii() {
+                let end = start + needle.len();
+                let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+                if value[..start].chars().next_back().is_some_and(word)
+                    || value[end..].chars().next().is_some_and(word)
+                {
+                    return false;
+                }
             }
-        }
-        true
-    }))
+            let prefix = value[..start]
+                .rsplit(|c: char| {
+                    matches!(
+                        c,
+                        ',' | '，' | '.' | '。' | ';' | '；' | '!' | '！' | '?' | '？' | '\n'
+                    )
+                })
+                .next()
+                .unwrap_or("")
+                .trim_end();
+            let mut words: Vec<_> = prefix.split_whitespace().collect();
+            while words.last().is_some_and(|w| {
+                [
+                    "to",
+                    "just",
+                    "also",
+                    "automatically",
+                    "directly",
+                    "ever",
+                    "again",
+                    "immediately",
+                ]
+                .contains(w)
+            }) {
+                words.pop();
+            }
+            if words.last().is_some_and(|w| {
+                [
+                    "not", "never", "don't", "cannot", "can't", "without", "no", "neither", "nor",
+                ]
+                .contains(w)
+            }) {
+                return false;
+            }
+            for negative in [
+                "不要", "不必", "无需", "禁止", "避免", "没有", "不再", "别", "不", "未",
+            ] {
+                for (at, _) in prefix.match_indices(negative) {
+                    let mut tail = prefix[at + negative.len()..].trim_start();
+                    loop {
+                        let next = [
+                            "再", "继续", "额外", "主动", "自行", "直接", "去", "急着", "进行",
+                            "另外", "马上", "立即", "自动", "尝试", "只", "仅",
+                        ]
+                        .iter()
+                        .find_map(|m| tail.strip_prefix(m));
+                        if let Some(rest) = next {
+                            tail = rest.trim_start();
+                        } else {
+                            break;
+                        }
+                    }
+                    if tail.is_empty()
+                        || ["创", "构", "新", "编", "改", "填", "覆", "重"].contains(&tail)
+                    {
+                        return false;
+                    }
+                }
+            }
+            true
+        })
+    })
 }
 
 #[cfg(test)]
@@ -471,25 +660,55 @@ mod tests {
 
     #[test]
     fn negative_only_choice_request_does_not_require_implementation() {
-        for text in ["请用ask_user问我选择A还是B，等我回答后简短确认，不做其他事情", "先别急着做，只问我选哪个", "只问我一个问题，不要立即编写文件"] {
-            assert_eq!(DynamicIntentEngine::analyze(text).goal,ActionGoal::ClarificationDialogue,"{}",text);
+        for text in [
+            "请用ask_user问我选择A还是B，等我回答后简短确认，不做其他事情",
+            "先别急着做，只问我选哪个",
+            "只问我一个问题，不要立即编写文件",
+        ] {
+            assert_eq!(
+                DynamicIntentEngine::analyze(text).goal,
+                ActionGoal::ClarificationDialogue,
+                "{}",
+                text
+            );
         }
     }
     #[test]
     fn english_negative_verbs_are_not_positive_action_requests() {
-        for text in ["Ask whether I prefer A or B; do not create files", "Ask my choice, never refactor", "Ask my choice; don't automatically write anything"] {
-            assert_eq!(DynamicIntentEngine::analyze(text).goal,ActionGoal::ClarificationDialogue,"{}",text);
+        for text in [
+            "Ask whether I prefer A or B; do not create files",
+            "Ask my choice, never refactor",
+            "Ask my choice; don't automatically write anything",
+        ] {
+            assert_eq!(
+                DynamicIntentEngine::analyze(text).goal,
+                ActionGoal::ClarificationDialogue,
+                "{}",
+                text
+            );
         }
     }
     #[test]
     fn an_affirmative_request_survives_an_unrelated_restriction() {
-        for text in ["不要重构已有模块，请修复边界错误", "不要编写测试脚手架，请实现新功能", "Do not refactor; implement the requested feature"] {
-            assert_eq!(DynamicIntentEngine::analyze(text).goal,ActionGoal::SurgicalExecution,"{}",text);
+        for text in [
+            "不要重构已有模块，请修复边界错误",
+            "不要编写测试脚手架，请实现新功能",
+            "Do not refactor; implement the requested feature",
+        ] {
+            assert_eq!(
+                DynamicIntentEngine::analyze(text).goal,
+                ActionGoal::SurgicalExecution,
+                "{}",
+                text
+            );
         }
     }
     #[test]
     fn restriction_and_investigation_keep_their_separate_roles() {
-        assert_eq!(DynamicIntentEngine::analyze("不要立即编写代码，先解释现有行为").goal,ActionGoal::TargetedInvestigation);
+        assert_eq!(
+            DynamicIntentEngine::analyze("不要立即编写代码，先解释现有行为").goal,
+            ActionGoal::TargetedInvestigation
+        );
     }
 
     #[test]
@@ -501,8 +720,14 @@ mod tests {
             ),
             ("继续提升这个项目", ActionGoal::SurgicalExecution),
             ("分析当前源码", ActionGoal::TargetedInvestigation),
-            (r"D:\太极\动漫共和国概念版帮我看看，我安装的这个应用，是否可以转化为海阔世界的一个可用规则", ActionGoal::TargetedInvestigation),
-            ("评估能否转为海阔规则，然后生成规则并验证", ActionGoal::SurgicalExecution),
+            (
+                r"D:\太极\动漫共和国概念版帮我看看，我安装的这个应用，是否可以转化为海阔世界的一个可用规则",
+                ActionGoal::TargetedInvestigation,
+            ),
+            (
+                "评估能否转为海阔规则，然后生成规则并验证",
+                ActionGoal::SurgicalExecution,
+            ),
             ("根据skill生成海阔规则", ActionGoal::SurgicalExecution),
             ("能否帮我生成一个海阔规则", ActionGoal::SurgicalExecution),
             ("解释这段代码", ActionGoal::TargetedInvestigation),
@@ -601,8 +826,16 @@ mod tests {
             "这个接口失败，请先给两个可选修复方案，选定后再实施。",
             "First inspect the current module and propose options; wait for my approval before modifying it.",
         ] {
-            assert_eq!(CurrentRequestStage::classify(prompt), CurrentRequestStage::ProposalOnly, "{prompt}");
-            assert!(DynamicIntentEngine::analyze(prompt).constraints.read_only_mode);
+            assert_eq!(
+                CurrentRequestStage::classify(prompt),
+                CurrentRequestStage::ProposalOnly,
+                "{prompt}"
+            );
+            assert!(
+                DynamicIntentEngine::analyze(prompt)
+                    .constraints
+                    .read_only_mode
+            );
         }
     }
 
@@ -614,18 +847,44 @@ mod tests {
             "请先给方案，无需等我确认，直接实施并验证。",
             "方案已确认，现在按方案修改代码并测试。",
         ] {
-            assert_eq!(CurrentRequestStage::classify(prompt), CurrentRequestStage::Execution, "{prompt}");
+            assert_eq!(
+                CurrentRequestStage::classify(prompt),
+                CurrentRequestStage::Execution,
+                "{prompt}"
+            );
         }
     }
 
     #[test]
     fn final_global_no_change_clause_is_read_only_but_scoped_or_quoted_text_is_not() {
-        for prompt in ["调查本项目，不要修改文件。","PARENT_CONTROL_HOLD 调查本项目，不要修改文件。","请调查调用链；请不要改动任何代码！"] {
-            assert_eq!(CurrentRequestStage::classify(prompt),CurrentRequestStage::InvestigationOnly,"{prompt}");
-            assert!(DynamicIntentEngine::analyze(prompt).constraints.read_only_mode);
+        for prompt in [
+            "调查本项目，不要修改文件。",
+            "PARENT_CONTROL_HOLD 调查本项目，不要修改文件。",
+            "请调查调用链；请不要改动任何代码！",
+        ] {
+            assert_eq!(
+                CurrentRequestStage::classify(prompt),
+                CurrentRequestStage::InvestigationOnly,
+                "{prompt}"
+            );
+            assert!(
+                DynamicIntentEngine::analyze(prompt)
+                    .constraints
+                    .read_only_mode
+            );
         }
-        for prompt in ["请修复A，不要修改文件B。","修改invoice.js，不要改动common。","请修改代码中的字符串“不要修改文件”。","请修复代码：```不要修改文件```","不要修改文件；现在修改invoice.js并测试。"] {
-            assert_eq!(CurrentRequestStage::classify(prompt),CurrentRequestStage::Execution,"{prompt}");
+        for prompt in [
+            "请修复A，不要修改文件B。",
+            "修改invoice.js，不要改动common。",
+            "请修改代码中的字符串“不要修改文件”。",
+            "请修复代码：```不要修改文件```",
+            "不要修改文件；现在修改invoice.js并测试。",
+        ] {
+            assert_eq!(
+                CurrentRequestStage::classify(prompt),
+                CurrentRequestStage::Execution,
+                "{prompt}"
+            );
         }
     }
 }

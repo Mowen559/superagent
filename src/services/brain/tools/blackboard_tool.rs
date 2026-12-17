@@ -1,5 +1,5 @@
+use serde_json::{Value, json};
 use std::sync::Arc;
-use serde_json::{json, Value};
 
 use crate::domains::agent_cognitive::agent_blackboard::AgentBlackboard;
 use crate::domains::agent_cognitive::executor::ToolExecutor;
@@ -141,36 +141,44 @@ mod tests {
         let tool_worker = BlackboardTool::new(board.clone(), "WorkerAgent");
 
         // 1. Post fact from Planner
-        let post_res = tool_planner.execute(json!({
-            "action": "post",
-            "key": "arch:db_type",
-            "value": "MySQL 8.0 with MyBatis-Plus (JPA strictly prohibited)",
-            "tag": "fact"
-        })).unwrap();
+        let post_res = tool_planner
+            .execute(json!({
+                "action": "post",
+                "key": "arch:db_type",
+                "value": "MySQL 8.0 with MyBatis-Plus (JPA strictly prohibited)",
+                "tag": "fact"
+            }))
+            .unwrap();
         assert_eq!(post_res["status"], "posted");
 
         // 2. Post blocker from Worker
-        let post_blocker = tool_worker.execute(json!({
-            "action": "post",
-            "key": "blocker:missing_dep",
-            "value": "Redisson dependency missing in pom.xml",
-            "tag": "blocker"
-        })).unwrap();
+        let post_blocker = tool_worker
+            .execute(json!({
+                "action": "post",
+                "key": "blocker:missing_dep",
+                "value": "Redisson dependency missing in pom.xml",
+                "tag": "blocker"
+            }))
+            .unwrap();
         assert_eq!(post_blocker["status"], "posted");
 
         // 3. Get specific key
-        let get_res = tool_worker.execute(json!({
-            "action": "get",
-            "key": "arch:db_type"
-        })).unwrap();
+        let get_res = tool_worker
+            .execute(json!({
+                "action": "get",
+                "key": "arch:db_type"
+            }))
+            .unwrap();
         assert_eq!(get_res["found"], true);
         assert_eq!(get_res["publisher"], "PlannerAgent");
 
         // 4. Query by tag
-        let query_res = tool_planner.execute(json!({
-            "action": "query_tag",
-            "tag": "blocker"
-        })).unwrap();
+        let query_res = tool_planner
+            .execute(json!({
+                "action": "query_tag",
+                "tag": "blocker"
+            }))
+            .unwrap();
         assert_eq!(query_res["count"], 1);
 
         // 5. List all

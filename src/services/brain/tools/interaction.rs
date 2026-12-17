@@ -1,11 +1,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::domains::agent_cognitive::executor::ToolExecutor;
 use crate::services::brain::interaction_runtime::{
-    InteractionChoice, InteractionRuntime, DEFAULT_TIMEOUT_SECONDS, MAX_CHOICES,
+    DEFAULT_TIMEOUT_SECONDS, InteractionChoice, InteractionRuntime, MAX_CHOICES,
     MAX_TIMEOUT_SECONDS,
 };
 
@@ -112,9 +112,12 @@ impl ToolExecutor for AskUserTool {
             .get("TimeoutSeconds")
             .and_then(Value::as_u64)
             .unwrap_or(DEFAULT_TIMEOUT_SECONDS);
-        let receipt =
-            self.runtime
-                .ask_with_details(question, labels, details, Duration::from_secs(timeout))?;
+        let receipt = self.runtime.ask_with_details(
+            question,
+            labels,
+            details,
+            Duration::from_secs(timeout),
+        )?;
         serde_json::to_value(receipt).map_err(|error| error.to_string())
     }
 }

@@ -95,7 +95,10 @@ impl LanguageSniffer {
             "h" => {
                 // .h 头文件进行内容嗅探
                 if let Ok(content) = std::fs::read_to_string(path) {
-                    if content.contains("template<") || content.contains("class ") || content.contains("namespace ") {
+                    if content.contains("template<")
+                        || content.contains("class ")
+                        || content.contains("namespace ")
+                    {
                         return SupportedLanguage::Cpp;
                     }
                 }
@@ -335,11 +338,26 @@ mod tests {
 
     #[test]
     fn sniffs_languages_correctly() {
-        assert_eq!(LanguageSniffer::sniff_path(Path::new("src/main.rs")), SupportedLanguage::Rust);
-        assert_eq!(LanguageSniffer::sniff_path(Path::new("App.tsx")), SupportedLanguage::TypeScript);
-        assert_eq!(LanguageSniffer::sniff_path(Path::new("service.go")), SupportedLanguage::Go);
-        assert_eq!(LanguageSniffer::sniff_path(Path::new("UserController.java")), SupportedLanguage::Java);
-        assert_eq!(LanguageSniffer::sniff_path(Path::new("script.py")), SupportedLanguage::Python);
+        assert_eq!(
+            LanguageSniffer::sniff_path(Path::new("src/main.rs")),
+            SupportedLanguage::Rust
+        );
+        assert_eq!(
+            LanguageSniffer::sniff_path(Path::new("App.tsx")),
+            SupportedLanguage::TypeScript
+        );
+        assert_eq!(
+            LanguageSniffer::sniff_path(Path::new("service.go")),
+            SupportedLanguage::Go
+        );
+        assert_eq!(
+            LanguageSniffer::sniff_path(Path::new("UserController.java")),
+            SupportedLanguage::Java
+        );
+        assert_eq!(
+            LanguageSniffer::sniff_path(Path::new("script.py")),
+            SupportedLanguage::Python
+        );
     }
 
     #[test]
@@ -355,10 +373,7 @@ mod tests {
 
     #[test]
     fn builds_verification_prompt_checklist() {
-        let paths = vec![
-            Path::new("UserService.java"),
-            Path::new("gateway.go"),
-        ];
+        let paths = vec![Path::new("UserService.java"), Path::new("gateway.go")];
         let prompt = BuiltinRuleset::build_verification_prompt(&paths);
         assert!(prompt.contains("JAVA"));
         assert!(prompt.contains("GO"));

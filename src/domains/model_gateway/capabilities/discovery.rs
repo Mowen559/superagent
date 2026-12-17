@@ -1,18 +1,21 @@
-use std::collections::{HashMap, HashSet};
-use std::fmt;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
+use std::collections::{HashMap, HashSet};
+use std::fmt;
 
-use crate::config::llm_settings::{LLMAccount, LLMSettings};
-use super::policy::{CapabilityEvidencePolicy, MAX_MODEL_ID_CHARS, MAX_PROFILES, MAX_PROBE_REQUESTS, MAX_SELECTED_MODELS};
+use super::assessment::plan_recertification_for_account_at;
+use super::catalog::ModelCatalogSnapshot;
+use super::policy::{
+    CapabilityEvidencePolicy, MAX_MODEL_ID_CHARS, MAX_PROBE_REQUESTS, MAX_PROFILES,
+    MAX_SELECTED_MODELS,
+};
 use super::types::{
     CapabilityEvidenceSource, CapabilityObservation, CapabilityObservationOutcome,
     CapabilityProfile, RecertificationPlan,
 };
-use super::catalog::ModelCatalogSnapshot;
-use super::assessment::plan_recertification_for_account_at;
 use super::utils::{account_settings, deduplicate_trimmed, merge_metadata};
+use crate::config::llm_settings::{LLMAccount, LLMSettings};
 
 pub(crate) fn default_catalog_enabled() -> bool {
     true
@@ -270,4 +273,3 @@ pub fn apply_discovery_report(
     }
     Ok(())
 }
-

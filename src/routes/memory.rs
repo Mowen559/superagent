@@ -1,12 +1,12 @@
+use crate::AppState;
 use crate::models::memory::SupermemoryRecord;
 use crate::services::supermemory_store::SupermemoryStore;
-use crate::AppState;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{
+    Json, Router,
     extract::{Query, State},
     routing::{get, post},
-    Json, Router,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -61,7 +61,7 @@ async fn memory_write(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing record" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let store = SupermemoryStore::new(&state.runtime_config, body.project.as_deref());
@@ -86,7 +86,11 @@ async fn supermemory_chat(
     let db_path_str = db_path.to_string_lossy().to_string();
     let msg_for_search = message.clone();
     let graph_hits = tokio::task::spawn_blocking(move || {
-        crate::domains::knowledge_graph::vector_service::hybrid_search(&db_path_str, &msg_for_search, 8)
+        crate::domains::knowledge_graph::vector_service::hybrid_search(
+            &db_path_str,
+            &msg_for_search,
+            8,
+        )
     })
     .await
     .ok()
@@ -122,7 +126,14 @@ async fn supermemory_chat(
             .await
             .unwrap_or_else(|e| (format!("LLM error: {}", e), Default::default()))
     } else {
-        (format!("LLM not configured. Memory search returned {} results, graph search returned {} symbols.", memories.len(), graph_hits.len()), Default::default())
+        (
+            format!(
+                "LLM not configured. Memory search returned {} results, graph search returned {} symbols.",
+                memories.len(),
+                graph_hits.len()
+            ),
+            Default::default(),
+        )
     };
 
     let response_str = response.0;

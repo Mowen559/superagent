@@ -1,7 +1,7 @@
-use std::collections::{HashSet, HashMap};
-use std::path::Path;
-use serde::{Deserialize, Serialize};
 use crate::domains::code_analysis::code_intelligence::CodeIntelligenceRuntime;
+use serde::{Deserialize, Serialize};
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -54,7 +54,10 @@ pub struct SymbolCallerInfo {
 pub struct DiffImpactAnalyzer;
 
 impl DiffImpactAnalyzer {
-    pub fn detect_changes(project_root: &Path, db_path: &str) -> Result<ChangeImpactReport, String> {
+    pub fn detect_changes(
+        project_root: &Path,
+        db_path: &str,
+    ) -> Result<ChangeImpactReport, String> {
         let changed_files = Self::get_git_changed_files(project_root);
 
         if changed_files.is_empty() {
@@ -71,14 +74,23 @@ impl DiffImpactAnalyzer {
         let rt = CodeIntelligenceRuntime::new(db_path);
         if !rt.is_indexed() {
             let total = changed_files.len();
-            let risk = if total > 10 { "HIGH" } else if total > 3 { "MEDIUM" } else { "LOW" };
+            let risk = if total > 10 {
+                "HIGH"
+            } else if total > 3 {
+                "MEDIUM"
+            } else {
+                "LOW"
+            };
             return Ok(ChangeImpactReport {
                 changed_files: changed_files.clone(),
                 directly_affected_symbols: Vec::new(),
                 downstream_affected_symbols: Vec::new(),
                 total_impact_count: total,
                 risk_level: risk.to_string(),
-                risk_reason: format!("Graph not indexed; calculated risk from {} modified files", total),
+                risk_reason: format!(
+                    "Graph not indexed; calculated risk from {} modified files",
+                    total
+                ),
             });
         }
 
@@ -155,11 +167,28 @@ impl DiffImpactAnalyzer {
         let total_impact = directly_affected_symbols.len() + downstream_affected_symbols.len();
 
         let (risk_level, risk_reason) = if total_impact > 15 || changed_files.len() > 10 {
-            ("HIGH".to_string(), format!("High impact: {} symbols and {} files affected", total_impact, changed_files.len()))
+            (
+                "HIGH".to_string(),
+                format!(
+                    "High impact: {} symbols and {} files affected",
+                    total_impact,
+                    changed_files.len()
+                ),
+            )
         } else if total_impact >= 3 || changed_files.len() >= 3 {
-            ("MEDIUM".to_string(), format!("Moderate impact: {} affected symbols across {} files", total_impact, changed_files.len()))
+            (
+                "MEDIUM".to_string(),
+                format!(
+                    "Moderate impact: {} affected symbols across {} files",
+                    total_impact,
+                    changed_files.len()
+                ),
+            )
         } else {
-            ("LOW".to_string(), format!("Isolated changes: {} symbol affected", total_impact))
+            (
+                "LOW".to_string(),
+                format!("Isolated changes: {} symbol affected", total_impact),
+            )
         };
 
         Ok(ChangeImpactReport {
@@ -275,7 +304,12 @@ impl DiffImpactAnalyzer {
             let symbol_word = format!(r"\b{}\b", regex::escape(clean_symbol));
             if let Ok(re) = regex::Regex::new(&symbol_word) {
                 let exclude_str = exclude_file
-                    .map(|p| p.file_name().unwrap_or_default().to_string_lossy().to_string())
+                    .map(|p| {
+                        p.file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .to_string()
+                    })
                     .unwrap_or_default();
 
                 let walker = walkdir::WalkDir::new(project_root)
@@ -307,7 +341,10 @@ impl DiffImpactAnalyzer {
 
                     // 过滤源代码文件后缀
                     let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
-                    if !matches!(ext, "rs" | "java" | "ts" | "tsx" | "js" | "jsx" | "py" | "go" | "kt") {
+                    if !matches!(
+                        ext,
+                        "rs" | "java" | "ts" | "tsx" | "js" | "jsx" | "py" | "go" | "kt"
+                    ) {
                         continue;
                     }
 
@@ -347,7 +384,9 @@ impl DiffImpactAnalyzer {
                 "HIGH".to_string(),
                 format!(
                     "High Impact: Symbol '{}' is referenced by {} external locations across {} files. Modifying signature or semantics will likely break downstream modules. Coordinated refactoring required.",
-                    clean_symbol, total_callers, affected_files.len()
+                    clean_symbol,
+                    total_callers,
+                    affected_files.len()
                 ),
             )
         } else if total_callers > 0 {
@@ -496,11 +535,15 @@ mod tests {
     #[test]
     fn test_extract_declared_symbol() {
         assert_eq!(
-            extract_declared_symbol("pub async fn execute_tool(args: Value) -> Result<Value, String> {"),
+            extract_declared_symbol(
+                "pub async fn execute_tool(args: Value) -> Result<Value, String> {"
+            ),
             Some("execute_tool".to_string())
         );
         assert_eq!(
-            extract_declared_symbol("public Result<Long> createJob(@Valid @RequestBody CreateJobCmd cmd) {"),
+            extract_declared_symbol(
+                "public Result<Long> createJob(@Valid @RequestBody CreateJobCmd cmd) {"
+            ),
             Some("createJob".to_string())
         );
         assert_eq!(
@@ -511,10 +554,7 @@ mod tests {
             extract_declared_symbol("def process_request(data: dict):"),
             Some("process_request".to_string())
         );
-        assert_eq!(
-            extract_declared_symbol("    let x = 42;"),
-            None
-        );
+        assert_eq!(extract_declared_symbol("    let x = 42;"), None);
     }
 
     #[test]
@@ -524,14 +564,19 @@ mod tests {
         let def_file = dir.path().join("def.rs");
 
         std::fs::write(&def_file, "pub fn calculate_hash() -> u64 { 123 }").unwrap();
-        std::fs::write(&caller_file, "use crate::def::calculate_hash;\nfn run() { calculate_hash(); }").unwrap();
+        std::fs::write(
+            &caller_file,
+            "use crate::def::calculate_hash;\nfn run() { calculate_hash(); }",
+        )
+        .unwrap();
 
         let radar = DiffImpactAnalyzer::analyze_symbol_impact(
             dir.path(),
             "",
             "calculate_hash",
             Some(&def_file),
-        ).unwrap();
+        )
+        .unwrap();
 
         assert_eq!(radar.symbol, "calculate_hash");
         assert_eq!(radar.total_callers, 2); // 2 references in caller.rs
@@ -539,4 +584,3 @@ mod tests {
         assert_eq!(radar.risk_level, "MEDIUM");
     }
 }
-

@@ -1,5 +1,5 @@
 use crate::domains::version_control::diff_transaction::{
-    compute_sha256, generate_unified_and_reverse_diff, is_path_in_sandbox, ApprovalPayload,
+    ApprovalPayload, compute_sha256, generate_unified_and_reverse_diff, is_path_in_sandbox,
 };
 use crate::services::brain::tool_call_identity::fingerprint;
 use crate::services::brain::tool_policy::ToolRisk;
@@ -80,13 +80,11 @@ pub fn preview_diff_payload(tool_name: &str, arguments: &Value) -> Option<Approv
     };
 
     let new_content = match name_lower.as_str() {
-        "write_to_file" | "write_file" => {
-            arguments
-                .get("CodeContent")
-                .or_else(|| arguments.get("content"))
-                .and_then(Value::as_str)?
-                .to_string()
-        }
+        "write_to_file" | "write_file" => arguments
+            .get("CodeContent")
+            .or_else(|| arguments.get("content"))
+            .and_then(Value::as_str)?
+            .to_string(),
         "replace_in_file" => {
             let search = arguments.get("search_text").and_then(Value::as_str)?;
             let replace = arguments.get("replace_text").and_then(Value::as_str)?;
@@ -190,7 +188,8 @@ impl ToolApprovalStore {
     /// Promote a pending request to a session-scope rule: every later call of
     /// the same tool passes the gate without re-asking, until the rule expires.
     pub fn approve_session(&self, id: &str) -> io::Result<ToolApprovalRecord> {
-        let mut record = self.transition(id, ApprovalStatus::Pending, ApprovalStatus::SessionAllowed)?;
+        let mut record =
+            self.transition(id, ApprovalStatus::Pending, ApprovalStatus::SessionAllowed)?;
         let now = chrono::Utc::now();
         let expires = now + chrono::Duration::seconds(SESSION_RULE_TTL_SECONDS);
         record.expires_at = expires.to_rfc3339();
@@ -414,14 +413,18 @@ mod tests {
             .unwrap();
         store.approve(&pending.id).unwrap();
 
-        assert!(store
-            .consume_matching("write_to_file", &arguments)
-            .unwrap()
-            .is_some());
-        assert!(store
-            .consume_matching("write_to_file", &arguments)
-            .unwrap()
-            .is_none());
+        assert!(
+            store
+                .consume_matching("write_to_file", &arguments)
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            store
+                .consume_matching("write_to_file", &arguments)
+                .unwrap()
+                .is_none()
+        );
         assert_eq!(
             store.get(&pending.id).unwrap().unwrap().status,
             ApprovalStatus::Consumed
@@ -436,19 +439,23 @@ mod tests {
             .request("write_to_file", &first, ToolRisk::WorkspaceMutation)
             .unwrap();
         store.deny(&pending.id).unwrap();
-        assert!(store
-            .consume_matching("write_to_file", &first)
-            .unwrap()
-            .is_none());
+        assert!(
+            store
+                .consume_matching("write_to_file", &first)
+                .unwrap()
+                .is_none()
+        );
 
         let second = store
             .request("write_to_file", &first, ToolRisk::WorkspaceMutation)
             .unwrap();
         store.approve(&second.id).unwrap();
-        assert!(store
-            .consume_matching("write_to_file", &json!({ "path": "b.txt" }))
-            .unwrap()
-            .is_none());
+        assert!(
+            store
+                .consume_matching("write_to_file", &json!({ "path": "b.txt" }))
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]
@@ -503,23 +510,31 @@ mod tests {
         // 规则未被消费，仍然在列
         assert_eq!(store.list_session_rules().unwrap().len(), 1);
         // 其他工具不受影响
-        assert!(store
-            .consume_matching("run_command", &json!({}))
-            .unwrap()
-            .is_none());
+        assert!(
+            store
+                .consume_matching("run_command", &json!({}))
+                .unwrap()
+                .is_none()
+        );
         // 可主动吊销
         store.revoke_session_rule(&pending.id).unwrap();
-        assert!(store
-            .consume_matching("write_to_file", &first)
-            .unwrap()
-            .is_none());
+        assert!(
+            store
+                .consume_matching("write_to_file", &first)
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]
     fn session_rule_outlives_single_use_ticket_ttl() {
         let (_directory, store) = store();
         let pending = store
-            .request("run_command", &json!({ "CommandLine": "cargo test" }), ToolRisk::ProcessControl)
+            .request(
+                "run_command",
+                &json!({ "CommandLine": "cargo test" }),
+                ToolRisk::ProcessControl,
+            )
             .unwrap();
         let rule = store.approve_session(&pending.id).unwrap();
         assert!(rule.expires_at_ms > pending.expires_at_ms);
@@ -537,7 +552,9 @@ mod tests {
             "CodeContent": "console.log('new');\n"
         });
 
-        let rec = store.request("write_to_file", &args, ToolRisk::WorkspaceMutation).unwrap();
+        let rec = store
+            .request("write_to_file", &args, ToolRisk::WorkspaceMutation)
+            .unwrap();
         assert!(rec.diff_payload.is_some());
         let diff = rec.diff_payload.unwrap();
         assert_eq!(diff.summary.lines_added, 1);

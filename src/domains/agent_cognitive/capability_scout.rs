@@ -58,23 +58,34 @@ impl MatchedSkill {
         let prompt = prompt.to_lowercase();
         let name = self.name.to_lowercase();
         // Full names only; a generic domain word is a recommendation, not an invocation.
-        !name.is_empty() && prompt.match_indices(&name).any(|(start, _)| {
-            let token = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
-            !prompt[..start].chars().next_back().is_some_and(token)
-                && !prompt[start + name.len()..].chars().next().is_some_and(token)
-        })
+        !name.is_empty()
+            && prompt.match_indices(&name).any(|(start, _)| {
+                let token = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
+                !prompt[..start].chars().next_back().is_some_and(token)
+                    && !prompt[start + name.len()..]
+                        .chars()
+                        .next()
+                        .is_some_and(token)
+            })
     }
 
     pub fn render_recommendation(&self) -> String {
-        format!("- `{}`: {}\n  来源: `{}`；按需使用 skill_tool(action=read, skill_name={}) 读取正文及资源。\n",
-            self.name, self.description, self.path, self.name)
+        format!(
+            "- `{}`: {}\n  来源: `{}`；按需使用 skill_tool(action=read, skill_name={}) 读取正文及资源。\n",
+            self.name, self.description, self.path, self.name
+        )
     }
 
     pub fn render_system_prompt_section(&self) -> String {
         format!(
             "### 已挂载业务技能: {}\n简介: {}\n技能原文: `{}`\n资源根目录: `{}`\n相对资源路径均相对此目录；使用 skill_tool read 读取原文。\n\n{}\n",
-            self.name, self.description, self.path,
-            Path::new(&self.path).parent().unwrap_or(Path::new(".")).display(),
+            self.name,
+            self.description,
+            self.path,
+            Path::new(&self.path)
+                .parent()
+                .unwrap_or(Path::new("."))
+                .display(),
             self.instructions
         )
     }
@@ -101,7 +112,9 @@ impl CapabilityScout {
             || p_lower.contains(".mp3")
             || p_lower.contains(".wav");
 
-        let has_tts_tool = registered_tools.iter().any(|t| t.contains("tts") || t.contains("speech"));
+        let has_tts_tool = registered_tools
+            .iter()
+            .any(|t| t.contains("tts") || t.contains("speech"));
 
         if asks_for_speech && !has_tts_tool {
             return Some(CapabilityGapReport {
@@ -132,9 +145,15 @@ impl CapabilityScout {
         }
 
         // 2. 视频处理 (Video / FFmpeg) 缺口诊断
-        let asks_for_video = (p_lower.contains("视频") || p_lower.contains("剪辑") || p_lower.contains(".mp4"))
-            && (p_lower.contains("剪切") || p_lower.contains("合并") || p_lower.contains("转码") || p_lower.contains("提取音频"));
-        let has_video_tool = registered_tools.iter().any(|t| t.contains("ffmpeg") || t.contains("video"));
+        let asks_for_video =
+            (p_lower.contains("视频") || p_lower.contains("剪辑") || p_lower.contains(".mp4"))
+                && (p_lower.contains("剪切")
+                    || p_lower.contains("合并")
+                    || p_lower.contains("转码")
+                    || p_lower.contains("提取音频"));
+        let has_video_tool = registered_tools
+            .iter()
+            .any(|t| t.contains("ffmpeg") || t.contains("video"));
 
         if asks_for_video && !has_video_tool {
             return Some(CapabilityGapReport {
@@ -197,19 +216,36 @@ if __name__ == "__main__":
             skill.score = Self::compute_skill_score(&p_lower, &skill.name, &skill.description);
         }
         candidates.retain(|skill| skill.score > 0.0);
-        candidates.sort_by(|a, b| b.explicitly_named(prompt).cmp(&a.explicitly_named(prompt))
-            .then_with(|| b.score.total_cmp(&a.score)).then_with(|| a.name.cmp(&b.name)));
+        candidates.sort_by(|a, b| {
+            b.explicitly_named(prompt)
+                .cmp(&a.explicitly_named(prompt))
+                .then_with(|| b.score.total_cmp(&a.score))
+                .then_with(|| a.name.cmp(&b.name))
+        });
         let mut automatic = 0;
-        candidates.into_iter().filter(|skill| {
-            if skill.explicitly_named(prompt) { return true; }
-            automatic += 1;
-            automatic <= 2
-        }).collect()
+        candidates
+            .into_iter()
+            .filter(|skill| {
+                if skill.explicitly_named(prompt) {
+                    return true;
+                }
+                automatic += 1;
+                automatic <= 2
+            })
+            .collect()
     }
 
-    pub fn render_task_skills(prompt: &str, skills: &[MatchedSkill], include_explicit_body: bool) -> String {
-        if skills.is_empty() { return String::new(); }
-        let mut section = String::from("\n# 当前任务的Skill候选\n自动匹配仅是候选目录，不代表本轮必须执行其全部工作流。先按用户当前目标及必需交付选择相关步骤；文档修改、调查、实现与发布各按实际范围推进。简单产物直接实施并验收；复杂任务使用一份plan_task，新增要求用revise_task_plan增量修订，保留已有证据。不要为遵循通用流程重做已验收产物、探测无关依赖或启动未要求的发布。\n");
+    pub fn render_task_skills(
+        prompt: &str,
+        skills: &[MatchedSkill],
+        include_explicit_body: bool,
+    ) -> String {
+        if skills.is_empty() {
+            return String::new();
+        }
+        let mut section = String::from(
+            "\n# 当前任务的Skill候选\n自动匹配仅是候选目录，不代表本轮必须执行其全部工作流。先按用户当前目标及必需交付选择相关步骤；文档修改、调查、实现与发布各按实际范围推进。简单产物直接实施并验收；复杂任务使用一份plan_task，新增要求用revise_task_plan增量修订，保留已有证据。不要为遵循通用流程重做已验收产物、探测无关依赖或启动未要求的发布。\n",
+        );
         for skill in skills {
             if include_explicit_body && skill.explicitly_named(prompt) {
                 section.push_str("\n用户完整点名的Skill（正文按当前任务范围使用）：\n");
@@ -264,25 +300,59 @@ if __name__ == "__main__":
     }
 
     pub fn discover_skills(workspace_root: &Path) -> Vec<MatchedSkill> {
-        let config=crate::config::runtime::RuntimeConfig::from_env(&crate::config::app_paths::AppPaths::new());
-        Self::discover_skills_with_config(workspace_root,&config)
+        let config = crate::config::runtime::RuntimeConfig::from_env(
+            &crate::config::app_paths::AppPaths::new(),
+        );
+        Self::discover_skills_with_config(workspace_root, &config)
     }
-    pub(crate) fn discover_skills_with_config(workspace_root:&Path,config:&crate::config::runtime::RuntimeConfig)->Vec<MatchedSkill> {
-        let mut found=Self::discover_skills_in(&Self::skill_roots(workspace_root));
-        let (origin,_)=crate::services::brain::project_memory::managed_scope(config,workspace_root);
-        let legacy=crate::services::supermemory_store::SupermemoryStore::new(config,Some(&origin.to_string_lossy())).load_result();
-        if let Ok(data)=legacy {
-            let blocked:Vec<_>=data.memories.iter().filter(|r|r.node_type=="skill"&&r.tags.iter().any(|t|t=="superagent"))
-                .filter_map(|r|crate::infrastructure::fs_path::resolve_safe_path(&r.file_path,&origin).ok()).collect();
-            found.retain(|skill|!blocked.iter().any(|p|crate::infrastructure::fs_path::canonicalize_clean(p)==crate::infrastructure::fs_path::canonicalize_clean(Path::new(&skill.path))));
+    pub(crate) fn discover_skills_with_config(
+        workspace_root: &Path,
+        config: &crate::config::runtime::RuntimeConfig,
+    ) -> Vec<MatchedSkill> {
+        let mut found = Self::discover_skills_in(&Self::skill_roots(workspace_root));
+        let (origin, _) =
+            crate::services::brain::project_memory::managed_scope(config, workspace_root);
+        let legacy = crate::services::supermemory_store::SupermemoryStore::new(
+            config,
+            Some(&origin.to_string_lossy()),
+        )
+        .load_result();
+        if let Ok(data) = legacy {
+            let blocked: Vec<_> = data
+                .memories
+                .iter()
+                .filter(|r| r.node_type == "skill" && r.tags.iter().any(|t| t == "superagent"))
+                .filter_map(|r| {
+                    crate::infrastructure::fs_path::resolve_safe_path(&r.file_path, &origin).ok()
+                })
+                .collect();
+            found.retain(|skill| {
+                !blocked.iter().any(|p| {
+                    crate::infrastructure::fs_path::canonicalize_clean(p)
+                        == crate::infrastructure::fs_path::canonicalize_clean(Path::new(
+                            &skill.path,
+                        ))
+                })
+            });
         }
-        let store=crate::services::brain::candidate_governance::Governance::new(config,workspace_root);
-        for candidate in store.active().into_iter().filter(|c|c.kind==crate::services::brain::candidate_governance::CandidateKind::Skill) {
-            if let Ok(markdown)=store.read_candidate(&candidate.id) {
-                let path=store.payload_path(&candidate);let (_,_,instructions)=Self::parse_skill_file(&markdown,&path);
-                found.push(MatchedSkill{name:candidate.name,description:candidate.description,path:path.to_string_lossy().into(),instructions,score:0.0});
+        let store =
+            crate::services::brain::candidate_governance::Governance::new(config, workspace_root);
+        for candidate in store.active().into_iter().filter(|c| {
+            c.kind == crate::services::brain::candidate_governance::CandidateKind::Skill
+        }) {
+            if let Ok(markdown) = store.read_candidate(&candidate.id) {
+                let path = store.payload_path(&candidate);
+                let (_, _, instructions) = Self::parse_skill_file(&markdown, &path);
+                found.push(MatchedSkill {
+                    name: candidate.name,
+                    description: candidate.description,
+                    path: path.to_string_lossy().into(),
+                    instructions,
+                    score: 0.0,
+                });
             }
-        }found
+        }
+        found
     }
 
     fn discover_skills_in(skill_roots: &[PathBuf]) -> Vec<MatchedSkill> {
@@ -306,7 +376,11 @@ if __name__ == "__main__":
                         continue;
                     }
                     if let Ok(content) = std::fs::read_to_string(&path) {
-                        if content.contains("> 💎 **实战结晶资产**") || content.contains("deepcloud_candidate_state: candidate") {continue;}
+                        if content.contains("> 💎 **实战结晶资产**")
+                            || content.contains("deepcloud_candidate_state: candidate")
+                        {
+                            continue;
+                        }
                         let (name, desc, instructions) = Self::parse_skill_file(&content, &path);
                         if seen_names.insert(name.to_lowercase()) {
                             candidates.push(MatchedSkill {
@@ -327,15 +401,22 @@ if __name__ == "__main__":
 
     pub fn parse_skill_file(content: &str, path: &Path) -> (String, String, String) {
         let lines: Vec<&str> = content.lines().collect();
-        let has_frontmatter = lines.first().is_some_and(|line|
-            line.trim_start_matches('\u{feff}').trim() == "---");
+        let has_frontmatter = lines
+            .first()
+            .is_some_and(|line| line.trim_start_matches('\u{feff}').trim() == "---");
         let mut name = String::new();
-        let mut desc = if has_frontmatter { String::new() } else { "Custom skill".into() };
+        let mut desc = if has_frontmatter {
+            String::new()
+        } else {
+            "Custom skill".into()
+        };
         let mut body_start = 0;
         let mut multiline_desc = false;
 
         for (idx, line) in lines.iter().enumerate().skip(1) {
-            if !has_frontmatter { break; }
+            if !has_frontmatter {
+                break;
+            }
             if line.trim() == "---" {
                 body_start = idx + 1;
                 break;
@@ -352,17 +433,26 @@ if __name__ == "__main__":
             }
             if let Some(colon_pos) = line.find(':') {
                 let key = line[..colon_pos].trim();
-                let val = line[colon_pos + 1..].trim().trim_matches('"').trim_matches('\'');
+                let val = line[colon_pos + 1..]
+                    .trim()
+                    .trim_matches('"')
+                    .trim_matches('\'');
                 if key == "name" {
                     name = val.to_string();
                 } else if key == "description" {
                     multiline_desc = matches!(val, ">" | ">-" | ">+" | "|" | "|-" | "|+");
-                    desc = if multiline_desc { String::new() } else { val.to_string() };
+                    desc = if multiline_desc {
+                        String::new()
+                    } else {
+                        val.to_string()
+                    };
                 }
             }
         }
 
-        if body_start == 0 { name.clear(); }
+        if body_start == 0 {
+            name.clear();
+        }
         if name.is_empty() {
             name = path
                 .parent()
@@ -372,7 +462,11 @@ if __name__ == "__main__":
                 .to_string();
         }
 
-        let body = lines.into_iter().skip(body_start).collect::<Vec<_>>().join("\n");
+        let body = lines
+            .into_iter()
+            .skip(body_start)
+            .collect::<Vec<_>>()
+            .join("\n");
         // 示例剥离与净化 (Progressive Disclosure - Strip Large Embedded Example Traps)
         let sanitized_body = Self::strip_embedded_example_traps(&body);
         let mut final_instructions = sanitized_body;
@@ -384,22 +478,33 @@ if __name__ == "__main__":
                 path.display(), parent.display()
             ));
             let script_dir = parent.join("scripts");
-            let mut scripts = std::fs::read_dir(&script_dir).into_iter().flatten()
-                .filter_map(Result::ok).map(|entry| entry.path())
-                .filter(|p| p.is_file()).collect::<Vec<_>>();
+            let mut scripts = std::fs::read_dir(&script_dir)
+                .into_iter()
+                .flatten()
+                .filter_map(Result::ok)
+                .map(|entry| entry.path())
+                .filter(|p| p.is_file())
+                .collect::<Vec<_>>();
             scripts.sort();
             if scripts.is_empty() {
                 final_instructions.push_str("- scripts: 无可用脚本；不得编造脚本路径。\n");
             }
             for script in scripts {
-                if script.extension().is_some_and(|ext| ext == "cjs" || ext == "js") {
-                    final_instructions.push_str(&format!("- `node \"{}\" <参数>`\n", script.display()));
+                if script
+                    .extension()
+                    .is_some_and(|ext| ext == "cjs" || ext == "js")
+                {
+                    final_instructions
+                        .push_str(&format!("- `node \"{}\" <参数>`\n", script.display()));
                 } else {
                     final_instructions.push_str(&format!("- `{}`\n", script.display()));
                 }
             }
             if parent.join("references").is_dir() {
-                final_instructions.push_str(&format!("- references: `{}`\n", parent.join("references").display()));
+                final_instructions.push_str(&format!(
+                    "- references: `{}`\n",
+                    parent.join("references").display()
+                ));
             }
             let tmpl_dir = parent.join("templates");
             if tmpl_dir.is_dir() {
@@ -408,7 +513,12 @@ if __name__ == "__main__":
                     for e in entries.flatten() {
                         let p = e.path();
                         if p.is_file() {
-                            tmpls.push(p.file_name().unwrap_or_default().to_string_lossy().to_string());
+                            tmpls.push(
+                                p.file_name()
+                                    .unwrap_or_default()
+                                    .to_string_lossy()
+                                    .to_string(),
+                            );
                         }
                     }
                     tmpls.sort();
@@ -416,7 +526,11 @@ if __name__ == "__main__":
                         final_instructions.push_str("\n\n### 📦 技能内置开箱即用磁盘模板资源 (Available Templates on Disk)\n");
                         final_instructions.push_str("【中枢提示】：当前技能目录下包含以下成熟模板。注意：**严禁将模板示例当成真实用户的任务产出！若需要参考写法，请通过 `read_file` 工具按需读取磁盘文件**，严禁凭空复制：\n");
                         for t in tmpls {
-                            final_instructions.push_str(&format!("- `{}` (路径: `{}`)\n", t, tmpl_dir.join(&t).display()));
+                            final_instructions.push_str(&format!(
+                                "- `{}` (路径: `{}`)\n",
+                                t,
+                                tmpl_dir.join(&t).display()
+                            ));
                         }
                     }
                 }
@@ -448,17 +562,16 @@ if __name__ == "__main__":
                 } else {
                     in_code_block = false;
                     current_block.push(line);
-                    let is_large_example = current_block.len() > 10 && (
-                        code_block_lang.contains("json") ||
-                        code_block_lang.contains("js") ||
-                        code_block_lang.contains("javascript") ||
-                        code_block_lang.contains("text")
-                    );
+                    let is_large_example = current_block.len() > 10
+                        && (code_block_lang.contains("json")
+                            || code_block_lang.contains("js")
+                            || code_block_lang.contains("javascript")
+                            || code_block_lang.contains("text"));
                     let contains_rule_markers = current_block.iter().any(|l| {
-                        l.contains("\"find_rule\"") ||
-                        l.contains("\"detail_find_rule\"") ||
-                        l.contains("云6oooole") ||
-                        l.contains("TencentVideo")
+                        l.contains("\"find_rule\"")
+                            || l.contains("\"detail_find_rule\"")
+                            || l.contains("云6oooole")
+                            || l.contains("TencentVideo")
                     });
 
                     if is_large_example && contains_rule_markers {
@@ -504,19 +617,102 @@ if __name__ == "__main__":
             (
                 "deepcloud-rule-engineer",
                 &[
-                    "海阔", "规则", "视界", "hiker", "hikerview", "爬虫", "小程序", "转化",
-                    "转为", "写规则", "生成规则", "做成规则", "做规则", "视频网站", "腾讯视频",
-                    "爱奇艺", "优酷", "bilibili", "b站", "小红书", "短剧", "免嗅", "口令",
-                    "解析", "嗅探", "v.qq.com", "qq.com", "spider", "scraper", "rule", "deepcloud-engine",
+                    "海阔",
+                    "规则",
+                    "视界",
+                    "hiker",
+                    "hikerview",
+                    "爬虫",
+                    "小程序",
+                    "转化",
+                    "转为",
+                    "写规则",
+                    "生成规则",
+                    "做成规则",
+                    "做规则",
+                    "视频网站",
+                    "腾讯视频",
+                    "爱奇艺",
+                    "优酷",
+                    "bilibili",
+                    "b站",
+                    "小红书",
+                    "短剧",
+                    "免嗅",
+                    "口令",
+                    "解析",
+                    "嗅探",
+                    "v.qq.com",
+                    "qq.com",
+                    "spider",
+                    "scraper",
+                    "rule",
+                    "deepcloud-engine",
                 ],
             ),
-            ("deepcloud-conventions", &["deepcloud", "爬虫", "scraper", "hiker", "海阔", "规范"]),
-            ("deepcloud-service-spec", &["微服务", "mybatis", "spring", "iam", "controller", "service-spec", "后端开发", "接口规范"]),
-            ("deepcloud-openspec", &["openspec", "sdd", "契约", "规范先行", "台账", "闭环"]),
-            ("deepcloud-skin-spec", &["皮肤", "主题", "skin", "theme", "buttonvariant", "立绘", "壁纸"]),
-            ("aistack-frontend-conventions", &["前端", "react", "next", "datatable", "tableactions", "modalform", "drawerform", "页面开发"]),
-            ("poison-tongue-pm", &["毒舌", "prd", "产品经理", "需求追问", "需求打磨"]),
-            ("local-app-inspector", &["本地应用", "安装的", "安装应用", "安装目录", "flutter", "dll", "动漫共和国", "dmghg"]),
+            (
+                "deepcloud-conventions",
+                &["deepcloud", "爬虫", "scraper", "hiker", "海阔", "规范"],
+            ),
+            (
+                "deepcloud-service-spec",
+                &[
+                    "微服务",
+                    "mybatis",
+                    "spring",
+                    "iam",
+                    "controller",
+                    "service-spec",
+                    "后端开发",
+                    "接口规范",
+                ],
+            ),
+            (
+                "deepcloud-openspec",
+                &["openspec", "sdd", "契约", "规范先行", "台账", "闭环"],
+            ),
+            (
+                "deepcloud-skin-spec",
+                &[
+                    "皮肤",
+                    "主题",
+                    "skin",
+                    "theme",
+                    "buttonvariant",
+                    "立绘",
+                    "壁纸",
+                ],
+            ),
+            (
+                "aistack-frontend-conventions",
+                &[
+                    "前端",
+                    "react",
+                    "next",
+                    "datatable",
+                    "tableactions",
+                    "modalform",
+                    "drawerform",
+                    "页面开发",
+                ],
+            ),
+            (
+                "poison-tongue-pm",
+                &["毒舌", "prd", "产品经理", "需求追问", "需求打磨"],
+            ),
+            (
+                "local-app-inspector",
+                &[
+                    "本地应用",
+                    "安装的",
+                    "安装应用",
+                    "安装目录",
+                    "flutter",
+                    "dll",
+                    "动漫共和国",
+                    "dmghg",
+                ],
+            ),
         ];
 
         for (target_name, keywords) in triggers {
@@ -531,8 +727,19 @@ if __name__ == "__main__":
 
         // 3. 中文短语与专有名词扫描
         let domain_phrases = [
-            "海阔视界", "海阔规则", "视界小程序", "规则生成", "腾讯视频", "双端同构",
-            "免嗅", "短口令", "微服务", "mybatis", "前端开发", "主题皮肤", "契约台账"
+            "海阔视界",
+            "海阔规则",
+            "视界小程序",
+            "规则生成",
+            "腾讯视频",
+            "双端同构",
+            "免嗅",
+            "短口令",
+            "微服务",
+            "mybatis",
+            "前端开发",
+            "主题皮肤",
+            "契约台账",
         ];
         for phrase in domain_phrases {
             if desc_lower.contains(phrase) && p_lower.contains(phrase) {
@@ -558,11 +765,17 @@ mod tests {
     #[test]
     fn recommendations_are_progressive_and_explicit_names_take_priority() {
         let make = |name: &str, desc: &str| MatchedSkill {
-            name: name.into(), description: desc.into(), path: format!("/skills/{name}/SKILL.md"),
-            instructions: format!("PRIVATE_BODY_{name}"), score: 0.0,
+            name: name.into(),
+            description: desc.into(),
+            path: format!("/skills/{name}/SKILL.md"),
+            instructions: format!("PRIVATE_BODY_{name}"),
+            score: 0.0,
         };
-        let candidates = vec![make("deepcloud-rule-engineer", "海阔规则"),
-            make("local-app-inspector", "本地应用"), make("writing-guide", "Documentation")];
+        let candidates = vec![
+            make("deepcloud-rule-engineer", "海阔规则"),
+            make("local-app-inspector", "本地应用"),
+            make("writing-guide", "Documentation"),
+        ];
         let editorial = "把已有海阔规则的README整理清楚，保留口令和本地应用产物";
         let automatic = CapabilityScout::match_skills(editorial, candidates.clone());
         assert!(!automatic.is_empty());
@@ -591,7 +804,11 @@ mod tests {
             std::fs::write(dir.join("SKILL.md"), format!(
                 "---\nname: deepcloud-rule-engineer\ndescription: >\n  本地应用分析\n  海阔规则转换\n---\n{marker}\n"
             )).unwrap();
-            std::fs::write(dir.join("scripts/validate-rule.cjs"), "console.log('real-script')").unwrap();
+            std::fs::write(
+                dir.join("scripts/validate-rule.cjs"),
+                "console.log('real-script')",
+            )
+            .unwrap();
         }
         let skills = CapabilityScout::discover_skills_in(&roots);
         assert_eq!(skills.len(), 1);
@@ -600,10 +817,22 @@ mod tests {
         assert!(skill.instructions.contains("preferred"));
         assert!(!skill.instructions.contains("fallback"));
         let script = crate::infrastructure::fs_path::canonicalize_clean(
-            &Path::new(&skill.path).parent().unwrap().join("scripts/validate-rule.cjs"));
+            &Path::new(&skill.path)
+                .parent()
+                .unwrap()
+                .join("scripts/validate-rule.cjs"),
+        );
         assert!(script.is_absolute() && script.is_file());
-        assert!(skill.instructions.contains(&format!("node \"{}\"", script.display())));
-        assert!(!skill.instructions.contains("super-agent/skills/deepcloud-rule-engineer/scripts"));
+        assert!(
+            skill
+                .instructions
+                .contains(&format!("node \"{}\"", script.display()))
+        );
+        assert!(
+            !skill
+                .instructions
+                .contains("super-agent/skills/deepcloud-rule-engineer/scripts")
+        );
         assert!(!skill.instructions.contains("export-command.cjs"));
     }
 
@@ -612,7 +841,8 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("SKILL.md");
         let (_, desc, instructions) = CapabilityScout::parse_skill_file(
-            "---\nname: deepcloud-rule-engineer\ndescription: |-\n  安装应用\n  可行性调查\n---\n先核验真实对象。", &path
+            "---\nname: deepcloud-rule-engineer\ndescription: |-\n  安装应用\n  可行性调查\n---\n先核验真实对象。",
+            &path,
         );
         assert_eq!(desc, "安装应用 可行性调查");
         assert!(instructions.contains("无可用脚本"));
@@ -626,43 +856,86 @@ mod tests {
         for root in [".agents/skills", "skills"] {
             let dir = tmp.path().join(root).join("rule");
             std::fs::create_dir_all(&dir).unwrap();
-            std::fs::write(dir.join("SKILL.md"),
-                "---\nname: deepcloud-rule-engineer\ndescription: 海阔规则\n---\nrule body").unwrap();
+            std::fs::write(
+                dir.join("SKILL.md"),
+                "---\nname: deepcloud-rule-engineer\ndescription: 海阔规则\n---\nrule body",
+            )
+            .unwrap();
         }
-        let skills = CapabilityScout::scout_and_match_skills("请转化为海阔世界的可用规则", tmp.path());
-        assert_eq!(skills.iter().filter(|s| s.name == "deepcloud-rule-engineer").count(), 1);
+        let skills =
+            CapabilityScout::scout_and_match_skills("请转化为海阔世界的可用规则", tmp.path());
+        assert_eq!(
+            skills
+                .iter()
+                .filter(|s| s.name == "deepcloud-rule-engineer")
+                .count(),
+            1
+        );
         assert!(skills[0].path.contains(".agents"));
     }
 
     #[test]
     fn shipped_defaults_precede_legacy_global_aliases_but_not_workspace_skills() {
-        let tmp=tempfile::tempdir().unwrap();
-        let roots=CapabilityScout::skill_roots(tmp.path());
-        assert_eq!(roots[0],tmp.path().join(".agents/skills"));
-        let exe=std::env::current_exe().unwrap();
-        let bundled=exe.parent().unwrap().join("skills");
-        if let Some(home)=dirs::home_dir() {
-            let global=home.join(".gemini/config/skills");
-            assert!(roots.iter().position(|p|p==&bundled).unwrap()<roots.iter().position(|p|p==&global).unwrap());
+        let tmp = tempfile::tempdir().unwrap();
+        let roots = CapabilityScout::skill_roots(tmp.path());
+        assert_eq!(roots[0], tmp.path().join(".agents/skills"));
+        let exe = std::env::current_exe().unwrap();
+        let bundled = exe.parent().unwrap().join("skills");
+        if let Some(home) = dirs::home_dir() {
+            let global = home.join(".gemini/config/skills");
+            assert!(
+                roots.iter().position(|p| p == &bundled).unwrap()
+                    < roots.iter().position(|p| p == &global).unwrap()
+            );
         }
-        let selected=tmp.path().join("bundle/skills/current");let old=tmp.path().join("global/legacy");
-        for (dir,body) in [(&selected,"current bundled instructions"),(&old,"legacy bridge instructions")] {
-            std::fs::create_dir_all(dir).unwrap();std::fs::write(dir.join("SKILL.md"),format!("---\nname: same-name\ndescription: fixture\n---\n{body}")).unwrap();
+        let selected = tmp.path().join("bundle/skills/current");
+        let old = tmp.path().join("global/legacy");
+        for (dir, body) in [
+            (&selected, "current bundled instructions"),
+            (&old, "legacy bridge instructions"),
+        ] {
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::write(
+                dir.join("SKILL.md"),
+                format!("---\nname: same-name\ndescription: fixture\n---\n{body}"),
+            )
+            .unwrap();
         }
-        let found=CapabilityScout::discover_skills_in(&[tmp.path().join("bundle/skills"),tmp.path().join("global")]);
-        assert_eq!(found.len(),1);assert!(found[0].instructions.contains("current bundled instructions"));
+        let found = CapabilityScout::discover_skills_in(&[
+            tmp.path().join("bundle/skills"),
+            tmp.path().join("global"),
+        ]);
+        assert_eq!(found.len(), 1);
+        assert!(
+            found[0]
+                .instructions
+                .contains("current bundled instructions")
+        );
     }
 
     #[test]
     fn test_inspect_gap_for_speech_synthesis() {
-        let tools = vec!["run_command".into(), "read_file".into(), "write_file".into()];
-        let report = CapabilityScout::inspect_gap("请帮我把这段文本生成一段语音文件 welcome.mp3", &tools);
-        
+        let tools = vec![
+            "run_command".into(),
+            "read_file".into(),
+            "write_file".into(),
+        ];
+        let report =
+            CapabilityScout::inspect_gap("请帮我把这段文本生成一段语音文件 welcome.mp3", &tools);
+
         assert!(report.is_some());
         let r = report.unwrap();
         assert_eq!(r.missing_capability, DomainCapabilityType::AudioSynthesis);
-        assert!(r.candidate_solutions.iter().any(|s| s.name.contains("System.Speech")));
-        assert!(r.candidate_solutions.iter().any(|s| s.name.contains("edge-tts")));
+        assert!(
+            r.candidate_solutions
+                .iter()
+                .any(|s| s.name.contains("System.Speech"))
+        );
+        assert!(
+            r.candidate_solutions
+                .iter()
+                .any(|s| s.name.contains("edge-tts"))
+        );
         assert!(r.action_directive.contains("动态能力进化指引"));
     }
 
@@ -693,12 +966,17 @@ description: DeepCloud 微服务 DDD 规范与防踩坑指南
 # 规范正文
 严格返回 Result<T>，禁止用 JPA。
 "#;
-        let (name, desc, body) = CapabilityScout::parse_skill_file(content, Path::new("dummy/SKILL.md"));
+        let (name, desc, body) =
+            CapabilityScout::parse_skill_file(content, Path::new("dummy/SKILL.md"));
         assert_eq!(name, "deepcloud-service-spec");
         assert!(desc.contains("DDD"));
         assert!(body.contains("严格返回 Result<T>"));
 
-        let score = CapabilityScout::compute_skill_score("请按照微服务规范编写 iam-service 接口", &name, &desc);
+        let score = CapabilityScout::compute_skill_score(
+            "请按照微服务规范编写 iam-service 接口",
+            &name,
+            &desc,
+        );
         assert!(score > 0.0);
     }
 }

@@ -1,9 +1,9 @@
-use std::collections::HashMap;
-use std::sync::{Arc, RwLock};
-use std::path::Path;
+use crate::domains::version_control::diff_transaction::{ApprovalPayload, is_path_in_sandbox};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{Arc, RwLock};
 use uuid::Uuid;
-use crate::domains::version_control::diff_transaction::{is_path_in_sandbox, ApprovalPayload};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ApprovalStatus {
@@ -26,7 +26,10 @@ pub struct PendingApprovalRequest {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ContinuationOutcome {
-    ResumeExecution { tool_name: String, tool_args: String },
+    ResumeExecution {
+        tool_name: String,
+        tool_args: String,
+    },
     AbortWithError(String),
     StillPending,
     TokenNotFound,
@@ -56,8 +59,15 @@ impl HitlContinuationEngine {
         let args_lower = args_json.to_lowercase();
 
         if name_lower == "run_command" || name_lower == "execute_command" || name_lower == "shell" {
-            if args_lower.contains("rm ") || args_lower.contains("drop ") || args_lower.contains("format") || args_lower.contains("git push --force") {
-                return Some(format!("Destructive shell command detected in tool '{}'", tool_name));
+            if args_lower.contains("rm ")
+                || args_lower.contains("drop ")
+                || args_lower.contains("format")
+                || args_lower.contains("git push --force")
+            {
+                return Some(format!(
+                    "Destructive shell command detected in tool '{}'",
+                    tool_name
+                ));
             }
         }
 
@@ -84,7 +94,12 @@ impl HitlContinuationEngine {
     }
 
     /// 挂起 Tool 执行并创建 Pause and Wait 状态与 Approval Token（基础版）
-    pub fn pause_for_approval(&self, tool_name: &str, tool_args: &str, risk_reason: &str) -> PendingApprovalRequest {
+    pub fn pause_for_approval(
+        &self,
+        tool_name: &str,
+        tool_args: &str,
+        risk_reason: &str,
+    ) -> PendingApprovalRequest {
         self.pause_for_approval_with_diff(tool_name, tool_args, risk_reason, None)
     }
 
@@ -113,7 +128,12 @@ impl HitlContinuationEngine {
     }
 
     /// 用户人类提交决策以恢复 Continuation 流程
-    pub fn submit_decision(&self, token: &str, approved: bool, feedback: Option<&str>) -> ContinuationOutcome {
+    pub fn submit_decision(
+        &self,
+        token: &str,
+        approved: bool,
+        feedback: Option<&str>,
+    ) -> ContinuationOutcome {
         let mut lock = self.pending_approvals.write().unwrap();
         if let Some(req) = lock.get_mut(token) {
             if approved {
@@ -123,7 +143,9 @@ impl HitlContinuationEngine {
                     tool_args: req.tool_args.clone(),
                 }
             } else {
-                let reason = feedback.unwrap_or("User rejected destructive action").to_string();
+                let reason = feedback
+                    .unwrap_or("User rejected destructive action")
+                    .to_string();
                 req.status = ApprovalStatus::Rejected(reason.clone());
                 ContinuationOutcome::AbortWithError(reason)
             }
@@ -141,7 +163,9 @@ impl HitlContinuationEngine {
                     tool_name: req.tool_name.clone(),
                     tool_args: req.tool_args.clone(),
                 },
-                ApprovalStatus::Rejected(reason) => ContinuationOutcome::AbortWithError(reason.clone()),
+                ApprovalStatus::Rejected(reason) => {
+                    ContinuationOutcome::AbortWithError(reason.clone())
+                }
             }
         } else {
             ContinuationOutcome::TokenNotFound
@@ -157,17 +181,29 @@ mod tests {
     #[test]
     fn test_destructive_op_detection() {
         let engine = HitlContinuationEngine::new();
-        assert!(engine.is_destructive_op("run_command", "{\"cmd\": \"rm -rf /\"}").is_some());
-        assert!(engine.is_destructive_op("run_command", "{\"cmd\": \"cargo check\"}").is_none());
+        assert!(
+            engine
+                .is_destructive_op("run_command", "{\"cmd\": \"rm -rf /\"}")
+                .is_some()
+        );
+        assert!(
+            engine
+                .is_destructive_op("run_command", "{\"cmd\": \"cargo check\"}")
+                .is_none()
+        );
     }
 
     #[test]
     fn test_pause_and_continuation_flow() {
         let engine = HitlContinuationEngine::new();
-        let req = engine.pause_for_approval("run_command", "{\"cmd\": \"rm -rf /\"}", "Destructive");
+        let req =
+            engine.pause_for_approval("run_command", "{\"cmd\": \"rm -rf /\"}", "Destructive");
         assert!(req.token.starts_with("approval-"));
 
-        assert_eq!(engine.get_approval_status(&req.token), ContinuationOutcome::StillPending);
+        assert_eq!(
+            engine.get_approval_status(&req.token),
+            ContinuationOutcome::StillPending
+        );
 
         let outcome = engine.submit_decision(&req.token, true, None);
         match outcome {
@@ -183,7 +219,8 @@ mod tests {
         let engine = HitlContinuationEngine::new();
 
         // 位于沙箱路径内的写操作不需要强制审批
-        let sandbox_file = PathBuf::from("C:/Users/test/.deepcloud/workspace/reverse/task_1/spider.js");
+        let sandbox_file =
+            PathBuf::from("C:/Users/test/.deepcloud/workspace/reverse/task_1/spider.js");
         assert!(!engine.is_sensitive_workspace_mutation("write_to_file", &sandbox_file));
 
         // 生产规则或系统源码必须强制审批阻断

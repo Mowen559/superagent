@@ -1,5 +1,5 @@
-use serde::{Deserialize, Serialize};
 use crate::domains::agent_cognitive::agent_blackboard::AgentBlackboard;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum TopologyNode {
@@ -62,7 +62,12 @@ impl AgentTopologyGraph {
     /// Reviewer 节点的决策处理逻辑
     pub fn process_reviewer_decision(&mut self, decision: ReviewDecision) -> TopologyNode {
         if decision.approved {
-            self.blackboard.post("review_result", format!("APPROVED: {}", decision.feedback), "Reviewer", "Approval");
+            self.blackboard.post(
+                "review_result",
+                format!("APPROVED: {}", decision.feedback),
+                "Reviewer",
+                "Approval",
+            );
             self.transition_to(TopologyNode::TerminalSuccess, "Reviewer approved solution");
         } else {
             self.rejection_count += 1;
@@ -75,11 +80,23 @@ impl AgentTopologyGraph {
 
             if self.rejection_count > self.max_rejections {
                 let fail_msg = format!("Exceeded max rejections ({})", self.max_rejections);
-                self.transition_to(TopologyNode::TerminalFailure(fail_msg.clone()), "Max rejections exceeded");
+                self.transition_to(
+                    TopologyNode::TerminalFailure(fail_msg.clone()),
+                    "Max rejections exceeded",
+                );
             } else if decision.target_redesign {
-                self.transition_to(TopologyNode::Planner, format!("Reviewer requested structural redesign: {}", decision.feedback));
+                self.transition_to(
+                    TopologyNode::Planner,
+                    format!(
+                        "Reviewer requested structural redesign: {}",
+                        decision.feedback
+                    ),
+                );
             } else {
-                self.transition_to(TopologyNode::Coder, format!("Reviewer requested code fixes: {}", decision.feedback));
+                self.transition_to(
+                    TopologyNode::Coder,
+                    format!("Reviewer requested code fixes: {}", decision.feedback),
+                );
             }
         }
 

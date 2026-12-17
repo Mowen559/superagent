@@ -31,16 +31,20 @@ fn read_and_list_reject_paths_outside_workspace() {
     } else {
         "/etc/hosts"
     };
-    assert!(ReadFileTool {
-        workspace_root: std::env::current_dir().unwrap()
-    }
-    .execute(json!({ "AbsolutePath": outside }))
-    .is_err());
-    assert!(ListDirectoryTool {
-        workspace_root: std::env::current_dir().unwrap()
-    }
-    .execute(json!({ "path": outside }))
-    .is_err());
+    assert!(
+        ReadFileTool {
+            workspace_root: std::env::current_dir().unwrap()
+        }
+        .execute(json!({ "AbsolutePath": outside }))
+        .is_err()
+    );
+    assert!(
+        ListDirectoryTool {
+            workspace_root: std::env::current_dir().unwrap()
+        }
+        .execute(json!({ "path": outside }))
+        .is_err()
+    );
 }
 
 #[test]

@@ -1,8 +1,8 @@
+use crate::config::llm_settings;
+use crate::config::llm_settings::LLMAccount;
+use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::Mutex;
-use std::collections::HashMap;
-use crate::config::llm_settings::LLMAccount;
-use crate::config::llm_settings;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AuthError {
@@ -24,7 +24,11 @@ impl AuthRuntime {
         })
     }
 
-    pub async fn get_valid_token(&self, account: &mut LLMAccount, http_client: &reqwest::Client) -> Result<String, AuthError> {
+    pub async fn get_valid_token(
+        &self,
+        account: &mut LLMAccount,
+        http_client: &reqwest::Client,
+    ) -> Result<String, AuthError> {
         let is_expired = |expires_at: i64| -> bool {
             if expires_at > 100_000_000_000 {
                 // 毫秒时间戳
@@ -43,14 +47,17 @@ impl AuthRuntime {
 
         let lock = {
             let mut locks = self.refresh_locks.lock().await;
-            locks.entry(account.id.clone()).or_insert_with(|| Arc::new(Mutex::new(()))).clone()
+            locks
+                .entry(account.id.clone())
+                .or_insert_with(|| Arc::new(Mutex::new(())))
+                .clone()
         };
 
         let _guard = lock.lock().await;
         // Check again after acquiring lock
         if let Some(expires_at) = account.expires_at {
             if !is_expired(expires_at) {
-                return Ok(account.api_key.clone()); 
+                return Ok(account.api_key.clone());
             }
         }
 
@@ -58,8 +65,9 @@ impl AuthRuntime {
             return Err(AuthError::TokenExpired);
         }
 
-        let refreshed = crate::services::cli_auth::refresh_account_token_if_needed(account, http_client).await;
-        
+        let refreshed =
+            crate::services::cli_auth::refresh_account_token_if_needed(account, http_client).await;
+
         if refreshed {
             // Save it
             let account_id = account.id.clone();
@@ -79,24 +87,34 @@ impl AuthRuntime {
             });
             Ok(account.api_key.clone())
         } else {
-            Err(AuthError::RefreshFailed("Failed to refresh token upstream".into()))
+            Err(AuthError::RefreshFailed(
+                "Failed to refresh token upstream".into(),
+            ))
         }
     }
 
-    pub async fn force_refresh_token(&self, account: &mut LLMAccount, http_client: &reqwest::Client) -> Result<String, AuthError> {
+    pub async fn force_refresh_token(
+        &self,
+        account: &mut LLMAccount,
+        http_client: &reqwest::Client,
+    ) -> Result<String, AuthError> {
         if account.refresh_token.is_none() {
             return Err(AuthError::TokenExpired);
         }
 
         let lock = {
             let mut locks = self.refresh_locks.lock().await;
-            locks.entry(account.id.clone()).or_insert_with(|| Arc::new(Mutex::new(()))).clone()
+            locks
+                .entry(account.id.clone())
+                .or_insert_with(|| Arc::new(Mutex::new(())))
+                .clone()
         };
 
         let _guard = lock.lock().await;
 
-        let refreshed = crate::services::cli_auth::force_refresh_account_token(account, http_client).await;
-        
+        let refreshed =
+            crate::services::cli_auth::force_refresh_account_token(account, http_client).await;
+
         if refreshed {
             let account_id = account.id.clone();
             let new_key = account.api_key.clone();
@@ -115,7 +133,9 @@ impl AuthRuntime {
             });
             Ok(account.api_key.clone())
         } else {
-            Err(AuthError::RefreshFailed("Failed to force refresh token upstream".into()))
+            Err(AuthError::RefreshFailed(
+                "Failed to force refresh token upstream".into(),
+            ))
         }
     }
 }

@@ -119,8 +119,13 @@ impl LineLevelTransaction {
     /// 3. 计算 `post_sha256` 并将变更写入磁盘；
     /// 4. 状态切换为 `Staged` 并返回前端审批数据包。
     pub fn stage_change(&mut self, new_content: &str) -> Result<ApprovalPayload, String> {
-        if self.status != TransactionStatus::Initialized && self.status != TransactionStatus::RolledBack {
-            return Err(format!("事务状态异常: 当前为 {:?}，必须为 Initialized 或 RolledBack", self.status));
+        if self.status != TransactionStatus::Initialized
+            && self.status != TransactionStatus::RolledBack
+        {
+            return Err(format!(
+                "事务状态异常: 当前为 {:?}，必须为 Initialized 或 RolledBack",
+                self.status
+            ));
         }
 
         // 并发校验：若原文件存在，比对磁盘最新哈希
@@ -141,8 +146,11 @@ impl LineLevelTransaction {
         }
 
         // 计算差异
-        let (forward_diff, reverse_diff, hunks, summary) =
-            generate_unified_and_reverse_diff(&self.original_content, new_content, &self.target_path);
+        let (forward_diff, reverse_diff, hunks, summary) = generate_unified_and_reverse_diff(
+            &self.original_content,
+            new_content,
+            &self.target_path,
+        );
 
         let post_sha256 = compute_sha256(new_content.as_bytes());
 
@@ -190,7 +198,10 @@ impl LineLevelTransaction {
     /// 4. 校验回滚后的 SHA256，将状态切换为 `RolledBack`。
     pub fn rollback(&mut self) -> Result<(), String> {
         if self.status != TransactionStatus::Staged {
-            return Err(format!("事务状态异常: 无法对状态为 {:?} 的事务进行回滚", self.status));
+            return Err(format!(
+                "事务状态异常: 无法对状态为 {:?} 的事务进行回滚",
+                self.status
+            ));
         }
 
         let post_hash = self.post_sha256.as_deref().unwrap_or("");
@@ -198,16 +209,22 @@ impl LineLevelTransaction {
         if !self.file_existed_originally {
             // 原本不存在，直接删除
             if self.target_path.exists() {
-                fs::remove_file(&self.target_path)
-                    .map_err(|e| format!("删除暂存文件失败 '{}': {}", self.target_path.display(), e))?;
+                fs::remove_file(&self.target_path).map_err(|e| {
+                    format!("删除暂存文件失败 '{}': {}", self.target_path.display(), e)
+                })?;
             }
             self.status = TransactionStatus::RolledBack;
             return Ok(());
         }
 
         // 原本存在，检查当前磁盘内容
-        let current_disk = fs::read_to_string(&self.target_path)
-            .map_err(|e| format!("读取磁盘内容以准备回滚失败 '{}': {}", self.target_path.display(), e))?;
+        let current_disk = fs::read_to_string(&self.target_path).map_err(|e| {
+            format!(
+                "读取磁盘内容以准备回滚失败 '{}': {}",
+                self.target_path.display(),
+                e
+            )
+        })?;
         let current_hash = compute_sha256(current_disk.as_bytes());
 
         if current_hash == post_hash {
@@ -216,12 +233,13 @@ impl LineLevelTransaction {
                 .map_err(|e| format!("写回原始内容失败 '{}': {}", self.target_path.display(), e))?;
         } else {
             // 外部出现并发修改：尝试应用 reverse_diff 反向补丁自愈回退
-            let restored = apply_reverse_patch(&current_disk, self.reverse_diff.as_deref().unwrap_or(""))
-                .or_else(|| {
-                    // 若反向补丁因冲突无法直接应用，强制覆盖并记录警告
-                    Some(self.original_content.clone())
-                })
-                .ok_or_else(|| "反向补丁自愈回退失败".to_string())?;
+            let restored =
+                apply_reverse_patch(&current_disk, self.reverse_diff.as_deref().unwrap_or(""))
+                    .or_else(|| {
+                        // 若反向补丁因冲突无法直接应用，强制覆盖并记录警告
+                        Some(self.original_content.clone())
+                    })
+                    .ok_or_else(|| "反向补丁自愈回退失败".to_string())?;
 
             fs::write(&self.target_path, &restored)
                 .map_err(|e| format!("恢复原始文件失败 '{}': {}", self.target_path.display(), e))?;
@@ -248,7 +266,10 @@ impl LineLevelTransaction {
     /// 验证通过或用户审批通过后，将变更固化，状态标记为 `Committed`。
     pub fn commit(&mut self) -> Result<(), String> {
         if self.status != TransactionStatus::Staged {
-            return Err(format!("事务状态异常: 无法对状态为 {:?} 的事务进行提交", self.status));
+            return Err(format!(
+                "事务状态异常: 无法对状态为 {:?} 的事务进行提交",
+                self.status
+            ));
         }
 
         // 校验磁盘内容是否被并发篡改
@@ -558,7 +579,10 @@ fn group_ops_into_hunks(ops: &[EditOp], context_lines: usize) -> Vec<HunkRecord>
             }
         }
 
-        let header = format!("@@ -{},{} +{},{} @@", old_start, old_count, new_start, new_count);
+        let header = format!(
+            "@@ -{},{} +{},{} @@",
+            old_start, old_count, new_start, new_count
+        );
 
         hunks.push(HunkRecord {
             old_start,
@@ -593,13 +617,21 @@ fn apply_reverse_patch(current_text: &str, reverse_patch: &str) -> Option<String
     for line in reverse_patch.lines() {
         if line.starts_with("@@ ") {
             if in_hunk {
-                hunks.push((old_start, old_lines, match_lines.clone(), replace_lines.clone()));
+                hunks.push((
+                    old_start,
+                    old_lines,
+                    match_lines.clone(),
+                    replace_lines.clone(),
+                ));
                 match_lines.clear();
                 replace_lines.clear();
             }
             in_hunk = true;
             // @@ -start,count +start,count @@
-            if let Some(hunk_header) = crate::domains::version_control::diff_relocation::parse_unified_diff_hunks(line).first() {
+            if let Some(hunk_header) =
+                crate::domains::version_control::diff_relocation::parse_unified_diff_hunks(line)
+                    .first()
+            {
                 old_start = hunk_header.old_start;
                 old_lines = hunk_header.old_lines;
             }
@@ -628,7 +660,10 @@ fn apply_reverse_patch(current_text: &str, reverse_patch: &str) -> Option<String
             let end_idx = (idx + count).min(current_lines.len());
             let current_slice = &current_lines[idx..end_idx];
             let is_matched = current_slice.len() == expected_match.len()
-                && current_slice.iter().zip(&expected_match).all(|(a, b)| a.trim() == b.trim());
+                && current_slice
+                    .iter()
+                    .zip(&expected_match)
+                    .all(|(a, b)| a.trim() == b.trim());
 
             if is_matched {
                 current_lines.splice(idx..end_idx, replacement);
@@ -681,14 +716,23 @@ mod tests {
         assert_eq!(tx.status, TransactionStatus::Initialized);
         assert!(!tx.is_sandbox_path());
 
-        let new_code = "function fetchList() {\n    let items = [\"EP1\", \"EP2\"];\n    return items;\n}\n";
+        let new_code =
+            "function fetchList() {\n    let items = [\"EP1\", \"EP2\"];\n    return items;\n}\n";
         let payload = tx.stage_change(new_code).unwrap();
 
         assert_eq!(tx.status, TransactionStatus::Staged);
         assert_eq!(payload.summary.lines_added, 2);
         assert_eq!(payload.summary.lines_deleted, 1);
-        assert!(payload.forward_diff.contains("+    let items = [\"EP1\", \"EP2\"];"));
-        assert!(payload.reverse_diff.contains("-    let items = [\"EP1\", \"EP2\"];"));
+        assert!(
+            payload
+                .forward_diff
+                .contains("+    let items = [\"EP1\", \"EP2\"];")
+        );
+        assert!(
+            payload
+                .reverse_diff
+                .contains("-    let items = [\"EP1\", \"EP2\"];")
+        );
 
         // 验证磁盘已应用暂存修改
         let disk_content = fs::read_to_string(&file_path).unwrap();
@@ -740,7 +784,8 @@ mod tests {
 
     #[test]
     fn test_sandbox_path_detection() {
-        let sandbox_path = PathBuf::from("C:/Users/test/.deepcloud/workspace/reverse/task_100/rule.js");
+        let sandbox_path =
+            PathBuf::from("C:/Users/test/.deepcloud/workspace/reverse/task_100/rule.js");
         assert!(is_path_in_sandbox(&sandbox_path));
 
         let prod_path = PathBuf::from("D:/deepcloud/system-service/src/rules/spider.js");

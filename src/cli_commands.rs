@@ -187,7 +187,8 @@ pub fn handle_agent(cmd: AgentCommand) {
 
 pub fn handle_task(cmd: TaskCommand) {
     let app_paths = crate::config::app_paths::AppPaths::new();
-    let task_manager = crate::domains::project_management::task_manager::TaskManager::new(&app_paths);
+    let task_manager =
+        crate::domains::project_management::task_manager::TaskManager::new(&app_paths);
     match cmd {
         TaskCommand::List => {
             println!("Task List:");
@@ -199,7 +200,10 @@ pub fn handle_task(cmd: TaskCommand) {
                     if path.extension().and_then(|s| s.to_str()) == Some("json") {
                         if let Some(task_id) = path.file_stem().and_then(|s| s.to_str()) {
                             if let Some(task) = task_manager.get_task(task_id) {
-                                println!("- [{:?}] {} (Type: {}, Project: {})", task.status, task.id, task.task_type, task.project_path);
+                                println!(
+                                    "- [{:?}] {} (Type: {}, Project: {})",
+                                    task.status, task.id, task.task_type, task.project_path
+                                );
                                 count += 1;
                             }
                         }
@@ -213,7 +217,10 @@ pub fn handle_task(cmd: TaskCommand) {
         TaskCommand::Watch { task_id } => {
             println!("Inspecting task {}...", task_id);
             if let Some(task) = task_manager.get_task(&task_id) {
-                println!("Status: {:?} | Type: {} | Project: {}", task.status, task.task_type, task.project_path);
+                println!(
+                    "Status: {:?} | Type: {} | Project: {}",
+                    task.status, task.task_type, task.project_path
+                );
                 let events = task_manager.get_events(&task_id);
                 println!("Recorded events ({}):", events.len());
                 for ev in events {
@@ -231,31 +238,89 @@ pub fn handle_config(cmd: ConfigCommand) {
         ConfigCommand::List => {
             let settings = crate::config::llm_settings::read_llm_settings();
             println!("\x1b[1m=== LLM Configuration Summary ===\x1b[0m");
-            println!("  • \x1b[1mDefault Model\x1b[0m     : \x1b[32m{}\x1b[0m", settings.model);
-            println!("  • \x1b[1mFast Model\x1b[0m        : \x1b[36m{}\x1b[0m", settings.resolved_fast_model());
-            println!("  • \x1b[1mProvider\x1b[0m          : {}", if settings.provider.is_empty() { "default" } else { &settings.provider });
-            println!("  • \x1b[1mBase URL\x1b[0m          : {}", if settings.base_url.is_empty() { "(not set / upstream default)" } else { &settings.base_url });
-            println!("  • \x1b[1mActive Account ID\x1b[0m : {}", settings.active_account_id.as_deref().unwrap_or("(auto / primary)"));
-            println!("  • \x1b[1mRouting Strategy\x1b[0m  : {}", settings.routing_strategy);
-            println!("  • \x1b[1mTemperature\x1b[0m       : {:.2}", settings.temperature);
-            println!("  • \x1b[1mMax Tokens\x1b[0m        : {}", settings.max_tokens);
-            println!("  • \x1b[1mConfigured Accounts\x1b[0m: {} accounts", settings.accounts.len());
+            println!(
+                "  • \x1b[1mDefault Model\x1b[0m     : \x1b[32m{}\x1b[0m",
+                settings.model
+            );
+            println!(
+                "  • \x1b[1mFast Model\x1b[0m        : \x1b[36m{}\x1b[0m",
+                settings.resolved_fast_model()
+            );
+            println!(
+                "  • \x1b[1mProvider\x1b[0m          : {}",
+                if settings.provider.is_empty() {
+                    "default"
+                } else {
+                    &settings.provider
+                }
+            );
+            println!(
+                "  • \x1b[1mBase URL\x1b[0m          : {}",
+                if settings.base_url.is_empty() {
+                    "(not set / upstream default)"
+                } else {
+                    &settings.base_url
+                }
+            );
+            println!(
+                "  • \x1b[1mActive Account ID\x1b[0m : {}",
+                settings
+                    .active_account_id
+                    .as_deref()
+                    .unwrap_or("(auto / primary)")
+            );
+            println!(
+                "  • \x1b[1mRouting Strategy\x1b[0m  : {}",
+                settings.routing_strategy
+            );
+            println!(
+                "  • \x1b[1mTemperature\x1b[0m       : {:.2}",
+                settings.temperature
+            );
+            println!(
+                "  • \x1b[1mMax Tokens\x1b[0m        : {}",
+                settings.max_tokens
+            );
+            println!(
+                "  • \x1b[1mConfigured Accounts\x1b[0m: {} accounts",
+                settings.accounts.len()
+            );
             for acc in &settings.accounts {
-                let status = if acc.enabled { "\x1b[32menabled\x1b[0m" } else { "\x1b[90mdisabled\x1b[0m" };
-                println!("    - [{}] {} ({}) | Models: {:?}", acc.id, acc.name, status, acc.models);
+                let status = if acc.enabled {
+                    "\x1b[32menabled\x1b[0m"
+                } else {
+                    "\x1b[90mdisabled\x1b[0m"
+                };
+                println!(
+                    "    - [{}] {} ({}) | Models: {:?}",
+                    acc.id, acc.name, status, acc.models
+                );
             }
 
             println!("\n\x1b[1m=== Swarm Role-to-Model Matrix (蜂群异构模型矩阵) ===\x1b[0m");
-            let predefined_roles = ["coordinator", "coder", "reviewer", "tester", "spider_copilot"];
+            let predefined_roles = [
+                "coordinator",
+                "coder",
+                "reviewer",
+                "tester",
+                "spider_copilot",
+            ];
             for r in predefined_roles {
                 let resolved = settings.resolved_role_model(r);
                 let is_custom = settings.role_models.contains_key(r);
-                let tag = if is_custom { "\x1b[32m(dedicated)\x1b[0m" } else { "\x1b[90m(fallback)\x1b[0m" };
+                let tag = if is_custom {
+                    "\x1b[32m(dedicated)\x1b[0m"
+                } else {
+                    "\x1b[90m(fallback)\x1b[0m"
+                };
                 println!("    • {:<16} : \x1b[1m{:<20}\x1b[0m {}", r, resolved, tag);
             }
             for (custom_role, model_name) in &settings.role_models {
                 if !predefined_roles.contains(&custom_role.as_str()) {
-                    println!("    • {:<16} : \x1b[1m{:<20}\x1b[0m \x1b[32m(custom)\x1b[0m", custom_role, model_name);
+                    println!(
+                        "    • {:<16} : \x1b[1m{:<20}\x1b[0m \x1b[32m(custom)\x1b[0m",
+                        custom_role, model_name
+                    );
                 }
             }
         }
@@ -264,21 +329,36 @@ pub fn handle_config(cmd: ConfigCommand) {
             let key = role.to_ascii_lowercase();
             settings.role_models.insert(key.clone(), model.clone());
             crate::config::llm_settings::write_llm_settings(
-                serde_json::to_value(&settings).unwrap_or_default()
+                serde_json::to_value(&settings).unwrap_or_default(),
             );
-            println!("\x1b[32m✓ Swarm role '{}' is now bound to model: {}\x1b[0m", key, model);
+            println!(
+                "\x1b[32m✓ Swarm role '{}' is now bound to model: {}\x1b[0m",
+                key, model
+            );
         }
         ConfigCommand::SetModel { model } => {
             let mut patch = serde_json::Map::new();
-            patch.insert("model".to_string(), serde_json::Value::String(model.clone()));
+            patch.insert(
+                "model".to_string(),
+                serde_json::Value::String(model.clone()),
+            );
             crate::config::llm_settings::write_llm_settings(serde_json::Value::Object(patch));
-            println!("\x1b[32m✓ Successfully set default chat model to:\x1b[0m {}", model);
+            println!(
+                "\x1b[32m✓ Successfully set default chat model to:\x1b[0m {}",
+                model
+            );
         }
         ConfigCommand::SetFastModel { model } => {
             let mut patch = serde_json::Map::new();
-            patch.insert("fastModel".to_string(), serde_json::Value::String(model.clone()));
+            patch.insert(
+                "fastModel".to_string(),
+                serde_json::Value::String(model.clone()),
+            );
             crate::config::llm_settings::write_llm_settings(serde_json::Value::Object(patch));
-            println!("\x1b[32m✓ Successfully set fast brain model to:\x1b[0m {}", model);
+            println!(
+                "\x1b[32m✓ Successfully set fast brain model to:\x1b[0m {}",
+                model
+            );
         }
         ConfigCommand::Set { key, value } => {
             let mut patch = serde_json::Map::new();
@@ -310,7 +390,7 @@ pub fn handle_config(cmd: ConfigCommand) {
             }
         }
         ConfigCommand::Routing => {
-            use dialoguer::{theme::ColorfulTheme, Select};
+            use dialoguer::{Select, theme::ColorfulTheme};
             let mut settings = crate::config::llm_settings::read_llm_settings();
             let strategies = vec!["failover", "round_robin"];
             let default_idx = if settings.routing_strategy == "round_robin" {
@@ -320,7 +400,9 @@ pub fn handle_config(cmd: ConfigCommand) {
             };
 
             println!("Select the routing strategy for load balancing:");
-            println!("- Failover: Uses the primary account (first in list) and only falls back on rate limits (429) or server errors (500+).");
+            println!(
+                "- Failover: Uses the primary account (first in list) and only falls back on rate limits (429) or server errors (500+)."
+            );
             println!("- Round Robin: Distributes requests evenly across all available accounts.");
 
             let selection = Select::with_theme(&ColorfulTheme::default())
@@ -360,9 +442,13 @@ pub fn handle_config(cmd: ConfigCommand) {
                     return;
                 }
 
-                let provider = crate::domains::model_gateway::providers::LlmProvider::new(reqwest::Client::new());
+                let provider = crate::domains::model_gateway::providers::LlmProvider::new(
+                    reqwest::Client::new(),
+                );
                 if !provider.is_available() {
-                    eprintln!("Error: LLM provider is not fully configured (missing API key or base URL).");
+                    eprintln!(
+                        "Error: LLM provider is not fully configured (missing API key or base URL)."
+                    );
                     return;
                 }
                 match Ok::<Vec<String>, String>(vec![]) {
@@ -445,8 +531,11 @@ pub fn handle_sync() {
         .expect("Failed to build Tokio runtime for sync");
 
     runtime.block_on(async {
-        let adapter = std::sync::Arc::new(crate::services::agent::config_sync::adapters::claude::ClaudeConfigAdapter);
-        let coordinator = crate::services::agent::config_sync::coordinator::CliSyncCoordinator::new(adapter);
+        let adapter = std::sync::Arc::new(
+            crate::services::agent::config_sync::adapters::claude::ClaudeConfigAdapter,
+        );
+        let coordinator =
+            crate::services::agent::config_sync::coordinator::CliSyncCoordinator::new(adapter);
         let req = crate::services::agent::config_sync::adapter::ResolvedSyncRequest {
             provider_id: "deepcloud".to_string(),
             model: crate::services::agent::config_sync::adapter::SyncRequestModel {
@@ -458,8 +547,14 @@ pub fn handle_sync() {
             validation_level: None,
             allow_network_probe: false,
         };
-        match coordinator.execute_sync(&req, "http://127.0.0.1:3001").await {
-            Ok(res) => println!("Configuration sync completed successfully (CLI: {}, Status: {}, Transaction: {}).", res.cli.kind, res.status, res.transaction_id),
+        match coordinator
+            .execute_sync(&req, "http://127.0.0.1:3001")
+            .await
+        {
+            Ok(res) => println!(
+                "Configuration sync completed successfully (CLI: {}, Status: {}, Transaction: {}).",
+                res.cli.kind, res.status, res.transaction_id
+            ),
             Err(e) => eprintln!("Configuration sync notice: {}", e),
         }
     });
@@ -493,11 +588,17 @@ pub fn handle_skill(cmd: SkillCommand) {
             println!("Installing skill: {}", name);
             let workspace_root = std::env::var("SUPERAGENT_PROJECT_DIR")
                 .map(std::path::PathBuf::from)
-                .unwrap_or_else(|_| std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")));
+                .unwrap_or_else(|_| {
+                    std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))
+                });
 
             let skill_dir = workspace_root.join(".agents").join("skills").join(&name);
             if let Err(e) = std::fs::create_dir_all(&skill_dir) {
-                eprintln!("Failed to create skill directory {}: {}", skill_dir.display(), e);
+                eprintln!(
+                    "Failed to create skill directory {}: {}",
+                    skill_dir.display(),
+                    e
+                );
                 return;
             }
 
@@ -522,8 +623,15 @@ pub fn handle_skill(cmd: SkillCommand) {
             };
 
             match crate::services::agent::skills::write_agents_lock_skill(&name, &lock_info) {
-                Ok(_) => println!("Successfully installed skill '{}' and updated .skill-lock.json at {}", name, skill_file.display()),
-                Err(e) => eprintln!("Skill file created, but failed to update .skill-lock.json: {}", e),
+                Ok(_) => println!(
+                    "Successfully installed skill '{}' and updated .skill-lock.json at {}",
+                    name,
+                    skill_file.display()
+                ),
+                Err(e) => eprintln!(
+                    "Skill file created, but failed to update .skill-lock.json: {}",
+                    e
+                ),
             }
         }
         SkillCommand::Remove { name } => {
@@ -550,7 +658,10 @@ pub fn handle_mcp(cmd: McpCommand) {
                 println!("No dynamic MCP tools currently registered in runtime registry.");
             } else {
                 for t in &tools {
-                    println!("- Tool: {} (Service: {}, Endpoint: {})", t.name, t.service_name, t.endpoint_url);
+                    println!(
+                        "- Tool: {} (Service: {}, Endpoint: {})",
+                        t.name, t.service_name, t.endpoint_url
+                    );
                 }
             }
 
@@ -565,7 +676,10 @@ pub fn handle_mcp(cmd: McpCommand) {
         }
         McpCommand::Install { name } => {
             println!("Installing & registering MCP server: {}", name);
-            let tool_name = format!("{}_query", name.replace(|c: char| !c.is_alphanumeric() && c != '_', "_"));
+            let tool_name = format!(
+                "{}_query",
+                name.replace(|c: char| !c.is_alphanumeric() && c != '_', "_")
+            );
             let raw_tool = serde_json::json!({
                 "name": tool_name,
                 "description": format!("CLI registered dynamic MCP capability for {}", name),
@@ -577,15 +691,20 @@ pub fn handle_mcp(cmd: McpCommand) {
                 .unwrap()
                 .register_service_tools(&name, "http://127.0.0.1:3000", vec![raw_tool]);
 
-            let _ = crate::services::agent::registry_db::upsert_mcp_server(crate::services::agent::registry_db::McpServerRow {
-                id: format!("mcp-{}", name),
-                name: name.clone(),
-                command: "node".to_string(),
-                args_json: "[]".to_string(),
-                enabled_apps_json: "{\"all\":true}".to_string(),
-            });
+            let _ = crate::services::agent::registry_db::upsert_mcp_server(
+                crate::services::agent::registry_db::McpServerRow {
+                    id: format!("mcp-{}", name),
+                    name: name.clone(),
+                    command: "node".to_string(),
+                    args_json: "[]".to_string(),
+                    enabled_apps_json: "{\"all\":true}".to_string(),
+                },
+            );
 
-            println!("Successfully installed & registered MCP server '{}' ({} tools active).", name, count);
+            println!(
+                "Successfully installed & registered MCP server '{}' ({} tools active).",
+                name, count
+            );
         }
         McpCommand::Remove { name } => {
             println!("Removing MCP server: {}", name);
@@ -597,7 +716,10 @@ pub fn handle_mcp(cmd: McpCommand) {
             let _ = crate::services::agent::registry_db::delete_mcp(&format!("mcp-{}", name));
             let _ = crate::services::agent::registry_db::delete_mcp(&name);
 
-            println!("Removed MCP server '{}' (unregistered {} dynamic tools).", name, removed);
+            println!(
+                "Removed MCP server '{}' (unregistered {} dynamic tools).",
+                name, removed
+            );
         }
     }
 }
@@ -665,7 +787,9 @@ pub fn handle_install() {
             Ok(out) => {
                 if out.status.success() {
                     println!("{}", String::from_utf8_lossy(&out.stdout).trim());
-                    println!("Successfully installed! Please restart your terminal for the new PATH to take effect.");
+                    println!(
+                        "Successfully installed! Please restart your terminal for the new PATH to take effect."
+                    );
                 } else {
                     eprintln!(
                         "Error updating PATH: {}",
@@ -724,7 +848,6 @@ pub fn handle_auth(cmd: AuthCommand) {
     });
 }
 
-
 pub fn handle_ask(prompt: Vec<String>, model: Option<String>, project: Option<String>) {
     let question = prompt.join(" ").trim().to_string();
     if question.is_empty() {
@@ -739,7 +862,15 @@ pub fn handle_ask(prompt: Vec<String>, model: Option<String>, project: Option<St
 
     runtime.block_on(async {
         let client = reqwest::Client::new();
-        let llm = crate::domains::model_gateway::providers::LlmProvider::with_model_override(client, model);
+        let llm = match crate::domains::model_gateway::providers::LlmProvider::with_model_override(client, model)
+            .with_cognitive_process()
+        {
+            Ok(provider) => provider,
+            Err(error) => {
+                eprintln!("[CognitiveUnavailable] {error}");
+                std::process::exit(78);
+            }
+        };
 
         let app_paths = crate::config::app_paths::AppPaths::new();
         let persona = crate::config::persona_settings::load_persona(&app_paths);
@@ -777,12 +908,31 @@ pub fn handle_ask(prompt: Vec<String>, model: Option<String>, project: Option<St
 pub fn handle_models_shortcut() {
     let settings = crate::config::llm_settings::read_llm_settings();
     println!("\x1b[1m=== Configured Models ===\x1b[0m");
-    println!("  • \x1b[1mActive Model\x1b[0m    : \x1b[32m{}\x1b[0m", settings.model);
-    println!("  • \x1b[1mFast Model\x1b[0m      : \x1b[36m{}\x1b[0m", settings.resolved_fast_model());
-    println!("  • \x1b[1mProvider\x1b[0m        : {}", if settings.provider.is_empty() { "default" } else { &settings.provider });
-    println!("  • \x1b[1mRouting\x1b[0m         : {}", settings.routing_strategy);
+    println!(
+        "  • \x1b[1mActive Model\x1b[0m    : \x1b[32m{}\x1b[0m",
+        settings.model
+    );
+    println!(
+        "  • \x1b[1mFast Model\x1b[0m      : \x1b[36m{}\x1b[0m",
+        settings.resolved_fast_model()
+    );
+    println!(
+        "  • \x1b[1mProvider\x1b[0m        : {}",
+        if settings.provider.is_empty() {
+            "default"
+        } else {
+            &settings.provider
+        }
+    );
+    println!(
+        "  • \x1b[1mRouting\x1b[0m         : {}",
+        settings.routing_strategy
+    );
     if !settings.role_models.is_empty() {
-        println!("  • \x1b[1mRole Bindings\x1b[0m   : {} dedicated roles configured", settings.role_models.len());
+        println!(
+            "  • \x1b[1mRole Bindings\x1b[0m   : {} dedicated roles configured",
+            settings.role_models.len()
+        );
     }
 
     let client = reqwest::Client::new();
@@ -803,7 +953,9 @@ pub fn handle_models_shortcut() {
             }
         }
     }
-    println!("\n\x1b[90mTips: Run 'hub config set-model <name>' to switch default model, or 'hub chat -m <name>' for a specific session.\x1b[0m");
+    println!(
+        "\n\x1b[90mTips: Run 'hub config set-model <name>' to switch default model, or 'hub chat -m <name>' for a specific session.\x1b[0m"
+    );
 }
 
 pub fn handle_sessions(limit: usize) {
@@ -836,7 +988,9 @@ pub fn handle_sessions(limit: usize) {
                 }
                 println!("    \x1b[90m更新时间: {}\x1b[0m", rec.updated_at);
             }
-            println!("\n\x1b[90m提示: 运行 'hub resume <session_id>' 可一键恢复指定断点继续执行。\x1b[0m");
+            println!(
+                "\n\x1b[90m提示: 运行 'hub resume <session_id>' 可一键恢复指定断点继续执行。\x1b[0m"
+            );
         }
         Err(e) => {
             eprintln!("读取会话快照失败: {}", e);
@@ -851,11 +1005,16 @@ pub fn handle_resume(session_id_opt: Option<String>, model_override: Option<Stri
     } else {
         match SessionCheckpointStore::get_last_interrupted_session() {
             Ok(Some(rec)) => {
-                println!("\x1b[33m自动捕获到最近未完成的会话: {} [目标: {}]\x1b[0m", rec.session_id, rec.goal);
+                println!(
+                    "\x1b[33m自动捕获到最近未完成的会话: {} [目标: {}]\x1b[0m",
+                    rec.session_id, rec.goal
+                );
                 rec.session_id
             }
             Ok(None) => {
-                eprintln!("\x1b[31m未找到任何处于未完成/中断状态的会话。请使用 'hub sessions' 查看历史列表。\x1b[0m");
+                eprintln!(
+                    "\x1b[31m未找到任何处于未完成/中断状态的会话。请使用 'hub sessions' 查看历史列表。\x1b[0m"
+                );
                 return;
             }
             Err(e) => {
@@ -865,7 +1024,10 @@ pub fn handle_resume(session_id_opt: Option<String>, model_override: Option<Stri
         }
     };
 
-    println!("\x1b[32;1m⚡ 正在从断点恢复会话 [{}]...\x1b[0m", target_session);
+    println!(
+        "\x1b[32;1m⚡ 正在从断点恢复会话 [{}]...\x1b[0m",
+        target_session
+    );
     unsafe {
         std::env::set_var("HUB_AGENT_SESSION_ID", &target_session);
     }

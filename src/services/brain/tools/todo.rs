@@ -2,7 +2,7 @@
 //! 允许大模型显式地写入和读取任务进度。
 
 use crate::domains::agent_cognitive::executor::ToolExecutor;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::fs;
 
 pub struct ManageTaskTool {
@@ -70,7 +70,10 @@ impl ToolExecutor for ManageTaskTool {
                     .map_err(|e| format!("Failed to write todo list: {}", e))?;
                 let has_unfinished = content.lines().any(|l| {
                     let t = l.trim();
-                    t.starts_with("- [ ]") || t.starts_with("* [ ]") || t.contains("[in_progress]") || t.contains("[pending]")
+                    t.starts_with("- [ ]")
+                        || t.starts_with("* [ ]")
+                        || t.contains("[in_progress]")
+                        || t.contains("[pending]")
                 });
                 let message = if !has_unfinished && !content.trim().is_empty() {
                     "Checklist notes are checked; this is not execution evidence. If plan_task exists, complete its subgoals with actual receipt_ids via update_task_progress. Conclude only when the required artifact and verification evidence are satisfied. Do not rewrite these notes again."
@@ -90,13 +93,17 @@ impl ToolExecutor for ManageTaskTool {
                 writeln!(file, "{}", content)
                     .map_err(|e| format!("Failed to append to todo list: {}", e))?;
 
-                Ok(json!({ "status": "success", "message": "Content appended to todo list.", "file_path":file_path }))
+                Ok(
+                    json!({ "status": "success", "message": "Content appended to todo list.", "file_path":file_path }),
+                )
             }
             "clear" | "reset" => {
                 if file_path.exists() {
                     let _ = fs::remove_file(&file_path);
                 }
-                Ok(json!({ "status": "success", "message": "Todo list cleared. Checklist is now empty." }))
+                Ok(
+                    json!({ "status": "success", "message": "Todo list cleared. Checklist is now empty." }),
+                )
             }
             _ => Err(format!("Unknown action: {}", action)),
         }
@@ -108,18 +115,35 @@ mod tests {
     use super::*;
     #[test]
     fn checklist_reads_and_writes_are_bound_to_the_selected_workspace() {
-        let root=tempfile::tempdir().unwrap();let other=tempfile::tempdir().unwrap();
-        let name=".superagent_todo.md";
-        fs::write(root.path().join(name),"selected workspace").unwrap();
-        fs::write(other.path().join(name),"other workspace").unwrap();
-        let launcher=std::env::current_dir().unwrap().join(name);
-        let before=fs::read(&launcher).ok();
-        let tool=ManageTaskTool::new(root.path().to_path_buf());
-        assert_eq!(tool.execute(json!({"Action":"read"})).unwrap()["content"],"selected workspace");
-        tool.execute(json!({"Action":"write","Content":"- [ ] scoped change"})).unwrap();
-        tool.execute(json!({"Action":"append","Content":"- [x] verified scope"})).unwrap();
-        assert!(fs::read_to_string(root.path().join(name)).unwrap().contains("verified scope"));
-        assert_eq!(fs::read_to_string(other.path().join(name)).unwrap(),"other workspace");
-        assert_eq!(fs::read(&launcher).ok(),before,"launcher checklist must not change");
+        let root = tempfile::tempdir().unwrap();
+        let other = tempfile::tempdir().unwrap();
+        let name = ".superagent_todo.md";
+        fs::write(root.path().join(name), "selected workspace").unwrap();
+        fs::write(other.path().join(name), "other workspace").unwrap();
+        let launcher = std::env::current_dir().unwrap().join(name);
+        let before = fs::read(&launcher).ok();
+        let tool = ManageTaskTool::new(root.path().to_path_buf());
+        assert_eq!(
+            tool.execute(json!({"Action":"read"})).unwrap()["content"],
+            "selected workspace"
+        );
+        tool.execute(json!({"Action":"write","Content":"- [ ] scoped change"}))
+            .unwrap();
+        tool.execute(json!({"Action":"append","Content":"- [x] verified scope"}))
+            .unwrap();
+        assert!(
+            fs::read_to_string(root.path().join(name))
+                .unwrap()
+                .contains("verified scope")
+        );
+        assert_eq!(
+            fs::read_to_string(other.path().join(name)).unwrap(),
+            "other workspace"
+        );
+        assert_eq!(
+            fs::read(&launcher).ok(),
+            before,
+            "launcher checklist must not change"
+        );
     }
 }

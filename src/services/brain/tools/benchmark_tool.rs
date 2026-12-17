@@ -1,6 +1,6 @@
-use crate::services::brain::eval_harness::{run_golden_benchmark, verify_workspace_syntax};
 use crate::domains::agent_cognitive::executor::ToolExecutor;
-use serde_json::{json, Value};
+use crate::services::brain::eval_harness::{run_golden_benchmark, verify_workspace_syntax};
+use serde_json::{Value, json};
 
 /// 黄金架构基准评测工具 (Golden Benchmark Eval Tool)
 pub struct GoldenBenchmarkTool;
@@ -50,7 +50,10 @@ impl ToolExecutor for GoldenBenchmarkTool {
         let filter = args.get("filter").and_then(|v| v.as_str());
         let case_id = args.get("case_id").and_then(|v| v.as_str());
         let custom_code = args.get("custom_code").and_then(|v| v.as_str());
-        let verify_workspace = args.get("verify_workspace").and_then(|v| v.as_bool()).unwrap_or(false);
+        let verify_workspace = args
+            .get("verify_workspace")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
 
         let custom_target = match (case_id, custom_code) {
             (Some(cid), Some(code)) => Some((cid, code)),

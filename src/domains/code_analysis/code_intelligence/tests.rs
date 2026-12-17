@@ -40,7 +40,9 @@ fn test_code_intelligence_extended_capabilities() {
     let rt = CodeIntelligenceRuntime::new(&db_path);
 
     // 1. Trace Path
-    let trace = rt.trace_path("handle_request", "outbound", 3, "calls").unwrap();
+    let trace = rt
+        .trace_path("handle_request", "outbound", 3, "calls")
+        .unwrap();
     assert_eq!(trace.total_hops, 2);
     assert_eq!(trace.reachable_nodes.len(), 2);
 
@@ -59,7 +61,17 @@ fn test_code_intelligence_extended_capabilities() {
     assert!(dead_names.contains(&"handle_request"));
 
     // 4. Search Graph with min_degree
-    let search_res = rt.search_graph(Some("Function"), Some("process"), None, Some(1), None, 10, 0).unwrap();
+    let search_res = rt
+        .search_graph(
+            Some("Function"),
+            Some("process"),
+            None,
+            Some(1),
+            None,
+            10,
+            0,
+        )
+        .unwrap();
     assert_eq!(search_res.len(), 1);
     assert_eq!(search_res[0].name, "process_order");
     assert_eq!(search_res[0].total_degree, 2); // 1 in (from handle_request) + 1 out (to save_db)

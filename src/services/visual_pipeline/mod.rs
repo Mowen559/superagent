@@ -1,15 +1,15 @@
 mod builtin;
 #[cfg(feature = "win_native_cropper")]
-pub mod native_cropper;
-#[cfg(feature = "win_native_cropper")]
 pub mod cropper;
+mod external;
+pub mod ffmpeg_engine;
+#[cfg(feature = "win_native_cropper")]
+pub mod native_cropper;
 pub mod pin_window;
 pub mod record_manager;
-pub mod ffmpeg_engine;
-mod external;
 mod settings;
-pub mod types;
 pub mod tts;
+pub mod types;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -45,10 +45,10 @@ struct ProviderRegistry {
 
 impl ProviderRegistry {
     fn build(plugin_dir: &Path, client: reqwest::Client) -> Self {
-        #[cfg(feature = "vision-snowcapture")]
-        use self::builtin::SnowCaptureScreenshotProvider;
         #[cfg(feature = "vision-rapidocr")]
         use self::builtin::RapidOcrProvider;
+        #[cfg(feature = "vision-snowcapture")]
+        use self::builtin::SnowCaptureScreenshotProvider;
 
         let mut registry = Self {
             screenshots: HashMap::new(),
@@ -71,10 +71,9 @@ impl ProviderRegistry {
             Arc::new(PaddleOcrProvider::new()),
         );
         #[cfg(feature = "vision-rapidocr")]
-        registry.ocr.insert(
-            "rapid-ocr".to_string(),
-            Arc::new(RapidOcrProvider::new()),
-        );
+        registry
+            .ocr
+            .insert("rapid-ocr".to_string(), Arc::new(RapidOcrProvider::new()));
         registry.translations.insert(
             "hub-llm".to_string(),
             Arc::new(HubLlmTranslationProvider::new(client.clone())),
@@ -250,34 +249,41 @@ impl VisualPipelineRuntime {
         provider.monitors().await
     }
 
-    pub async fn interactive_capture(self: std::sync::Arc<Self>) -> Result<Option<(VisualArtifact, String, i32, i32, i32, i32)>, String> {
+    pub async fn interactive_capture(
+        self: std::sync::Arc<Self>,
+    ) -> Result<Option<(VisualArtifact, String, i32, i32, i32, i32)>, String> {
         self.cleanup_artifacts();
         let vp = self.clone();
         let (tx, rx) = tokio::sync::oneshot::channel();
         std::thread::Builder::new()
             .name("SnowCropperUI".into())
             .spawn(move || {
-                let res = crate::services::visual_pipeline::native_cropper::run_interactive_capture(vp);
+                let res =
+                    crate::services::visual_pipeline::native_cropper::run_interactive_capture(vp);
                 let _ = tx.send(res);
             })
             .map_err(|e| format!("Failed to spawn cropper thread: {e}"))?;
 
-        let result = rx.await.map_err(|e| format!("Cropper thread dropped: {e}"))??;
-        
+        let result = rx
+            .await
+            .map_err(|e| format!("Cropper thread dropped: {e}"))??;
+
         let (bytes, action_str, x, y, crop_w, crop_h) = match result {
             Some(res) => res,
             None => return Ok(None),
         };
-            let id = uuid::Uuid::new_v4().to_string();
-            let output_path = self.artifact_dir.join(format!("{id}.png"));
-            tokio::fs::write(&output_path, &bytes).await
-                .map_err(|e| format!("Failed to write interactive screenshot: {}", e))?;
-                
-            let img = image::load_from_memory(&bytes).unwrap();
-            let width = img.width();
-            let height = img.height();
+        let id = uuid::Uuid::new_v4().to_string();
+        let output_path = self.artifact_dir.join(format!("{id}.png"));
+        tokio::fs::write(&output_path, &bytes)
+            .await
+            .map_err(|e| format!("Failed to write interactive screenshot: {}", e))?;
 
-            Ok(Some((VisualArtifact {
+        let img = image::load_from_memory(&bytes).unwrap();
+        let width = img.width();
+        let height = img.height();
+
+        Ok(Some((
+            VisualArtifact {
                 id: id.clone(),
                 provider_id: "native".to_string(),
                 mime_type: "image/png".to_string(),
@@ -285,8 +291,13 @@ impl VisualPipelineRuntime {
                 height,
                 created_at: chrono::Utc::now().to_rfc3339(),
                 url: format!("/api/vision/artifacts/{id}"),
-            }, action_str, x, y, crop_w, crop_h))
-        )
+            },
+            action_str,
+            x,
+            y,
+            crop_w,
+            crop_h,
+        )))
     }
 
     pub async fn capture(&self, request: CaptureRequest) -> Result<VisualArtifact, String> {
@@ -366,12 +377,23 @@ impl VisualPipelineRuntime {
             target_language: request.target_language,
             model: request.model.filter(|s| !s.trim().is_empty()).or_else(|| {
                 let m = settings.default_translation_model.trim();
-                if m.is_empty() { None } else { Some(m.to_string()) }
+                if m.is_empty() {
+                    None
+                } else {
+                    Some(m.to_string())
+                }
             }),
-            system_prompt: request.system_prompt.filter(|s| !s.trim().is_empty()).or_else(|| {
-                let p = settings.default_system_prompt.trim();
-                if p.is_empty() { None } else { Some(p.to_string()) }
-            }),
+            system_prompt: request
+                .system_prompt
+                .filter(|s| !s.trim().is_empty())
+                .or_else(|| {
+                    let p = settings.default_system_prompt.trim();
+                    if p.is_empty() {
+                        None
+                    } else {
+                        Some(p.to_string())
+                    }
+                }),
         };
         let started = Instant::now();
         let output = provider.translate(&input, &settings).await?;
@@ -656,15 +678,19 @@ mod tests {
         let catalog = runtime.providers();
         assert!(!catalog.translation.is_empty());
         #[cfg(feature = "vision-xcap")]
-        assert!(catalog
-            .screenshot
-            .iter()
-            .any(|provider| provider.id == "xcap"));
+        assert!(
+            catalog
+                .screenshot
+                .iter()
+                .any(|provider| provider.id == "xcap")
+        );
         #[cfg(feature = "vision-paddleocr")]
-        assert!(catalog
-            .ocr
-            .iter()
-            .any(|provider| provider.id == "paddleocr-rs"));
+        assert!(
+            catalog
+                .ocr
+                .iter()
+                .any(|provider| provider.id == "paddleocr-rs")
+        );
     }
 
     #[test]

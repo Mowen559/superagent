@@ -1,25 +1,25 @@
-use windows::core::PCWSTR;
 use windows::Win32::Foundation::{COLORREF, POINT, RECT};
 use windows::Win32::Graphics::Gdi::HDC;
 use windows::Win32::Graphics::Gdi::{
-    BeginPath, CreateFontW, CreatePen, CreateSolidBrush, DeleteDC, DeleteObject,
-    DrawTextW, EndPath, ExtCreatePen, FillRect, GetStockObject, LineTo, MoveToEx,
-    PathToRegion, Rectangle, SelectClipRgn, SelectObject, SetBkMode, SetPolyFillMode,
-    SetTextColor, StretchDIBits, BITMAPINFO, BS_SOLID, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS,
-    DEFAULT_CHARSET, DIB_RGB_COLORS, DT_CENTER, DT_LEFT, DT_SINGLELINE, DT_TOP, DT_VCENTER,
-    DT_WORDBREAK, DT_CALCRECT, HOLLOW_BRUSH, LOGBRUSH, OUT_DEFAULT_PRECIS, PEN_STYLE, PS_ENDCAP_ROUND,
-    PS_GEOMETRIC, PS_JOIN_ROUND, PS_SOLID, SRCCOPY, TRANSPARENT, WidenPath, WINDING,
+    BITMAPINFO, BS_SOLID, BeginPath, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateFontW,
+    CreatePen, CreateSolidBrush, DEFAULT_CHARSET, DIB_RGB_COLORS, DT_CALCRECT, DT_CENTER, DT_LEFT,
+    DT_SINGLELINE, DT_TOP, DT_VCENTER, DT_WORDBREAK, DeleteDC, DeleteObject, DrawTextW, EndPath,
+    ExtCreatePen, FillRect, GetStockObject, HOLLOW_BRUSH, LOGBRUSH, LineTo, MoveToEx,
+    OUT_DEFAULT_PRECIS, PEN_STYLE, PS_ENDCAP_ROUND, PS_GEOMETRIC, PS_JOIN_ROUND, PS_SOLID,
+    PathToRegion, Rectangle, SRCCOPY, SelectClipRgn, SelectObject, SetBkMode, SetPolyFillMode,
+    SetTextColor, StretchDIBits, TRANSPARENT, WINDING, WidenPath,
 };
+use windows::core::PCWSTR;
 
 use super::types::{
-    AppState, ArrowData, DrawElement, EllipseData, MosaicData, OcrBox, RectData,
-    StrokeData, TextData, TranslatedBox,
+    AppState, ArrowData, DrawElement, EllipseData, MosaicData, OcrBox, RectData, StrokeData,
+    TextData, TranslatedBox,
 };
 
 /// 绘制所有已确认的涂鸦/标注元素
 pub unsafe fn draw_elements(dc: HDC, state: &AppState, bmi: &BITMAPINFO) {
     let mut elements_to_draw = state.elements.clone();
-    
+
     // 如果当前正在画笔涂鸦
     if let Some(pts) = &state.current_stroke {
         elements_to_draw.push(DrawElement::Stroke(StrokeData {
@@ -56,33 +56,71 @@ pub unsafe fn draw_in_progress(dc: HDC, state: &AppState) {
 
     match state.mode {
         super::types::AppMode::DrawingLine => {
-            draw_stroke(dc, &StrokeData { points:vec![state.start_pt,state.current_pt],
-                color:state.current_color,thickness:state.current_thickness,is_eraser:false },state,&BITMAPINFO::default());
+            draw_stroke(
+                dc,
+                &StrokeData {
+                    points: vec![state.start_pt, state.current_pt],
+                    color: state.current_color,
+                    thickness: state.current_thickness,
+                    is_eraser: false,
+                },
+                state,
+                &BITMAPINFO::default(),
+            );
         }
         super::types::AppMode::DrawingRect => {
-            draw_rect_element(dc, &RectData {
-                rect: RECT { left, top, right, bottom },
-                color: state.current_color,
-                thickness: state.current_thickness,
-            });
+            draw_rect_element(
+                dc,
+                &RectData {
+                    rect: RECT {
+                        left,
+                        top,
+                        right,
+                        bottom,
+                    },
+                    color: state.current_color,
+                    thickness: state.current_thickness,
+                },
+            );
         }
         super::types::AppMode::DrawingArrow => {
-            draw_arrow_element(dc, &ArrowData {
-                start: state.start_pt,
-                end: state.current_pt,
-                color: state.current_color,
-                thickness: state.current_thickness,
-            });
+            draw_arrow_element(
+                dc,
+                &ArrowData {
+                    start: state.start_pt,
+                    end: state.current_pt,
+                    color: state.current_color,
+                    thickness: state.current_thickness,
+                },
+            );
         }
         super::types::AppMode::DrawingEllipse => {
-            draw_ellipse_element(dc, &EllipseData {
-                rect: RECT { left, top, right, bottom },
-                color: state.current_color,
-                thickness: state.current_thickness,
-            });
+            draw_ellipse_element(
+                dc,
+                &EllipseData {
+                    rect: RECT {
+                        left,
+                        top,
+                        right,
+                        bottom,
+                    },
+                    color: state.current_color,
+                    thickness: state.current_thickness,
+                },
+            );
         }
         super::types::AppMode::DrawingMosaic => {
-            draw_border(dc, RECT { left, top, right, bottom }, COLORREF(0x00A0A0A0), 1);
+            draw_border(
+                dc,
+                RECT {
+                    left,
+                    top,
+                    right,
+                    bottom,
+                },
+                COLORREF(0x00A0A0A0),
+                1,
+            );
         }
         _ => {}
     }
@@ -119,18 +157,28 @@ unsafe fn draw_stroke(dc: HDC, s: &StrokeData, state: &AppState, bmi: &BITMAPINF
         let _ = DeleteObject(stroke_pen.into());
 
         if !hrgn.is_invalid() {
-            let saved=windows::Win32::Graphics::Gdi::SaveDC(dc);
-            let _ = windows::Win32::Graphics::Gdi::ExtSelectClipRgn(dc,Some(hrgn),windows::Win32::Graphics::Gdi::RGN_AND);
+            let saved = windows::Win32::Graphics::Gdi::SaveDC(dc);
+            let _ = windows::Win32::Graphics::Gdi::ExtSelectClipRgn(
+                dc,
+                Some(hrgn),
+                windows::Win32::Graphics::Gdi::RGN_AND,
+            );
             let _ = StretchDIBits(
                 dc,
-                0, 0, state.frame_width as i32, state.frame_height as i32,
-                0, 0, state.frame_width as i32, state.frame_height as i32,
+                0,
+                0,
+                state.frame_width as i32,
+                state.frame_height as i32,
+                0,
+                0,
+                state.frame_width as i32,
+                state.frame_height as i32,
                 Some(state.bgra_pixels.as_ptr() as *const _),
                 bmi,
                 DIB_RGB_COLORS,
                 SRCCOPY,
             );
-            let _ = windows::Win32::Graphics::Gdi::RestoreDC(dc,saved);
+            let _ = windows::Win32::Graphics::Gdi::RestoreDC(dc, saved);
             let _ = DeleteObject(hrgn.into());
         }
     } else {
@@ -221,8 +269,19 @@ pub unsafe fn draw_text_element(dc: HDC, t: &TextData) {
     let mut font_name: Vec<u16> = "Microsoft YaHei".encode_utf16().collect();
     font_name.push(0);
     let hfont = CreateFontW(
-        t.font_size, 0, 0, 0, 700, 0, 0, 0, DEFAULT_CHARSET,
-        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0,
+        t.font_size,
+        0,
+        0,
+        0,
+        700,
+        0,
+        0,
+        0,
+        DEFAULT_CHARSET,
+        OUT_DEFAULT_PRECIS,
+        CLIP_DEFAULT_PRECIS,
+        CLEARTYPE_QUALITY,
+        0,
         PCWSTR(font_name.as_ptr()),
     );
     let old_font = SelectObject(dc, hfont.into());
@@ -239,7 +298,10 @@ pub unsafe fn draw_text_element(dc: HDC, t: &TextData) {
     let _ = DrawTextW(dc, &mut wtext, &mut rect, DT_LEFT | DT_TOP | DT_WORDBREAK);
 
     SetTextColor(dc, old_color);
-    SetBkMode(dc, windows::Win32::Graphics::Gdi::BACKGROUND_MODE(old_bk as u32));
+    SetBkMode(
+        dc,
+        windows::Win32::Graphics::Gdi::BACKGROUND_MODE(old_bk as u32),
+    );
     SelectObject(dc, old_font);
     let _ = DeleteObject(hfont.into());
 }
@@ -267,7 +329,7 @@ pub unsafe fn draw_mosaic_element(dc: HDC, m: &MosaicData, state: &AppState, _bm
                 let green = state.bgra_pixels[offset + 1];
                 let red = state.bgra_pixels[offset + 2];
                 let color = COLORREF((blue as u32) << 16 | (green as u32) << 8 | (red as u32));
-                
+
                 let block_rect = RECT {
                     left: x,
                     top: y,
@@ -284,49 +346,106 @@ pub unsafe fn draw_mosaic_element(dc: HDC, m: &MosaicData, state: &AppState, _bm
 
 /// Draw the complete recognized text at its original bounding boxes.
 pub unsafe fn draw_ocr_blocks(dc: HDC, state: &AppState) {
-    if state.mode != super::types::AppMode::SelectingText { return; }
+    if state.mode != super::types::AppMode::SelectingText {
+        return;
+    }
     if state.translated_lines.is_none() {
         for line in &state.text_lines {
-            let [left,top,right,bottom]=line.rect;
-            draw_fitted_text(dc,RECT{left,top,right,bottom},&line.text);
+            let [left, top, right, bottom] = line.rect;
+            draw_fitted_text(
+                dc,
+                RECT {
+                    left,
+                    top,
+                    right,
+                    bottom,
+                },
+                &line.text,
+            );
         }
     }
     for span in &state.selected_spans {
-        if let Some(line)=state.text_lines.get(span.line) {
-            let count=line.text.chars().count().max(1) as i32;
-            let [left,top,right,bottom]=line.rect;
-            let width=right-left;
-            let rect=RECT{left:left+width*span.start as i32/count,top,
-                right:left+width*span.end as i32/count,bottom};
-            draw_border(dc,rect,COLORREF(0x00EE9900),2);
+        if let Some(line) = state.text_lines.get(span.line) {
+            let count = line.text.chars().count().max(1) as i32;
+            let [left, top, right, bottom] = line.rect;
+            let width = right - left;
+            let rect = RECT {
+                left: left + width * span.start as i32 / count,
+                top,
+                right: left + width * span.end as i32 / count,
+                bottom,
+            };
+            draw_border(dc, rect, COLORREF(0x00EE9900), 2);
         }
     }
 }
 
 pub unsafe fn draw_translated_lines(dc: HDC, state: &AppState) {
-    if let Some(lines)=&state.translated_lines {
-        for line in lines { draw_fitted_text(dc,line.rect,&line.translated_text); }
+    if let Some(lines) = &state.translated_lines {
+        for line in lines {
+            draw_fitted_text(dc, line.rect, &line.translated_text);
+        }
     }
 }
 
-unsafe fn draw_fitted_text(dc:HDC, rect:RECT, text:&str) {
-    if rect.right<=rect.left || rect.bottom<=rect.top {return;}
-    let background=CreateSolidBrush(COLORREF(0x00FFFFFF));FillRect(dc,&rect,background);let _=DeleteObject(background.into());
-    let old_bk=SetBkMode(dc,TRANSPARENT);let old_color=SetTextColor(dc,COLORREF(0x00202020));
-    // Measure the whole string, including wrapped translations; never use SINGLELINE.
-    for size in (1..=(rect.bottom-rect.top).min(28).max(1)).rev() {
-        let font=CreateFontW(size,0,0,0,400,0,0,0,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,
-            CLEARTYPE_QUALITY,0,windows::core::w!("Microsoft YaHei"));
-        let old_font=SelectObject(dc,font.into());
-        let mut wide:Vec<u16>=text.encode_utf16().collect();
-        let mut measured=RECT{left:0,top:0,right:rect.right-rect.left,bottom:0};
-        let _=DrawTextW(dc,&mut wide,&mut measured,DT_LEFT|DT_TOP|DT_WORDBREAK|DT_CALCRECT);
-        let fits=measured.bottom<=rect.bottom-rect.top && measured.right<=rect.right-rect.left;
-        if fits||size==1 { let mut target=rect;let _=DrawTextW(dc,&mut wide,&mut target,DT_LEFT|DT_TOP|DT_WORDBREAK); }
-        SelectObject(dc,old_font);let _=DeleteObject(font.into());
-        if fits {break;}
+unsafe fn draw_fitted_text(dc: HDC, rect: RECT, text: &str) {
+    if rect.right <= rect.left || rect.bottom <= rect.top {
+        return;
     }
-    SetTextColor(dc,old_color);SetBkMode(dc,windows::Win32::Graphics::Gdi::BACKGROUND_MODE(old_bk as u32));
+    let background = CreateSolidBrush(COLORREF(0x00FFFFFF));
+    FillRect(dc, &rect, background);
+    let _ = DeleteObject(background.into());
+    let old_bk = SetBkMode(dc, TRANSPARENT);
+    let old_color = SetTextColor(dc, COLORREF(0x00202020));
+    // Measure the whole string, including wrapped translations; never use SINGLELINE.
+    for size in (1..=(rect.bottom - rect.top).min(28).max(1)).rev() {
+        let font = CreateFontW(
+            size,
+            0,
+            0,
+            0,
+            400,
+            0,
+            0,
+            0,
+            DEFAULT_CHARSET,
+            OUT_DEFAULT_PRECIS,
+            CLIP_DEFAULT_PRECIS,
+            CLEARTYPE_QUALITY,
+            0,
+            windows::core::w!("Microsoft YaHei"),
+        );
+        let old_font = SelectObject(dc, font.into());
+        let mut wide: Vec<u16> = text.encode_utf16().collect();
+        let mut measured = RECT {
+            left: 0,
+            top: 0,
+            right: rect.right - rect.left,
+            bottom: 0,
+        };
+        let _ = DrawTextW(
+            dc,
+            &mut wide,
+            &mut measured,
+            DT_LEFT | DT_TOP | DT_WORDBREAK | DT_CALCRECT,
+        );
+        let fits =
+            measured.bottom <= rect.bottom - rect.top && measured.right <= rect.right - rect.left;
+        if fits || size == 1 {
+            let mut target = rect;
+            let _ = DrawTextW(dc, &mut wide, &mut target, DT_LEFT | DT_TOP | DT_WORDBREAK);
+        }
+        SelectObject(dc, old_font);
+        let _ = DeleteObject(font.into());
+        if fits {
+            break;
+        }
+    }
+    SetTextColor(dc, old_color);
+    SetBkMode(
+        dc,
+        windows::Win32::Graphics::Gdi::BACKGROUND_MODE(old_bk as u32),
+    );
 }
 
 /// 绘制边框工具函数
@@ -383,8 +502,12 @@ pub unsafe fn draw_magnifier(dc: HDC, pt: POINT, state: &AppState) {
 
     for gy in 0..grid_count {
         for gx in 0..grid_count {
-            let sx = (pt.x - half_grid + gx).max(0).min(state.frame_width as i32 - 1) as usize;
-            let sy = (pt.y - half_grid + gy).max(0).min(state.frame_height as i32 - 1) as usize;
+            let sx = (pt.x - half_grid + gx)
+                .max(0)
+                .min(state.frame_width as i32 - 1) as usize;
+            let sy = (pt.y - half_grid + gy)
+                .max(0)
+                .min(state.frame_height as i32 - 1) as usize;
             let offset = sy * stride + sx * 4;
 
             if offset + 3 < state.bgra_pixels.len() {
@@ -401,7 +524,8 @@ pub unsafe fn draw_magnifier(dc: HDC, pt: POINT, state: &AppState) {
                     right: mag_x + (gx + 1) * cell_size,
                     bottom: mag_y + (gy + 1) * cell_size,
                 };
-                let cell_brush = CreateSolidBrush(COLORREF((b as u32) << 16 | (g as u32) << 8 | (r as u32)));
+                let cell_brush =
+                    CreateSolidBrush(COLORREF((b as u32) << 16 | (g as u32) << 8 | (r as u32)));
                 FillRect(dc, &cell_rect, cell_brush);
                 let _ = DeleteObject(cell_brush.into());
             }
@@ -418,7 +542,10 @@ pub unsafe fn draw_magnifier(dc: HDC, pt: POINT, state: &AppState) {
     draw_border(dc, center_cell, COLORREF(0x000000FF), 1);
 
     // 绘制坐标与 RGB 文本信息
-    let info_text = format!("RGB: ({}, {}, {})\nPOS: ({}, {})", center_rgb.0, center_rgb.1, center_rgb.2, pt.x, pt.y);
+    let info_text = format!(
+        "RGB: ({}, {}, {})\nPOS: ({}, {})",
+        center_rgb.0, center_rgb.1, center_rgb.2, pt.x, pt.y
+    );
     let mut winfo: Vec<u16> = info_text.encode_utf16().collect();
     let mut text_rect = RECT {
         left: mag_x + 2,
@@ -430,7 +557,10 @@ pub unsafe fn draw_magnifier(dc: HDC, pt: POINT, state: &AppState) {
     let old_color = SetTextColor(dc, COLORREF(0x00FFFFFF));
     let _ = DrawTextW(dc, &mut winfo, &mut text_rect, DT_LEFT | DT_TOP);
     SetTextColor(dc, old_color);
-    SetBkMode(dc, windows::Win32::Graphics::Gdi::BACKGROUND_MODE(old_bk as u32));
+    SetBkMode(
+        dc,
+        windows::Win32::Graphics::Gdi::BACKGROUND_MODE(old_bk as u32),
+    );
 }
 
 /// 绘制选区尺寸标牌 (如 800 × 600)
@@ -471,8 +601,19 @@ pub unsafe fn draw_selection_badge(dc: HDC, rect: RECT, state: &AppState) {
     draw_border(dc, badge_rect, COLORREF(0x00555555), 1);
 
     let font = CreateFontW(
-        13, 0, 0, 0, 600, 0, 0, 0, DEFAULT_CHARSET,
-        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0,
+        13,
+        0,
+        0,
+        0,
+        600,
+        0,
+        0,
+        0,
+        DEFAULT_CHARSET,
+        OUT_DEFAULT_PRECIS,
+        CLIP_DEFAULT_PRECIS,
+        CLEARTYPE_QUALITY,
+        0,
         windows::core::w!("Segoe UI"),
     );
     let old_font = SelectObject(dc, font.into());
@@ -480,10 +621,18 @@ pub unsafe fn draw_selection_badge(dc: HDC, rect: RECT, state: &AppState) {
     let old_color = SetTextColor(dc, COLORREF(0x00FFFFFF));
 
     let mut tr = badge_rect;
-    let _ = DrawTextW(dc, &mut wide, &mut tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+    let _ = DrawTextW(
+        dc,
+        &mut wide,
+        &mut tr,
+        DT_CENTER | DT_VCENTER | DT_SINGLELINE,
+    );
 
     SetTextColor(dc, old_color);
-    SetBkMode(dc, windows::Win32::Graphics::Gdi::BACKGROUND_MODE(old_bk as u32));
+    SetBkMode(
+        dc,
+        windows::Win32::Graphics::Gdi::BACKGROUND_MODE(old_bk as u32),
+    );
     SelectObject(dc, old_font);
     let _ = DeleteObject(font.into());
 }
@@ -496,14 +645,14 @@ pub unsafe fn draw_resize_handles(dc: HDC, rect: RECT) {
     let cy = (rect.top + rect.bottom) / 2;
 
     let points = [
-        (rect.left, rect.top),       // 左上
-        (cx, rect.top),              // 上中
-        (rect.right, rect.top),      // 右上
-        (rect.right, cy),            // 右中
-        (rect.right, rect.bottom),   // 右下
-        (cx, rect.bottom),           // 下中
-        (rect.left, rect.bottom),    // 左下
-        (rect.left, cy),             // 左中
+        (rect.left, rect.top),     // 左上
+        (cx, rect.top),            // 上中
+        (rect.right, rect.top),    // 右上
+        (rect.right, cy),          // 右中
+        (rect.right, rect.bottom), // 右下
+        (cx, rect.bottom),         // 下中
+        (rect.left, rect.bottom),  // 左下
+        (rect.left, cy),           // 左中
     ];
 
     let brush = CreateSolidBrush(COLORREF(0x00FFFFFF));

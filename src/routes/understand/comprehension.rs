@@ -1,17 +1,17 @@
 //! 文件级与项目级结构提取及 AI 语义理解合成 (`/api/understand/file`, `/api/understand/project`)
 
+use crate::AppState;
 use crate::domains::knowledge_graph::understand_service;
 use crate::domains::knowledge_graph::understanding_cache::UnderstandingCache;
 use crate::domains::model_gateway::providers::LlmProvider;
 use crate::domains::token_compression::{self, FilterLevel};
 use crate::services::{claude_cli, file_service};
-use crate::AppState;
+use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::Json;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 const CLAUDE_TIMEOUT_SECS: u64 = 240;
@@ -57,7 +57,7 @@ pub async fn understand_file(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let path = match params.path {
@@ -67,7 +67,7 @@ pub async fn understand_file(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing path param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -81,7 +81,7 @@ pub async fn understand_file(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({ "error": e })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -201,7 +201,7 @@ pub async fn understand_project(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -215,7 +215,7 @@ pub async fn understand_project(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({ "error": e })),
             )
-                .into_response()
+                .into_response();
         }
     };
 

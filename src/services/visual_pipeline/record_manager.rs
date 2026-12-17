@@ -1,9 +1,11 @@
+use crate::services::visual_pipeline::ffmpeg_engine::{
+    AudioConfig, FfmpegEngine, resolve_ffmpeg_binary,
+};
+use once_cell::sync::Lazy;
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Instant;
-use once_cell::sync::Lazy;
-use serde::{Deserialize, Serialize};
-use crate::services::visual_pipeline::ffmpeg_engine::{FfmpegEngine, AudioConfig, resolve_ffmpeg_binary};
 
 /// Recording lifecycle phases per DDD / Visual Pipeline contract:
 /// Capturing -> (Paused <-> Capturing) -> Stopping -> Encoding -> Validating -> Published | Failed | Reclaimed
@@ -100,7 +102,14 @@ pub fn start_recording(
     let mut session_lock = ACTIVE_SESSION.lock().map_err(|e| e.to_string())?;
 
     if let Some(existing) = session_lock.as_ref() {
-        if matches!(existing.phase, RecordingPhase::Capturing | RecordingPhase::Paused | RecordingPhase::Stopping | RecordingPhase::Encoding | RecordingPhase::Validating) {
+        if matches!(
+            existing.phase,
+            RecordingPhase::Capturing
+                | RecordingPhase::Paused
+                | RecordingPhase::Stopping
+                | RecordingPhase::Encoding
+                | RecordingPhase::Validating
+        ) {
             return Err("A recording is already in progress.".into());
         }
     }
@@ -140,9 +149,11 @@ fn start_chunk(session: &mut RecordingSession) -> Result<(), String> {
     }
 
     let mut engine = FfmpegEngine::new();
-    let chunk_path = session
-        .output_dir
-        .join(format!("{}_chunk_{}.mp4", session.session_id, session.chunks.len()));
+    let chunk_path = session.output_dir.join(format!(
+        "{}_chunk_{}.mp4",
+        session.session_id,
+        session.chunks.len()
+    ));
 
     engine.start(
         session.region.0,
@@ -163,9 +174,9 @@ pub fn has_session() -> bool {
     ACTIVE_SESSION
         .try_lock()
         .map(|guard| {
-            guard
-                .as_ref()
-                .is_some_and(|s| matches!(s.phase, RecordingPhase::Capturing | RecordingPhase::Paused))
+            guard.as_ref().is_some_and(|s| {
+                matches!(s.phase, RecordingPhase::Capturing | RecordingPhase::Paused)
+            })
         })
         .unwrap_or(true)
 }
@@ -197,7 +208,10 @@ pub fn pause_recording() -> Result<(), String> {
     let mut guard = ACTIVE_SESSION.lock().map_err(|e| e.to_string())?;
     let session = guard.as_mut().ok_or("No active recording found")?;
     if session.phase != RecordingPhase::Capturing {
-        return Err(format!("Cannot pause recording from phase {:?}", session.phase));
+        return Err(format!(
+            "Cannot pause recording from phase {:?}",
+            session.phase
+        ));
     }
     session.phase = RecordingPhase::Stopping;
     stop_chunk(session)?;
@@ -209,7 +223,10 @@ pub fn resume_recording() -> Result<(), String> {
     let mut guard = ACTIVE_SESSION.lock().map_err(|e| e.to_string())?;
     let session = guard.as_mut().ok_or("No active recording found")?;
     if session.phase != RecordingPhase::Paused {
-        return Err(format!("Cannot resume recording from phase {:?}", session.phase));
+        return Err(format!(
+            "Cannot resume recording from phase {:?}",
+            session.phase
+        ));
     }
     start_chunk(session)
 }
@@ -344,7 +361,9 @@ pub fn stop_and_export(export_path: PathBuf) -> Result<RecordingArtifact, String
         return Err(e);
     }
 
-    let file_size = std::fs::metadata(&export_path).map(|m| m.len()).unwrap_or(0);
+    let file_size = std::fs::metadata(&export_path)
+        .map(|m| m.len())
+        .unwrap_or(0);
     let duration_secs = session.started_at.elapsed().as_secs_f64();
 
     let artifact = RecordingArtifact {
@@ -483,7 +502,10 @@ mod tests {
             session.phase = RecordingPhase::Failed;
         }
         assert_eq!(session.phase, RecordingPhase::Failed);
-        assert!(!invalid_export.exists(), "Corrupted 0-byte video artifact must be removed");
+        assert!(
+            !invalid_export.exists(),
+            "Corrupted 0-byte video artifact must be removed"
+        );
 
         // Discard / Reclaim
         session.phase = RecordingPhase::Reclaimed;

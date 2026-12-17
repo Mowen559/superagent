@@ -109,7 +109,10 @@ impl ShellService for LocalShellProvider {
             } else {
                 cmd.to_string()
             };
-            format!("$ProgressPreference = 'SilentlyContinue'; [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $OutputEncoding = [Console]::OutputEncoding; {}", safe_cmd)
+            format!(
+                "$ProgressPreference = 'SilentlyContinue'; [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); $OutputEncoding = [Console]::OutputEncoding; {}",
+                safe_cmd
+            )
         } else {
             cmd.to_string()
         };
@@ -128,7 +131,9 @@ impl ShellService for LocalShellProvider {
             .arg(&normalized_cmd);
         command.current_dir(cwd);
         if cfg!(windows) {
-            command.env("PYTHONIOENCODING", "utf-8").env("PYTHONUTF8", "1");
+            command
+                .env("PYTHONIOENCODING", "utf-8")
+                .env("PYTHONUTF8", "1");
         }
         command.stdin(std::process::Stdio::piped());
         command.stdout(std::process::Stdio::piped());
@@ -215,7 +220,8 @@ impl ShellService for LocalShellProvider {
                     let stdout_raw = strip_ansi_escapes(&String::from_utf8_lossy(&stdout_bytes));
                     let stderr_raw = strip_ansi_escapes(&String::from_utf8_lossy(&stderr_bytes));
 
-                    let stdout_res = crate::domains::token_compression::compress_by_command(cmd, &stdout_raw);
+                    let stdout_res =
+                        crate::domains::token_compression::compress_by_command(cmd, &stdout_raw);
                     let stderr_res = if stderr_raw.lines().count() > 20 || stderr_raw.len() > 1000 {
                         crate::domains::token_compression::compress_terminal_output(&stderr_raw, 60)
                     } else {
@@ -246,15 +252,18 @@ impl ShellService for LocalShellProvider {
                     return Ok(result);
                 }
                 Ok(None) => {
-                    let current_stdout = strip_ansi_escapes(&String::from_utf8_lossy(&stdout_bytes));
+                    let current_stdout =
+                        strip_ansi_escapes(&String::from_utf8_lossy(&stdout_bytes));
                     // 交互式提示感知：若进程停顿超过 1.2s 且输出尾部匹配人机交互提示
                     if last_output_time.elapsed() >= Duration::from_millis(1200) {
                         if let Some(prompt_type) = detect_interactive_prompt(&current_stdout) {
                             eprintln!(
                                 "\x1b[33m[LocalShellProvider] Interactive prompt detected: {} ({:?})\x1b[0m",
-                                prompt_type, current_stdout.lines().last().unwrap_or_default()
+                                prompt_type,
+                                current_stdout.lines().last().unwrap_or_default()
                             );
-                            let proc_id = format!("proc-{}", &uuid::Uuid::new_v4().to_string()[..8]);
+                            let proc_id =
+                                format!("proc-{}", &uuid::Uuid::new_v4().to_string()[..8]);
                             crate::services::brain::tools::process_manager::register_process(
                                 proc_id.clone(),
                                 cmd.to_string(),
@@ -283,8 +292,10 @@ impl ShellService for LocalShellProvider {
                         let _ = child.kill();
                         let _ = child.wait(); // 完全停稳，杜绝孤儿僵尸进程
 
-                        let stdout_raw = strip_ansi_escapes(&String::from_utf8_lossy(&stdout_bytes));
-                        let stderr_raw = strip_ansi_escapes(&String::from_utf8_lossy(&stderr_bytes));
+                        let stdout_raw =
+                            strip_ansi_escapes(&String::from_utf8_lossy(&stdout_bytes));
+                        let stderr_raw =
+                            strip_ansi_escapes(&String::from_utf8_lossy(&stderr_bytes));
 
                         return Ok(serde_json::json!({
                             "status": "timed_out",
@@ -317,9 +328,19 @@ mod tests {
     #[test]
     fn python_and_powershell_preserve_chinese_output() {
         let dir = tempfile::tempdir().unwrap();
-        let result = LocalShellProvider.execute("python -c \"print('仙逆中文')\"", &dir.path().to_string_lossy(), false, 10).unwrap();
+        let result = LocalShellProvider
+            .execute(
+                "python -c \"print('仙逆中文')\"",
+                &dir.path().to_string_lossy(),
+                false,
+                10,
+            )
+            .unwrap();
         assert_eq!(result["exit_code"], 0);
-        assert!(result["stdout"].as_str().unwrap().contains("仙逆中文"), "{result}");
+        assert!(
+            result["stdout"].as_str().unwrap().contains("仙逆中文"),
+            "{result}"
+        );
     }
 
     #[test]
@@ -346,4 +367,3 @@ mod tests {
         assert!(detect_interactive_prompt("Compilation finished successfully.").is_none());
     }
 }
-

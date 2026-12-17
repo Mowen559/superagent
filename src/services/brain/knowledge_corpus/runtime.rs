@@ -2,8 +2,8 @@ use crate::config::runtime::RuntimeConfig;
 use crate::models::memory::{KnowledgeChunkRecord, KnowledgeDocumentRecord, SupermemoryRecord};
 use crate::services::brain::contextual_chunker::{ContextualChunk, ContextualChunker};
 use crate::services::supermemory_store::SupermemoryStore;
-use quick_xml::events::Event;
 use quick_xml::Reader;
+use quick_xml::events::Event;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
@@ -11,10 +11,9 @@ use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-
 use super::extractors::{
-    citation_for, derive_global_context, normalize_context, DocxDocumentAdapter, DocumentExtractor,
-    PdfDocumentAdapter, TextDocumentAdapter,
+    DocumentExtractor, DocxDocumentAdapter, PdfDocumentAdapter, TextDocumentAdapter, citation_for,
+    derive_global_context, normalize_context,
 };
 use super::types::*;
 
@@ -368,7 +367,10 @@ impl KnowledgeCorpusRuntime {
         Ok(receipt_for(&document, disposition))
     }
 
-    pub(crate) fn resolve_workspace_file(&self, path: &Path) -> Result<PathBuf, KnowledgeCorpusError> {
+    pub(crate) fn resolve_workspace_file(
+        &self,
+        path: &Path,
+    ) -> Result<PathBuf, KnowledgeCorpusError> {
         let candidate = if path.is_absolute() {
             path.to_path_buf()
         } else {
@@ -456,7 +458,6 @@ pub fn shared_runtime(config: &RuntimeConfig) -> Result<Arc<KnowledgeCorpusRunti
         .map_err(|error| error.to_string())
 }
 
-
 pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     crate::shared_kernel::crypto::sha256_hex(bytes)
 }
@@ -484,5 +485,3 @@ pub(crate) fn truncate_chars(value: &str, max_chars: usize) -> String {
 pub(crate) fn round_score(value: f32) -> f32 {
     (value * 10_000.0).round() / 10_000.0
 }
-
-

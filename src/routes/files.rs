@@ -1,13 +1,13 @@
+use crate::AppState;
+use crate::domains::knowledge_graph::graph_service;
 use crate::domains::token_compression::{self, FilterLevel};
 use crate::services::file_service;
-use crate::domains::knowledge_graph::graph_service;
-use crate::AppState;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{
+    Json, Router,
     extract::{Query, State},
     routing::{get, post},
-    Json, Router,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -57,7 +57,7 @@ async fn list_files(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -68,7 +68,7 @@ async fn list_files(
                 StatusCode::FORBIDDEN,
                 Json(json!({ "error": format!("Workspace access denied: {}", e) })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -87,7 +87,7 @@ async fn get_file_content(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let file_path = match params.path.or(params.file_path) {
@@ -97,7 +97,7 @@ async fn get_file_content(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing path param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -108,7 +108,7 @@ async fn get_file_content(
                 StatusCode::FORBIDDEN,
                 Json(json!({ "error": format!("Workspace access denied: {}", e) })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let guard = match crate::services::workspace_guard::WorkspaceGuard::new(&safe_project) {
@@ -118,7 +118,7 @@ async fn get_file_content(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({ "error": format!("Invalid workspace root: {}", e) })),
             )
-                .into_response()
+                .into_response();
         }
     };
     if let Err(e) = guard.resolve_safe(&file_path) {
@@ -169,7 +169,7 @@ async fn analyze_file(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let file_path = match body.path {
@@ -179,7 +179,7 @@ async fn analyze_file(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing path" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -190,7 +190,7 @@ async fn analyze_file(
                 StatusCode::FORBIDDEN,
                 Json(json!({ "error": format!("Workspace access denied: {}", e) })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let guard = match crate::services::workspace_guard::WorkspaceGuard::new(&safe_project) {
@@ -200,7 +200,7 @@ async fn analyze_file(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({ "error": format!("Invalid workspace root: {}", e) })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let safe_file_path = match guard.resolve_safe(&file_path) {
@@ -210,7 +210,7 @@ async fn analyze_file(
                 StatusCode::FORBIDDEN,
                 Json(json!({ "error": format!("Path traversal detected: {}", e) })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -275,7 +275,7 @@ async fn get_project_graph(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -286,7 +286,7 @@ async fn get_project_graph(
                 StatusCode::FORBIDDEN,
                 Json(json!({ "error": format!("Workspace access denied: {}", e) })),
             )
-                .into_response()
+                .into_response();
         }
     };
 

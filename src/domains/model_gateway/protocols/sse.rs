@@ -424,7 +424,11 @@ mod scanner_tests {
     #[test]
     fn event_split_across_chunks_is_reassembled() {
         let mut scanner = SseEventScanner::new();
-        assert!(scanner.push_chunk(b"data: {\"choices\":[{\"delta\":{\"content\":\"he").is_empty());
+        assert!(
+            scanner
+                .push_chunk(b"data: {\"choices\":[{\"delta\":{\"content\":\"he")
+                .is_empty()
+        );
         assert!(scanner.push_chunk(b"llo\"}}]}\n").is_empty());
         // 该 chunk 同时补齐第一个事件的空行分隔并完整投递第二个事件
         let blocks = scanner.push_chunk(b"\ndata: [DONE]\n\n");

@@ -1,10 +1,10 @@
-use crate::config::persona_settings::{self, AgentPersona};
 use crate::AppState;
+use crate::config::persona_settings::{self, AgentPersona};
 use axum::{
+    Json,
     extract::State,
     http::StatusCode,
     response::{IntoResponse, Response},
-    Json,
 };
 use serde_json::json;
 use std::sync::Arc;
@@ -73,4 +73,3 @@ pub(crate) async fn reset_persona(State(state): State<Arc<AppState>>) -> Respons
             .into_response(),
     }
 }
-

@@ -4,10 +4,10 @@
 //! knowledge graph database is synchronized with the physical Git repository,
 //! computing drift metrics (behind, ahead, diverged, dirty files).
 
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::process::Command;
-use rusqlite::Connection;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -130,7 +130,9 @@ impl GraphFreshnessDetector {
         let mut commit = None;
         let mut analyzed_at = None;
 
-        if let Ok(mut stmt) = conn.prepare("SELECT summary, created_at FROM project_summaries LIMIT 1") {
+        if let Ok(mut stmt) =
+            conn.prepare("SELECT summary, created_at FROM project_summaries LIMIT 1")
+        {
             if let Ok(row) = stmt.query_row([], |r| {
                 let summary: String = r.get(0)?;
                 let created: Option<String> = r.get(1).ok();
@@ -199,24 +201,42 @@ impl GraphFreshnessDetector {
     ) -> (usize, usize, DriftRelation) {
         // Count commits ahead: graph_commit..head_commit
         let ahead_out = Command::new("git")
-            .args(["rev-list", "--count", &format!("{}..{}", graph_commit, head_commit)])
+            .args([
+                "rev-list",
+                "--count",
+                &format!("{}..{}", graph_commit, head_commit),
+            ])
             .current_dir(repo_path)
             .output();
 
         let commits_ahead = ahead_out
             .ok()
-            .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse::<usize>().ok())
+            .and_then(|o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .trim()
+                    .parse::<usize>()
+                    .ok()
+            })
             .unwrap_or(0);
 
         // Count commits behind: head_commit..graph_commit
         let behind_out = Command::new("git")
-            .args(["rev-list", "--count", &format!("{}..{}", head_commit, graph_commit)])
+            .args([
+                "rev-list",
+                "--count",
+                &format!("{}..{}", head_commit, graph_commit),
+            ])
             .current_dir(repo_path)
             .output();
 
         let commits_behind = behind_out
             .ok()
-            .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse::<usize>().ok())
+            .and_then(|o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .trim()
+                    .parse::<usize>()
+                    .ok()
+            })
             .unwrap_or(0);
 
         let relation = match (commits_behind > 0, commits_ahead > 0) {

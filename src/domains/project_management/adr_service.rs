@@ -1,6 +1,6 @@
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
-use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -109,7 +109,11 @@ impl AdrService {
         let target_path = dir.join(&file_name);
 
         let date_str = chrono::Utc::now().format("%Y-%m-%d").to_string();
-        let status_clean = if status.trim().is_empty() { "Accepted" } else { status.trim() };
+        let status_clean = if status.trim().is_empty() {
+            "Accepted"
+        } else {
+            status.trim()
+        };
 
         let markdown = format!(
             "# [ADR-{:04}] {}\n\n- **Status**: {}\n- **Date**: {}\n\n## Context\n{}\n\n## Decision\n{}\n\n## Consequences\n{}\n",
@@ -129,9 +133,16 @@ impl AdrService {
     }
 
     fn parse_adr_metadata(file_name: &str, content: &str) -> AdrMetadata {
-        let num_str: String = file_name.chars().take_while(|c| c.is_ascii_digit()).collect();
+        let num_str: String = file_name
+            .chars()
+            .take_while(|c| c.is_ascii_digit())
+            .collect();
         let number = num_str.parse::<usize>().unwrap_or(0);
-        let id = if number > 0 { format!("{:04}", number) } else { file_name.to_string() };
+        let id = if number > 0 {
+            format!("{:04}", number)
+        } else {
+            file_name.to_string()
+        };
 
         let mut title = file_name.replace(".md", "");
         let mut status = "Proposed".to_string();
@@ -142,7 +153,10 @@ impl AdrService {
             if trimmed.starts_with("# ") {
                 title = trimmed.trim_start_matches("# ").to_string();
             } else if trimmed.starts_with("- **Status**:") {
-                status = trimmed.trim_start_matches("- **Status**:").trim().to_string();
+                status = trimmed
+                    .trim_start_matches("- **Status**:")
+                    .trim()
+                    .to_string();
             } else if trimmed.starts_with("- **Date**:") {
                 date = trimmed.trim_start_matches("- **Date**:").trim().to_string();
             }
@@ -194,7 +208,11 @@ impl AdrService {
             }
         }
 
-        (context.trim().to_string(), decision.trim().to_string(), consequences.trim().to_string())
+        (
+            context.trim().to_string(),
+            decision.trim().to_string(),
+            consequences.trim().to_string(),
+        )
     }
 }
 
@@ -227,4 +245,3 @@ mod tests {
         assert!(detail.decision.contains("LiteFlow"));
     }
 }
-

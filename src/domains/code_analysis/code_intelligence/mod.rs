@@ -8,9 +8,9 @@
 use rusqlite::{Connection, OpenFlags};
 use std::path::{Path, PathBuf};
 
-pub mod types;
 mod queries;
 mod traversal;
+pub mod types;
 
 pub use types::{
     CodeSearchMatch, CodeSnippetResult, DeadCodeSymbol, GraphSchema, GraphSearchResultItem,

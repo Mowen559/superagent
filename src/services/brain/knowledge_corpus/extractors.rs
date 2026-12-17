@@ -2,8 +2,8 @@ use crate::config::runtime::RuntimeConfig;
 use crate::models::memory::{KnowledgeChunkRecord, KnowledgeDocumentRecord, SupermemoryRecord};
 use crate::services::brain::contextual_chunker::{ContextualChunk, ContextualChunker};
 use crate::services::supermemory_store::SupermemoryStore;
-use quick_xml::events::Event;
 use quick_xml::Reader;
+use quick_xml::events::Event;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
@@ -11,9 +11,8 @@ use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-
-use crate::shared_kernel::text::truncate_chars;
 use super::types::*;
+use crate::shared_kernel::text::truncate_chars;
 
 pub(crate) trait DocumentExtractor: Send + Sync {
     fn supports(&self, extension: &str) -> bool;
@@ -223,7 +222,7 @@ pub(crate) fn parse_docx_xml(xml: &str) -> Result<String, KnowledgeCorpusError> 
             Err(error) => {
                 return Err(KnowledgeCorpusError::Extraction(format!(
                     "invalid DOCX XML: {error}"
-                )))
+                )));
             }
         }
     }
@@ -255,7 +254,11 @@ pub(crate) fn normalize_context(value: &str) -> String {
     )
 }
 
-pub(crate) fn citation_for(source: &str, format: DocumentFormat, chunk: &ContextualChunk) -> String {
+pub(crate) fn citation_for(
+    source: &str,
+    format: DocumentFormat,
+    chunk: &ContextualChunk,
+) -> String {
     match (chunk.start_page, chunk.end_page) {
         (Some(start), Some(end)) if start == end => format!("{source}#page={start}"),
         (Some(start), Some(end)) => format!("{source}#page={start}-{end}"),
@@ -266,5 +269,3 @@ pub(crate) fn citation_for(source: &str, format: DocumentFormat, chunk: &Context
         _ => format!("{source}#L{}-L{}", chunk.start_line, chunk.end_line),
     }
 }
-
-

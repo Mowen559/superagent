@@ -7,11 +7,13 @@ pub mod translation;
 pub use ocr::PaddleOcrProvider;
 pub use ocr::RapidOcrProvider;
 
+pub use screenshot::SnowCaptureScreenshotProvider;
 #[cfg(feature = "vision-xcap")]
 pub use screenshot::XcapScreenshotProvider;
-pub use screenshot::SnowCaptureScreenshotProvider;
 
-pub use translation::{DeepLTranslationProvider, GoogleTranslationProvider, HubLlmTranslationProvider};
+pub use translation::{
+    DeepLTranslationProvider, GoogleTranslationProvider, HubLlmTranslationProvider,
+};
 
 #[cfg(test)]
 pub(crate) use translation::normalize_language;

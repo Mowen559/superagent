@@ -63,75 +63,68 @@ impl WorkflowEngine {
         let sample = WorkflowInstance {
             id: sample_id.clone(),
             name: "Standard SDD Engineering Pipeline".to_string(),
-            description: "End-to-end Spec -> Code -> Verify -> Review delivery pipeline".to_string(),
+            description: "End-to-end Spec -> Code -> Verify -> Review delivery pipeline"
+                .to_string(),
             stages: vec![
                 WorkflowStage {
                     id: "stage-1-plan".to_string(),
                     name: "Architecture & Spec Design".to_string(),
                     status: WorkflowStatus::Pending,
-                    steps: vec![
-                        WorkflowStep {
-                            id: "step-1-1".to_string(),
-                            name: "Analyze Task Requirements".to_string(),
-                            action: "search_graph".to_string(),
-                            target_agent: Some("agent-leader".to_string()),
-                            status: WorkflowStatus::Pending,
-                            input_data: serde_json::json!({ "scope": "workspace" }),
-                            output_data: None,
-                            error_message: None,
-                        },
-                    ],
+                    steps: vec![WorkflowStep {
+                        id: "step-1-1".to_string(),
+                        name: "Analyze Task Requirements".to_string(),
+                        action: "search_graph".to_string(),
+                        target_agent: Some("agent-leader".to_string()),
+                        status: WorkflowStatus::Pending,
+                        input_data: serde_json::json!({ "scope": "workspace" }),
+                        output_data: None,
+                        error_message: None,
+                    }],
                 },
                 WorkflowStage {
                     id: "stage-2-code".to_string(),
                     name: "Surgical Implementation".to_string(),
                     status: WorkflowStatus::Pending,
-                    steps: vec![
-                        WorkflowStep {
-                            id: "step-2-1".to_string(),
-                            name: "Author Domain Logic".to_string(),
-                            action: "replace_in_file".to_string(),
-                            target_agent: Some("agent-coder".to_string()),
-                            status: WorkflowStatus::Pending,
-                            input_data: serde_json::json!({ "mode": "surgical" }),
-                            output_data: None,
-                            error_message: None,
-                        },
-                    ],
+                    steps: vec![WorkflowStep {
+                        id: "step-2-1".to_string(),
+                        name: "Author Domain Logic".to_string(),
+                        action: "replace_in_file".to_string(),
+                        target_agent: Some("agent-coder".to_string()),
+                        status: WorkflowStatus::Pending,
+                        input_data: serde_json::json!({ "mode": "surgical" }),
+                        output_data: None,
+                        error_message: None,
+                    }],
                 },
                 WorkflowStage {
                     id: "stage-3-verify".to_string(),
                     name: "Automated Verification Gate".to_string(),
                     status: WorkflowStatus::Pending,
-                    steps: vec![
-                        WorkflowStep {
-                            id: "step-3-1".to_string(),
-                            name: "Compile & Test Execution".to_string(),
-                            action: "verify_task_tool".to_string(),
-                            target_agent: Some("agent-tester".to_string()),
-                            status: WorkflowStatus::Pending,
-                            input_data: serde_json::json!({ "command": "cargo test" }),
-                            output_data: None,
-                            error_message: None,
-                        },
-                    ],
+                    steps: vec![WorkflowStep {
+                        id: "step-3-1".to_string(),
+                        name: "Compile & Test Execution".to_string(),
+                        action: "verify_task_tool".to_string(),
+                        target_agent: Some("agent-tester".to_string()),
+                        status: WorkflowStatus::Pending,
+                        input_data: serde_json::json!({ "command": "cargo test" }),
+                        output_data: None,
+                        error_message: None,
+                    }],
                 },
                 WorkflowStage {
                     id: "stage-4-review".to_string(),
                     name: "Code Review & Security Audit".to_string(),
                     status: WorkflowStatus::Pending,
-                    steps: vec![
-                        WorkflowStep {
-                            id: "step-4-1".to_string(),
-                            name: "Automated 5-Gate Review".to_string(),
-                            action: "code_review".to_string(),
-                            target_agent: Some("agent-reviewer".to_string()),
-                            status: WorkflowStatus::Pending,
-                            input_data: serde_json::json!({ "strict": true }),
-                            output_data: None,
-                            error_message: None,
-                        },
-                    ],
+                    steps: vec![WorkflowStep {
+                        id: "step-4-1".to_string(),
+                        name: "Automated 5-Gate Review".to_string(),
+                        action: "code_review".to_string(),
+                        target_agent: Some("agent-reviewer".to_string()),
+                        status: WorkflowStatus::Pending,
+                        input_data: serde_json::json!({ "strict": true }),
+                        output_data: None,
+                        error_message: None,
+                    }],
                 },
             ],
             current_stage_index: 0,
@@ -152,7 +145,12 @@ impl WorkflowEngine {
         self.workflows.get(id)
     }
 
-    pub fn create_workflow(&mut self, name: &str, description: &str, mut stages: Vec<WorkflowStage>) -> String {
+    pub fn create_workflow(
+        &mut self,
+        name: &str,
+        description: &str,
+        mut stages: Vec<WorkflowStage>,
+    ) -> String {
         // A caller supplies a definition, never execution receipts.
         for stage in &mut stages {
             stage.status = WorkflowStatus::Pending;
@@ -220,7 +218,10 @@ mod tests {
         let before = serde_json::to_value(engine.get_workflow("wf-sdd-standard")).unwrap();
         assert!(engine.advance_workflow("wf-sdd-standard").is_err());
         let after = serde_json::to_value(engine.get_workflow("wf-sdd-standard")).unwrap();
-        assert_eq!(before, after, "No receipt may be manufactured by advancing a definition");
+        assert_eq!(
+            before, after,
+            "No receipt may be manufactured by advancing a definition"
+        );
     }
 
     #[test]
@@ -229,13 +230,20 @@ mod tests {
         let id = engine.create_workflow("empty", "no execution steps", vec![]);
         let before = serde_json::to_value(engine.get_workflow(&id)).unwrap();
         assert!(engine.advance_workflow(&id).is_err());
-        assert_eq!(before, serde_json::to_value(engine.get_workflow(&id)).unwrap());
+        assert_eq!(
+            before,
+            serde_json::to_value(engine.get_workflow(&id)).unwrap()
+        );
     }
 
     #[test]
     fn creating_definition_does_not_accept_caller_supplied_success() {
         let mut engine = WorkflowEngine::new();
-        let mut stages = engine.get_workflow("wf-sdd-standard").unwrap().stages.clone();
+        let mut stages = engine
+            .get_workflow("wf-sdd-standard")
+            .unwrap()
+            .stages
+            .clone();
         for stage in &mut stages {
             stage.status = WorkflowStatus::Succeeded;
             for step in &mut stage.steps {
@@ -251,6 +259,9 @@ mod tests {
     #[test]
     fn unknown_workflow_remains_missing() {
         let mut engine = WorkflowEngine::new();
-        assert_eq!(engine.advance_workflow("unknown").unwrap_err(), "Workflow not found");
+        assert_eq!(
+            engine.advance_workflow("unknown").unwrap_err(),
+            "Workflow not found"
+        );
     }
 }

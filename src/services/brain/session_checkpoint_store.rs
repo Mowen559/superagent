@@ -6,13 +6,13 @@
 //! 3. 会话状态 (InProgress, Interrupted, Completed)
 //! 4. 支持 CLI 随时列出并一键无损续跑，彻底消除意外中断引起的“失忆”。
 
+use crate::config::app_paths::AppPaths;
+use chrono::Utc;
 use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::path::PathBuf;
 use std::sync::Once;
-use chrono::Utc;
-use crate::config::app_paths::AppPaths;
 
 static INIT_CHECKPOINT_DB: Once = Once::new();
 
@@ -122,7 +122,9 @@ impl SessionCheckpointStore {
              FROM session_checkpoints WHERE session_id = ?1"
         ).map_err(|e| e.to_string())?;
 
-        let mut rows = stmt.query(rusqlite::params![session_id]).map_err(|e| e.to_string())?;
+        let mut rows = stmt
+            .query(rusqlite::params![session_id])
+            .map_err(|e| e.to_string())?;
 
         if let Some(row) = rows.next().map_err(|e| e.to_string())? {
             Ok(Some(SessionCheckpointRecord {
@@ -155,19 +157,21 @@ impl SessionCheckpointStore {
              LIMIT ?1"
         ).map_err(|e| e.to_string())?;
 
-        let iter = stmt.query_map([limit as i64], |row| {
-            Ok(SessionCheckpointRecord {
-                session_id: row.get(0)?,
-                goal: row.get(1)?,
-                status: row.get(2)?,
-                current_step: row.get::<_, i64>(3)?.max(0) as usize,
-                total_steps: row.get::<_, i64>(4)?.max(0) as usize,
-                step_description: row.get(5)?,
-                context_snapshot: None,
-                created_at: row.get(6)?,
-                updated_at: row.get(7)?,
+        let iter = stmt
+            .query_map([limit as i64], |row| {
+                Ok(SessionCheckpointRecord {
+                    session_id: row.get(0)?,
+                    goal: row.get(1)?,
+                    status: row.get(2)?,
+                    current_step: row.get::<_, i64>(3)?.max(0) as usize,
+                    total_steps: row.get::<_, i64>(4)?.max(0) as usize,
+                    step_description: row.get(5)?,
+                    context_snapshot: None,
+                    created_at: row.get(6)?,
+                    updated_at: row.get(7)?,
+                })
             })
-        }).map_err(|e| e.to_string())?;
+            .map_err(|e| e.to_string())?;
 
         let mut res = Vec::new();
         for r in iter {
@@ -206,7 +210,8 @@ impl SessionCheckpointStore {
             return Err(format!("Session {} not found", session_id));
         }
 
-        Self::get_checkpoint(session_id)?.ok_or_else(|| format!("Session {} disappeared", session_id))
+        Self::get_checkpoint(session_id)?
+            .ok_or_else(|| format!("Session {} disappeared", session_id))
     }
 
     /// 标记会话已圆满完成
@@ -235,7 +240,8 @@ impl SessionCheckpointStore {
         conn.execute(
             "DELETE FROM session_checkpoints WHERE session_id = ?1",
             rusqlite::params![session_id],
-        ).map_err(|e| e.to_string())?;
+        )
+        .map_err(|e| e.to_string())?;
 
         Ok(())
     }
@@ -248,7 +254,7 @@ mod tests {
     #[test]
     fn test_checkpoint_lifecycle() {
         let test_session_id = format!("test_sess_{}", uuid::Uuid::new_v4());
-        
+
         // 1. 保存初次断点
         let res = SessionCheckpointStore::save_checkpoint(
             &test_session_id,
@@ -269,7 +275,10 @@ mod tests {
         assert_eq!(rec.current_step, 2);
         assert_eq!(rec.total_steps, 5);
         assert_eq!(rec.status, "interrupted");
-        assert_eq!(rec.context_snapshot, Some("{\"state\": \"ok\"}".to_string()));
+        assert_eq!(
+            rec.context_snapshot,
+            Some("{\"state\": \"ok\"}".to_string())
+        );
 
         // 3. 一键断点续跑 (Resume)
         let resumed = SessionCheckpointStore::resume_checkpoint(&test_session_id).unwrap();
@@ -279,7 +288,9 @@ mod tests {
         let comp_res = SessionCheckpointStore::mark_completed(&test_session_id);
         assert!(comp_res.is_ok());
 
-        let finished = SessionCheckpointStore::get_checkpoint(&test_session_id).unwrap().unwrap();
+        let finished = SessionCheckpointStore::get_checkpoint(&test_session_id)
+            .unwrap()
+            .unwrap();
         assert_eq!(finished.status, "completed");
 
         // 5. 删除快照

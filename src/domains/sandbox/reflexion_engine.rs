@@ -90,7 +90,8 @@ impl SpiderReflexionSession {
         let attempt_num = self.current_attempt;
 
         // 1. 开启行级事务并暂存变更
-        let mut tx = LineLevelTransaction::begin(&self.target_file, Some("Spider Copilot 逆向自愈测试"))?;
+        let mut tx =
+            LineLevelTransaction::begin(&self.target_file, Some("Spider Copilot 逆向自愈测试"))?;
         let _payload = tx.stage_change(new_code)?;
 
         // 2. 组装沙箱执行配置
@@ -119,7 +120,11 @@ impl SpiderReflexionSession {
             });
 
             let (count, sample, msg) = match verdict {
-                AssertionVerdict::Passed { record_count, sample, message } => (record_count, sample, message),
+                AssertionVerdict::Passed {
+                    record_count,
+                    sample,
+                    message,
+                } => (record_count, sample, message),
                 _ => (0, None, String::new()),
             };
 
@@ -153,14 +158,32 @@ impl SpiderReflexionSession {
     }
 
     /// 生成自愈引导提示词
-    fn generate_feedback(&self, verdict: &AssertionVerdict, attempt_num: usize) -> ReflexionFeedback {
+    fn generate_feedback(
+        &self,
+        verdict: &AssertionVerdict,
+        attempt_num: usize,
+    ) -> ReflexionFeedback {
         let can_retry = attempt_num < self.max_attempts;
 
         let (err_type, reason, line, stack) = match verdict {
-            AssertionVerdict::Failed { error_type, reason, line_number, stack_trace, .. } => {
-                (error_type.clone(), reason.clone(), *line_number, stack_trace.clone())
-            }
-            _ => ("UnknownError".to_string(), "断言未通过".to_string(), None, None),
+            AssertionVerdict::Failed {
+                error_type,
+                reason,
+                line_number,
+                stack_trace,
+                ..
+            } => (
+                error_type.clone(),
+                reason.clone(),
+                *line_number,
+                stack_trace.clone(),
+            ),
+            _ => (
+                "UnknownError".to_string(),
+                "断言未通过".to_string(),
+                None,
+                None,
+            ),
         };
 
         let guidance_prompt = format!(
@@ -175,7 +198,8 @@ impl SpiderReflexionSession {
             self.max_attempts,
             err_type,
             reason,
-            line.map(|l| l.to_string()).unwrap_or_else(|| "未知/全局".to_string()),
+            line.map(|l| l.to_string())
+                .unwrap_or_else(|| "未知/全局".to_string()),
             if can_retry {
                 "请根据以上报错堆栈调整解析逻辑，重新提交修正代码。"
             } else {
@@ -208,8 +232,8 @@ fn summarize_snippet(code: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tempfile::tempdir;
     use std::fs;
+    use tempfile::tempdir;
 
     #[tokio::test]
     async fn test_reflexion_self_healing_success_flow() {

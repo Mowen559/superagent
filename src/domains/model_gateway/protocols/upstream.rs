@@ -1,7 +1,7 @@
 use bytes::Bytes;
 use futures::stream::Stream;
-use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE};
-use serde_json::{json, Value};
+use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue};
+use serde_json::{Value, json};
 
 use crate::config::llm_settings::LLMSettings;
 
@@ -16,7 +16,10 @@ pub fn adapter_for_provider(settings: &LLMSettings) -> Box<dyn UpstreamAdapter> 
             model: settings.model.clone(),
         });
     }
-    let clean_provider = settings.provider.to_ascii_lowercase().replace([' ', '-'], "_");
+    let clean_provider = settings
+        .provider
+        .to_ascii_lowercase()
+        .replace([' ', '-'], "_");
     match clean_provider.as_str() {
         "anthropic" | "claude" | "claude_official" | "claude_desktop_official" => {
             Box::new(AnthropicUpstreamAdapter)
@@ -269,7 +272,10 @@ fn bearer_headers(api_key: &str) -> Result<HeaderMap, anyhow::Error> {
 
 fn openai_chat_url(settings: &LLMSettings) -> String {
     let base = settings.base_url.trim_end_matches('/');
-    let provider = settings.provider.to_ascii_lowercase().replace([' ', '-'], "_");
+    let provider = settings
+        .provider
+        .to_ascii_lowercase()
+        .replace([' ', '-'], "_");
     let is_google_openai = provider.contains("gemini")
         || provider.contains("google")
         || base.contains("generativelanguage.googleapis.com");

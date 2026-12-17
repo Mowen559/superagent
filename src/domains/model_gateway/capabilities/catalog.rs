@@ -1,15 +1,18 @@
-use std::collections::{HashMap, HashSet};
 use chrono::{DateTime, Utc};
-use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_TYPE, USER_AGENT};
+use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue, USER_AGENT};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
+use std::collections::{HashMap, HashSet};
 
-use crate::config::llm_settings::LLMAccount;
-use super::policy::{CapabilityEvidencePolicy, MAX_CATALOG_MODELS, MAX_MODEL_ID_CHARS};
-use super::types::{CapabilityEvidenceSource, CapabilityObservation, CapabilityObservationOutcome, CapabilityProfile};
-use super::discovery::{CapabilityDiscoveryError, CapabilityDiscoveryErrorKind};
 use super::assessment::{explicit_capability, observation};
+use super::discovery::{CapabilityDiscoveryError, CapabilityDiscoveryErrorKind};
+use super::policy::{CapabilityEvidencePolicy, MAX_CATALOG_MODELS, MAX_MODEL_ID_CHARS};
+use super::types::{
+    CapabilityEvidenceSource, CapabilityObservation, CapabilityObservationOutcome,
+    CapabilityProfile,
+};
 use super::utils::{deduplicate_trimmed, header_value, parse_timestamp};
+use crate::config::llm_settings::LLMAccount;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,7 +42,10 @@ pub(crate) enum CatalogAdapter {
 
 impl CatalogAdapter {
     pub(crate) fn for_account(account: &LLMAccount) -> Result<Self, CapabilityDiscoveryError> {
-        let clean_provider = account.provider.to_ascii_lowercase().replace([' ', '-'], "_");
+        let clean_provider = account
+            .provider
+            .to_ascii_lowercase()
+            .replace([' ', '-'], "_");
         if clean_provider == "anthropic" || clean_provider == "claude" {
             Ok(Self::Anthropic)
         } else if clean_provider == "gemini_native" || clean_provider == "google_gemini_native" {
@@ -330,7 +336,10 @@ pub(crate) fn explicit_catalog_observations(
     observations
 }
 
-pub(crate) fn known_models(account: &LLMAccount, catalog: Option<&ModelCatalogSnapshot>) -> HashSet<String> {
+pub(crate) fn known_models(
+    account: &LLMAccount,
+    catalog: Option<&ModelCatalogSnapshot>,
+) -> HashSet<String> {
     account
         .models
         .iter()
@@ -342,8 +351,6 @@ pub(crate) fn known_models(account: &LLMAccount, catalog: Option<&ModelCatalogSn
         .cloned()
         .collect()
 }
-
-
 
 pub(crate) fn static_gemini_native_catalog(
     account: &LLMAccount,

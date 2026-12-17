@@ -6,7 +6,7 @@
 
 use crate::domains::code_analysis::code_intelligence::CodeIntelligenceRuntime;
 use rusqlite::Connection;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 /// Edge types that represent a real dependency between files.
@@ -75,11 +75,13 @@ pub fn understand_project(db_path: &str) -> Result<Value, String> {
     let (module_deps, connected_files, health) = if let Ok(conn) = rt.open_ro() {
         let md = cross_module_dependencies(&conn).unwrap_or_default();
         let cf = most_connected_files(&conn).unwrap_or_default();
-        let gh = graph_health(&conn).unwrap_or_else(|_| json!({
-            "isolatedFiles": 0,
-            "selfEdges": 0,
-            "danglingEdges": 0,
-        }));
+        let gh = graph_health(&conn).unwrap_or_else(|_| {
+            json!({
+                "isolatedFiles": 0,
+                "selfEdges": 0,
+                "danglingEdges": 0,
+            })
+        });
         (md, cf, gh)
     } else {
         (
@@ -501,10 +503,12 @@ mod tests {
                 .and_then(Value::as_str),
             Some("api")
         );
-        assert!(result
-            .get("connectedFiles")
-            .and_then(Value::as_array)
-            .is_some_and(|files| files.len() == 2));
+        assert!(
+            result
+                .get("connectedFiles")
+                .and_then(Value::as_array)
+                .is_some_and(|files| files.len() == 2)
+        );
         assert_eq!(
             result
                 .pointer("/graphHealth/danglingEdges")

@@ -1,9 +1,8 @@
 use crate::config::llm_settings::{self, LLMAccount};
-use dialoguer::{theme::ColorfulTheme, Input};
+use dialoguer::{Input, theme::ColorfulTheme};
 use reqwest::Client;
 use serde::Deserialize;
 use uuid::Uuid;
-
 
 use super::server::execute_pkce_flow;
 
@@ -233,7 +232,9 @@ pub async fn handle_github_copilot_flow(
                     (token, expires)
                 }
                 _ => {
-                    println!("[Auth] Failed to fetch initial Copilot token. You may not have an active Copilot subscription.");
+                    println!(
+                        "[Auth] Failed to fetch initial Copilot token. You may not have an active Copilot subscription."
+                    );
                     return Err("Failed to fetch initial Copilot token. Ensure you have an active GitHub Copilot subscription.".to_string());
                 }
             };
@@ -255,7 +256,7 @@ pub async fn handle_github_copilot_flow(
                 tags: vec![],
                 priority: 0,
                 weight: 1.0,
-        model_capabilities: None,
+                model_capabilities: None,
             });
         }
     }
@@ -324,8 +325,14 @@ pub async fn handle_gemini_oauth_flow(account_name: Option<String>) -> Result<LL
             (Some(pid), url)
         }
         Err(e) => {
-            println!("[Auth] Note: Companion project not available ({}), falling back to direct Generative AI endpoint.", e);
-            (None, "https://generativelanguage.googleapis.com/v1beta".to_string())
+            println!(
+                "[Auth] Note: Companion project not available ({}), falling back to direct Generative AI endpoint.",
+                e
+            );
+            (
+                None,
+                "https://generativelanguage.googleapis.com/v1beta".to_string(),
+            )
         }
     };
 
@@ -627,7 +634,11 @@ pub async fn force_refresh_account_token(
     };
 
     let mut needs_save = false;
-    tracing::info!("[Auth] Executing OAuth token refresh for provider '{}', account '{}'", account.provider, account.id);
+    tracing::info!(
+        "[Auth] Executing OAuth token refresh for provider '{}', account '{}'",
+        account.provider,
+        account.id
+    );
 
     if account.provider == "github_copilot" {
         let req = http_client
@@ -640,9 +651,7 @@ pub async fn force_refresh_account_token(
             if let Ok(json_res) = res.json::<serde_json::Value>().await {
                 if let Some(token) = json_res.get("token").and_then(|v| v.as_str()) {
                     account.api_key = token.to_string();
-                    if let Some(expires_in) =
-                        json_res.get("expires_at").and_then(|v| v.as_i64())
-                    {
+                    if let Some(expires_in) = json_res.get("expires_at").and_then(|v| v.as_i64()) {
                         account.expires_at = Some(expires_in);
                     }
                     needs_save = true;
@@ -650,21 +659,18 @@ pub async fn force_refresh_account_token(
             }
         }
     } else {
-        let token_url =
-            if account.provider == "openai" || account.provider == "openai_native" {
-                "https://auth.openai.com/oauth/token"
-            } else if account.provider == "gemini" || account.provider == "gemini_native" {
-                "https://oauth2.googleapis.com/token"
-            } else if account.provider == "anthropic" || account.provider == "claude" {
-                "https://platform.claude.com/v1/oauth/token"
-            } else {
-                ""
-            };
+        let token_url = if account.provider == "openai" || account.provider == "openai_native" {
+            "https://auth.openai.com/oauth/token"
+        } else if account.provider == "gemini" || account.provider == "gemini_native" {
+            "https://oauth2.googleapis.com/token"
+        } else if account.provider == "anthropic" || account.provider == "claude" {
+            "https://platform.claude.com/v1/oauth/token"
+        } else {
+            ""
+        };
 
         if !token_url.is_empty() {
-            let client_id = if account.provider == "openai"
-                || account.provider == "openai_native"
-            {
+            let client_id = if account.provider == "openai" || account.provider == "openai_native" {
                 "app_EMoamEEZ73f0CkXaXp7hrann"
             } else if account.provider == "gemini_native" {
                 "1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com"
@@ -715,15 +721,17 @@ pub async fn force_refresh_account_token(
                         if let Some(expires_in) =
                             res_json.get("expires_in").and_then(|v| v.as_i64())
                         {
-                            account.expires_at =
-                                Some(chrono::Utc::now().timestamp() + expires_in);
+                            account.expires_at = Some(chrono::Utc::now().timestamp() + expires_in);
                         }
                         needs_save = true;
 
                         #[cfg(target_os = "windows")]
                         if account.provider == "anthropic" || account.provider == "claude" {
                             let _ = keyring::Entry::new("claude_desktop_access_token", "default")
-                                .and_then(|e| e.set_password(&account.api_key).map_err(|err| keyring::Error::PlatformFailure(err.into())));
+                                .and_then(|e| {
+                                    e.set_password(&account.api_key)
+                                        .map_err(|err| keyring::Error::PlatformFailure(err.into()))
+                                });
                         }
                     }
                 }

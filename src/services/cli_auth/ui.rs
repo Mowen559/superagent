@@ -1,5 +1,5 @@
 use crate::config::llm_settings::{self, LLMAccount};
-use dialoguer::{theme::ColorfulTheme, Input, Select};
+use dialoguer::{Input, Select, theme::ColorfulTheme};
 use uuid::Uuid;
 
 use super::flow::{
@@ -169,7 +169,10 @@ pub async fn ensure_logged_in(force: bool) -> Result<(), String> {
                     handle_claude_oauth_flow(None).await?
                 } else {
                     // Fallback to API Key if no local OAuth implementation exists yet for others
-                    println!("[Auth] Note: Native OAuth for {} is not yet implemented in hub-rs. Falling back to API Key.", provider.name);
+                    println!(
+                        "[Auth] Note: Native OAuth for {} is not yet implemented in hub-rs. Falling back to API Key.",
+                        provider.name
+                    );
                     let default_url = if provider.base_url.is_empty() {
                         "https://api.openai.com/v1"
                     } else {
@@ -304,4 +307,3 @@ pub(crate) async fn handle_custom_api_key_with_defaults(
         model_capabilities: None,
     })
 }
-

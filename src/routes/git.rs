@@ -1,14 +1,14 @@
+use crate::AppState;
+use crate::domains::version_control::git_service::{self, RepoKind};
 use crate::models::task::TaskStatus;
 use crate::services::destructive_ops::DestructiveOps;
-use crate::domains::version_control::git_service::{self, RepoKind};
 use crate::services::workspace_guard::WorkspaceGuard;
-use crate::AppState;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{
+    Json, Router,
     extract::{Query, State},
     routing::{get, post},
-    Json, Router,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -85,7 +85,7 @@ async fn git_status(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -107,7 +107,7 @@ async fn git_diff(State(_state): State<Arc<AppState>>, Query(params): Query<GitQ
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let file_path = match params.effective_path() {
@@ -117,7 +117,7 @@ async fn git_diff(State(_state): State<Arc<AppState>>, Query(params): Query<GitQ
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing path param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let kind = RepoKind::parse(params.repo.as_deref());
@@ -149,7 +149,7 @@ async fn git_restore(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let file_path = match body.path.or(body.file_path) {
@@ -159,7 +159,7 @@ async fn git_restore(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing path" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let kind = RepoKind::parse(body.repo.as_deref());
@@ -171,7 +171,7 @@ async fn git_restore(
                 StatusCode::FORBIDDEN,
                 Json(json!({ "error": e.to_string() })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let guard = match WorkspaceGuard::new(&safe_project) {
@@ -181,7 +181,7 @@ async fn git_restore(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({ "error": e.to_string() })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let ops = DestructiveOps::new(&guard);
@@ -207,7 +207,7 @@ async fn file_git_history(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let file_path = match params.effective_path() {
@@ -217,7 +217,7 @@ async fn file_git_history(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing path param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let limit = params.limit.unwrap_or(20);
@@ -229,7 +229,7 @@ async fn file_git_history(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({ "error": e })),
             )
-                .into_response()
+                .into_response();
         }
     };
     // Shadow history is best-effort: missing/empty shadow repo just yields [].
@@ -250,7 +250,7 @@ async fn shadow_git(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -281,7 +281,7 @@ async fn shadow_snapshot(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let message = body
@@ -309,7 +309,7 @@ async fn shadow_history(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let limit = params.limit.unwrap_or(50);
@@ -341,7 +341,7 @@ async fn shadow_rollback(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let hash = match body.hash {
@@ -351,7 +351,7 @@ async fn shadow_rollback(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing hash param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -362,7 +362,7 @@ async fn shadow_rollback(
                 StatusCode::FORBIDDEN,
                 Json(json!({ "error": e.to_string() })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let guard = match WorkspaceGuard::new(&safe_project) {
@@ -372,7 +372,7 @@ async fn shadow_rollback(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({ "error": e.to_string() })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let ops = DestructiveOps::new(&guard);
@@ -398,7 +398,7 @@ async fn apply_patch(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let patch = match body.patch_content {
@@ -408,7 +408,7 @@ async fn apply_patch(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing patchContent" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -419,7 +419,7 @@ async fn apply_patch(
                 StatusCode::FORBIDDEN,
                 Json(json!({ "error": e.to_string() })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let guard = match WorkspaceGuard::new(&safe_project) {
@@ -429,7 +429,7 @@ async fn apply_patch(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({ "error": e.to_string() })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let ops = DestructiveOps::new(&guard);
@@ -455,7 +455,7 @@ async fn git_clone(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing url" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -532,7 +532,7 @@ async fn list_git_checkpoints(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 

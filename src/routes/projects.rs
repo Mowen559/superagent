@@ -1,8 +1,8 @@
-use crate::services::analysis_service;
 use crate::AppState;
+use crate::services::analysis_service;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::{extract::State, routing::post, Json, Router};
+use axum::{Json, Router, extract::State, routing::post};
 use serde::Deserialize;
 use serde_json::json;
 use std::sync::Arc;
@@ -30,7 +30,7 @@ async fn analyze_project(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing path" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 

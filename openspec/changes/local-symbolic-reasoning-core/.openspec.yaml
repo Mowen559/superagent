@@ -1,0 +1,3 @@
+schema: spec-driven
+created: 2026-12-17
+goal: 在无模型、无GPU的普通CPU上按通用递归规则解析并推导自然数加法，向SuperAgent返回可验证的证明链

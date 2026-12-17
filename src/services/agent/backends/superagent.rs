@@ -14,7 +14,9 @@ impl AgentBackend for SuperAgentBackend {
         opts: ExecOptions,
         cancel_rx: tokio::sync::watch::Receiver<bool>,
         control_rx: Option<
-            tokio::sync::mpsc::UnboundedReceiver<crate::domains::project_management::task_manager::TaskControl>,
+            tokio::sync::mpsc::UnboundedReceiver<
+                crate::domains::project_management::task_manager::TaskControl,
+            >,
         >,
     ) -> BackendResult<AgentSession> {
         let current_exe =
@@ -28,7 +30,11 @@ impl AgentBackend for SuperAgentBackend {
             args.push("--model".to_string());
             args.push(model.clone());
         }
-        if let Some(sid) = opts.resume_session_id.as_ref().filter(|s| !s.trim().is_empty()) {
+        if let Some(sid) = opts
+            .resume_session_id
+            .as_ref()
+            .filter(|s| !s.trim().is_empty())
+        {
             args.push("--resume-session-id".to_string());
             args.push(sid.clone());
         }
@@ -40,7 +46,11 @@ impl AgentBackend for SuperAgentBackend {
             args.push("--tool-policy".to_string());
             args.push(mode.clone());
         }
-        if let Some(thinking) = opts.thinking_level.as_ref().filter(|t| !t.trim().is_empty()) {
+        if let Some(thinking) = opts
+            .thinking_level
+            .as_ref()
+            .filter(|t| !t.trim().is_empty())
+        {
             args.push("--thinking-level".to_string());
             args.push(thinking.clone());
         }
@@ -57,11 +67,17 @@ impl AgentBackend for SuperAgentBackend {
                     let mut out = Vec::new();
                     if let Some(t) = evt.get("type").and_then(|v| v.as_str()) {
                         if t == "subagent_runtime" {
-                            if evt["event"]=="bound" {
-                                st.subagent_session=evt["parent"]["parentSessionId"].as_str().map(str::to_owned);
-                                if let Some(session)=&st.subagent_session {st.session_id=session.clone();}
+                            if evt["event"] == "bound" {
+                                st.subagent_session =
+                                    evt["parent"]["parentSessionId"].as_str().map(str::to_owned);
+                                if let Some(session) = &st.subagent_session {
+                                    st.session_id = session.clone();
+                                }
                             }
-                            out.push(AgentMessage::Log { level:"subagent".into(), content:evt.to_string() });
+                            out.push(AgentMessage::Log {
+                                level: "subagent".into(),
+                                content: evt.to_string(),
+                            });
                             return out;
                         }
                         if t == "text" {
@@ -108,18 +124,39 @@ impl AgentBackend for SuperAgentBackend {
                                 });
                             }
                         } else if t == "context_usage" {
-                            let p = evt.get("prompt_tokens").and_then(|v| v.as_u64()).unwrap_or(0) as u32;
-                            let max_t = evt.get("max_tokens").and_then(|v| v.as_u64()).unwrap_or(100_000) as u32;
-                            let pct = evt.get("percentage").and_then(|v| v.as_f64()).map(|f| f as f32).unwrap_or_else(|| {
-                                if max_t > 0 { (p as f32 / max_t as f32) * 100.0 } else { 0.0 }
-                            });
+                            let p = evt
+                                .get("prompt_tokens")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(0) as u32;
+                            let max_t = evt
+                                .get("max_tokens")
+                                .and_then(|v| v.as_u64())
+                                .unwrap_or(100_000) as u32;
+                            let pct = evt
+                                .get("percentage")
+                                .and_then(|v| v.as_f64())
+                                .map(|f| f as f32)
+                                .unwrap_or_else(|| {
+                                    if max_t > 0 {
+                                        (p as f32 / max_t as f32) * 100.0
+                                    } else {
+                                        0.0
+                                    }
+                                });
                             out.push(AgentMessage::ContextUsage {
                                 percentage: pct,
                                 prompt_tokens: p,
                                 max_tokens: max_t,
                             });
-                            let model_name = if st.active_model.is_empty() { "superagent".to_string() } else { st.active_model.clone() };
-                            let c = evt.get("completion_tokens").and_then(|v| v.as_i64()).unwrap_or(0);
+                            let model_name = if st.active_model.is_empty() {
+                                "superagent".to_string()
+                            } else {
+                                st.active_model.clone()
+                            };
+                            let c = evt
+                                .get("completion_tokens")
+                                .and_then(|v| v.as_i64())
+                                .unwrap_or(0);
                             st.usage.insert(
                                 model_name,
                                 crate::services::agent::types::TokenUsage {
@@ -137,25 +174,57 @@ impl AgentBackend for SuperAgentBackend {
                             ) {
                                 out.push(AgentMessage::TraceSnapshot {
                                     turn: turn as usize,
-                                    session_id: evt.get("session_id").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+                                    session_id: evt
+                                        .get("session_id")
+                                        .and_then(|v| v.as_str())
+                                        .unwrap_or_default()
+                                        .to_string(),
                                     brain_tier: tier.to_string(),
-                                    prompt_tokens: evt.get("prompt_tokens").and_then(|v| v.as_u64()).unwrap_or(0) as usize,
-                                    completion_tokens: evt.get("completion_tokens").and_then(|v| v.as_u64()).unwrap_or(0) as usize,
-                                    duration_ms: evt.get("duration_ms").and_then(|v| v.as_u64()).unwrap_or(0),
-                                    tools_count: evt.get("tools_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize,
-                                    snapshot_file: evt.get("snapshot_file").and_then(|v| v.as_str()).unwrap_or_default().to_string(),
+                                    prompt_tokens: evt
+                                        .get("prompt_tokens")
+                                        .and_then(|v| v.as_u64())
+                                        .unwrap_or(0)
+                                        as usize,
+                                    completion_tokens: evt
+                                        .get("completion_tokens")
+                                        .and_then(|v| v.as_u64())
+                                        .unwrap_or(0)
+                                        as usize,
+                                    duration_ms: evt
+                                        .get("duration_ms")
+                                        .and_then(|v| v.as_u64())
+                                        .unwrap_or(0),
+                                    tools_count: evt
+                                        .get("tools_count")
+                                        .and_then(|v| v.as_u64())
+                                        .unwrap_or(0)
+                                        as usize,
+                                    snapshot_file: evt
+                                        .get("snapshot_file")
+                                        .and_then(|v| v.as_str())
+                                        .unwrap_or_default()
+                                        .to_string(),
                                 });
                             }
                         } else if t == "status" {
                             if let Some(s) = evt.get("status").and_then(|v| v.as_str()) {
                                 st.forced_status = Some(s.to_string());
-                                st.terminal_received = matches!(s, "completed" | "failed" | "cancelled" | "timeout");
+                                st.terminal_received =
+                                    matches!(s, "completed" | "failed" | "cancelled" | "timeout");
                             }
                             if let Some(u) = evt.get("usage") {
-                                let p = u.get("prompt_tokens").and_then(|v| v.as_i64()).unwrap_or(0);
-                                let c = u.get("completion_tokens").and_then(|v| v.as_i64()).unwrap_or(0);
+                                let p =
+                                    u.get("prompt_tokens").and_then(|v| v.as_i64()).unwrap_or(0);
+                                let c = u
+                                    .get("completion_tokens")
+                                    .and_then(|v| v.as_i64())
+                                    .unwrap_or(0);
                                 if p > 0 || c > 0 {
-                                    let model_name = if st.active_model.is_empty() { "superagent".to_string() } else { st.active_model.clone() };
+                                    let model_name = if st.active_model.is_empty() {
+                                        "superagent".to_string()
+                                    } else {
+                                        st.active_model.clone()
+                                    };
                                     st.usage.insert(
                                         model_name,
                                         crate::services::agent::types::TokenUsage {
@@ -163,7 +232,10 @@ impl AgentBackend for SuperAgentBackend {
                                             output_tokens: c,
                                             cache_read_tokens: 0,
                                             cache_write_tokens: 0,
-                                            cost: u.get("cost").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                                            cost: u
+                                                .get("cost")
+                                                .and_then(|v| v.as_f64())
+                                                .unwrap_or(0.0),
                                         },
                                     );
                                 }

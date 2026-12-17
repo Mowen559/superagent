@@ -2,15 +2,14 @@ use crate::config::runtime::RuntimeConfig;
 use crate::models::memory::{KnowledgeChunkRecord, KnowledgeDocumentRecord, SupermemoryRecord};
 use crate::services::brain::contextual_chunker::{ContextualChunk, ContextualChunker};
 use crate::services::supermemory_store::SupermemoryStore;
-use quick_xml::events::Event;
 use quick_xml::Reader;
+use quick_xml::events::Event;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-
 
 use super::*;
 
@@ -139,4 +138,3 @@ pub(crate) struct ExtractedDocument {
     pub(crate) format: DocumentFormat,
     pub(crate) content: ExtractedContent,
 }
-

@@ -1,6 +1,6 @@
 use crate::domains::agent_cognitive::executor::ToolExecutor;
-use crate::domains::token_compression::{compress, FilterLevel};
-use serde_json::{json, Value};
+use crate::domains::token_compression::{FilterLevel, compress};
+use serde_json::{Value, json};
 
 pub struct OpenclawTool;
 

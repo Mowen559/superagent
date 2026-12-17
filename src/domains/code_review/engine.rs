@@ -1,9 +1,9 @@
-use std::path::Path;
-use regex::Regex;
-use crate::domains::version_control::diff_grouping::{DiffEntry, TopologyDiffGrouper};
-use crate::domains::version_control::git_service::{self, RepoKind};
 use super::rules::RuleRegistry;
 use super::types::{ReviewCategory, ReviewComment, ReviewReport, ReviewSeverity, ReviewStats};
+use crate::domains::version_control::diff_grouping::{DiffEntry, TopologyDiffGrouper};
+use crate::domains::version_control::git_service::{self, RepoKind};
+use regex::Regex;
+use std::path::Path;
 
 /// 五重门文件选择与审查引擎
 pub struct CodeReviewEngine {
@@ -74,15 +74,18 @@ impl CodeReviewEngine {
 
         // 3. 语言扩展名白名单 (Gate 4: supported_ext)
         let supported_extensions = [
-            ".rs", ".go", ".java", ".py", ".ts", ".tsx", ".js", ".jsx", ".c", ".cpp", ".cc",
-            ".h", ".hpp", ".cs", ".kt", ".swift", ".sql", ".sh", ".bash",
+            ".rs", ".go", ".java", ".py", ".ts", ".tsx", ".js", ".jsx", ".c", ".cpp", ".cc", ".h",
+            ".hpp", ".cs", ".kt", ".swift", ".sql", ".sh", ".bash",
         ];
 
         supported_extensions.iter().any(|ext| p.ends_with(ext))
     }
 
     /// 执行代码审查核心流水线
-    pub fn review_workspace(&self, target_files: Option<&[String]>) -> Result<ReviewReport, String> {
+    pub fn review_workspace(
+        &self,
+        target_files: Option<&[String]>,
+    ) -> Result<ReviewReport, String> {
         let ws_str = self.workspace_root.to_string_lossy().to_string();
         let status = git_service::get_status(&ws_str).unwrap_or(git_service::GitStatus {
             is_git_repo: false,
@@ -115,12 +118,18 @@ impl CodeReviewEngine {
             }
 
             if Self::is_file_eligible_for_review(file) {
-                let diff_res = git_service::get_file_diff(&ws_str, file, None, None, RepoKind::Local);
+                let diff_res =
+                    git_service::get_file_diff(&ws_str, file, None, None, RepoKind::Local);
                 let (additions, deletions) = match diff_res {
                     Ok(r) => (r.additions, r.deletions),
                     Err(_) => (10, 0),
                 };
-                eligible_entries.push(DiffEntry::new(file.clone(), additions, deletions, "modified"));
+                eligible_entries.push(DiffEntry::new(
+                    file.clone(),
+                    additions,
+                    deletions,
+                    "modified",
+                ));
             } else {
                 filtered_count += 1;
             }
@@ -200,8 +209,13 @@ impl CodeReviewEngine {
                                 category: rule.category,
                                 rule_id: Some(rule.id.clone()),
                                 title: rule.name.clone(),
-                                detail: format!("Rule violation detected: {}. Matching line: `{}`", rule.description, trimmed),
-                                suggestion: Some("Inspect and refactor to eliminate potential risk.".to_string()),
+                                detail: format!(
+                                    "Rule violation detected: {}. Matching line: `{}`",
+                                    rule.description, trimmed
+                                ),
+                                suggestion: Some(
+                                    "Inspect and refactor to eliminate potential risk.".to_string(),
+                                ),
                             });
                             break;
                         }
@@ -219,7 +233,10 @@ impl CodeReviewEngine {
         let mut seen = std::collections::HashSet::new();
 
         for comment in comments {
-            let key = format!("{}:{}:{:?}", comment.file_path, comment.line_number, comment.rule_id);
+            let key = format!(
+                "{}:{}:{:?}",
+                comment.file_path, comment.line_number, comment.rule_id
+            );
             if seen.insert(key) {
                 purified.push(comment);
             }

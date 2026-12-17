@@ -1,12 +1,12 @@
 //! Codex app-server backend implementation.
 
 use async_trait::async_trait;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::process::Stdio;
 use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::sync::{mpsc, Mutex};
+use tokio::sync::{Mutex, mpsc};
 
 use super::backend::{AgentBackend, BackendError, BackendResult};
 use super::proc::agent_command;
@@ -28,7 +28,9 @@ impl AgentBackend for AppServerBackend {
         opts: ExecOptions,
         mut cancel_rx: tokio::sync::watch::Receiver<bool>,
         _control_rx: Option<
-            tokio::sync::mpsc::UnboundedReceiver<crate::domains::project_management::task_manager::TaskControl>,
+            tokio::sync::mpsc::UnboundedReceiver<
+                crate::domains::project_management::task_manager::TaskControl,
+            >,
         >,
     ) -> BackendResult<AgentSession> {
         let run_timeout = opts.timeout;

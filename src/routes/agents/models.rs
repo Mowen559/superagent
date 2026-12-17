@@ -24,12 +24,11 @@ use futures::stream::{self, Stream, StreamExt};
 use serde::Deserialize;
 use serde_json::json;
 
+use crate::AppState;
 use crate::models::task::TaskStatus;
 use crate::services::agent::{
-    self, types::SyncConfigPayload, AgentKind, AgentMessage, ExecOptions,
+    self, AgentKind, AgentMessage, ExecOptions, types::SyncConfigPayload,
 };
-use crate::AppState;
-
 
 use super::*;
 
@@ -41,7 +40,7 @@ pub(crate) async fn list_agent_models(Path(kind_str): Path<String>) -> Response 
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": format!("Invalid agent kind: {}", e) })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -57,4 +56,3 @@ pub(crate) async fn list_agent_models(Path(kind_str): Path<String>) -> Response 
 
 pub(crate) const MAX_DIFF_CHARS: usize = 1_000_000;
 pub(crate) const VERIFICATION_TIMEOUT_SECONDS: u64 = 5 * 60;
-

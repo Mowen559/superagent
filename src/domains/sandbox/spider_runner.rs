@@ -5,7 +5,7 @@
 
 use super::local_sandbox::LocalSandbox;
 use super::sandbox_runtime::SandboxRuntime;
-use super::spider_assertion::{evaluate_spider_output, AssertionVerdict, SpiderAssertionSpec};
+use super::spider_assertion::{AssertionVerdict, SpiderAssertionSpec, evaluate_spider_output};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
@@ -30,7 +30,9 @@ impl Default for SpiderRunConfig {
         Self {
             runtime_engine: "node".to_string(),
             script_code: String::new(),
-            mock_input: "<html><body><div class='item'><a href='/play/1'>第1集</a></div></body></html>".to_string(),
+            mock_input:
+                "<html><body><div class='item'><a href='/play/1'>第1集</a></div></body></html>"
+                    .to_string(),
             target_function: None,
             assertion_spec: SpiderAssertionSpec::default(),
         }
@@ -50,7 +52,10 @@ impl SpiderSandboxRunner {
     }
 
     /// 在沙箱内运行并验证代码片段
-    pub async fn run_and_verify(&self, config: &SpiderRunConfig) -> Result<AssertionVerdict, String> {
+    pub async fn run_and_verify(
+        &self,
+        config: &SpiderRunConfig,
+    ) -> Result<AssertionVerdict, String> {
         // 前置环境探针检查，防止无环境时假死或抛出乱码
         let is_python = config.runtime_engine.eq_ignore_ascii_case("python");
         let runtime_check = if is_python {
@@ -61,7 +66,10 @@ impl SpiderSandboxRunner {
 
         if !runtime_check.available {
             return Ok(AssertionVerdict::Failed {
-                reason: format!("本地运行环境缺失: 系统未检测到可用的 {} 运行时，请先安装或配置环境变量", config.runtime_engine),
+                reason: format!(
+                    "本地运行环境缺失: 系统未检测到可用的 {} 运行时，请先安装或配置环境变量",
+                    config.runtime_engine
+                ),
                 error_type: "EnvironmentNotFoundError".to_string(),
                 line_number: None,
                 stack_trace: None,
@@ -76,7 +84,9 @@ impl SpiderSandboxRunner {
         let input_filename = format!("{}_input.txt", run_id);
 
         // 1. 将 mock 输入写入沙箱
-        self.sandbox.write_file(&input_filename, &config.mock_input).await?;
+        self.sandbox
+            .write_file(&input_filename, &config.mock_input)
+            .await?;
 
         // 2. 组装包装后的 JavaScript 执行脚本（注入垫片）
         let runner_script = generate_hiker_node_shim(
@@ -85,15 +95,31 @@ impl SpiderSandboxRunner {
             config.target_function.as_deref(),
         );
 
-        self.sandbox.write_file(&runner_filename, &runner_script).await?;
+        self.sandbox
+            .write_file(&runner_filename, &runner_script)
+            .await?;
 
         // 3. 执行脚本
-        let exec_result = self.sandbox
+        let exec_result = self
+            .sandbox
             .execute("node", &[&runner_filename], HashMap::new())
             .await;
 
         // 4. 清理临时 runner 文件
-        let _ = self.sandbox.execute("node", &["-e", &format!("fs.unlinkSync('{}'); fs.unlinkSync('{}');", runner_filename, input_filename)], HashMap::new()).await;
+        let _ = self
+            .sandbox
+            .execute(
+                "node",
+                &[
+                    "-e",
+                    &format!(
+                        "fs.unlinkSync('{}'); fs.unlinkSync('{}');",
+                        runner_filename, input_filename
+                    ),
+                ],
+                HashMap::new(),
+            )
+            .await;
 
         match exec_result {
             Ok(res) => {

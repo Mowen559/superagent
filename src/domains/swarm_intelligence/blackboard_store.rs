@@ -27,7 +27,13 @@ pub fn default_store_path(run_id: Option<&str>) -> PathBuf {
         .filter(|s| !s.is_empty())
         .map(|s| {
             s.chars()
-                .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                        c
+                    } else {
+                        '_'
+                    }
+                })
                 .collect::<String>()
         })
         .unwrap_or_else(|| "global".to_string());
@@ -74,8 +80,8 @@ pub fn save_snapshot(path: &Path, snapshot: &BlackboardSnapshot) -> std::io::Res
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domains::swarm_intelligence::consciousness::ConsciousnessEngine;
     use crate::domains::swarm_intelligence::ThoughtType;
+    use crate::domains::swarm_intelligence::consciousness::ConsciousnessEngine;
 
     #[test]
     fn persists_and_recovers_blackboard_facts_and_thoughts_across_restarts() {
@@ -85,14 +91,30 @@ mod tests {
         {
             let mut engine = ConsciousnessEngine::with_store_path(file.clone());
             assert!(engine.is_durable());
-            engine.record_thought("agent-leader", ThoughtType::Decision, "Split task into 3 workers", vec!["plan".into()]);
-            engine.set_fact("architecture.decision", serde_json::json!({"mode": "worktree"}), "agent-leader");
+            engine.record_thought(
+                "agent-leader",
+                ThoughtType::Decision,
+                "Split task into 3 workers",
+                vec!["plan".into()],
+            );
+            engine.set_fact(
+                "architecture.decision",
+                serde_json::json!({"mode": "worktree"}),
+                "agent-leader",
+            );
         }
 
         let recovered = ConsciousnessEngine::with_store_path(file.clone());
-        let fact = recovered.get_fact("architecture.decision").expect("fact should survive reload");
+        let fact = recovered
+            .get_fact("architecture.decision")
+            .expect("fact should survive reload");
         assert_eq!(fact.value["mode"], "worktree");
         assert_eq!(fact.version, 1);
-        assert!(recovered.get_recent_stream(10).iter().any(|t| t.content.contains("Split task into 3 workers")));
+        assert!(
+            recovered
+                .get_recent_stream(10)
+                .iter()
+                .any(|t| t.content.contains("Split task into 3 workers"))
+        );
     }
 }

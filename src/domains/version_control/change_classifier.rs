@@ -58,8 +58,8 @@ impl ChangeClassifier {
         // 识别常见程序语言扩展名
         let extensions = [
             ".rs", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".go", ".java", ".c",
-            ".cpp", ".cc", ".h", ".hpp", ".cs", ".php", ".rb", ".kt", ".swift", ".scala",
-            ".dart", ".vue", ".svelte",
+            ".cpp", ".cc", ".h", ".hpp", ".cs", ".php", ".rb", ".kt", ".swift", ".scala", ".dart",
+            ".vue", ".svelte",
         ];
         extensions.iter().any(|ext| p.ends_with(ext))
     }
@@ -340,4 +340,3 @@ mod tests {
         assert!(decision.rerun_tour);
     }
 }
-

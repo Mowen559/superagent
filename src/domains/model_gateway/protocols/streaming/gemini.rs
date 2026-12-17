@@ -12,13 +12,12 @@ use futures::stream::{Stream, StreamExt};
 
 use serde::{Deserialize, Serialize};
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use std::collections::{HashMap, HashSet};
 
-
-use super::*;
 use super::types::*;
+use super::*;
 
 pub fn create_gemini_sse_stream<E: std::error::Error + Send + 'static>(
     stream: impl Stream<Item = Result<Bytes, E>> + Send + 'static,
@@ -84,4 +83,3 @@ pub fn create_gemini_sse_stream<E: std::error::Error + Send + 'static>(
         }
     }
 }
-

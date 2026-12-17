@@ -125,5 +125,9 @@ pub trait CliConfigAdapter: Send + Sync {
         hub_base_url: &str,
     ) -> Result<ConfigMutationPlan, SyncError>;
     fn validate_rendered(&self, plan: &ConfigMutationPlan) -> Result<(), SyncError>;
-    async fn probe(&self, install: &CliInstallation, expected: &EffectiveCliConfig) -> Result<ProbeResult, SyncError>;
+    async fn probe(
+        &self,
+        install: &CliInstallation,
+        expected: &EffectiveCliConfig,
+    ) -> Result<ProbeResult, SyncError>;
 }

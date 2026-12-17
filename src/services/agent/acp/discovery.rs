@@ -1,9 +1,9 @@
+use crate::services::agent::models::Model;
+use crate::services::agent::proc::agent_command;
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::process::Stdio;
-use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use crate::services::agent::proc::agent_command;
-use crate::services::agent::models::Model;
 
 pub struct AcpDiscoveryProvider {
     pub default_bin: String,

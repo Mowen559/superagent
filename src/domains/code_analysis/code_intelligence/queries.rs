@@ -1,5 +1,5 @@
-use super::types::{CodeSearchMatch, CodeSnippetResult, GraphSearchResultItem};
 use super::CodeIntelligenceRuntime;
+use super::types::{CodeSearchMatch, CodeSnippetResult, GraphSearchResultItem};
 use crate::models::graph::{GraphEdge, GraphNode};
 use std::path::Path;
 
@@ -32,7 +32,11 @@ impl CodeIntelligenceRuntime {
         Ok(symbols)
     }
 
-    pub fn file_relations(&self, rel_path: &str, outgoing: bool) -> Result<Vec<serde_json::Value>, String> {
+    pub fn file_relations(
+        &self,
+        rel_path: &str,
+        outgoing: bool,
+    ) -> Result<Vec<serde_json::Value>, String> {
         let conn = self.open_ro()?;
         let (from_col, to_col) = if outgoing { ("sn", "tn") } else { ("tn", "sn") };
         let types = "'CALLS','IMPORTS','USAGE','HTTP_CALLS','WRITES','EXTENDS','IMPLEMENTS'";
@@ -60,7 +64,10 @@ impl CodeIntelligenceRuntime {
             .collect();
 
         // Fold (file, edge_type, count) rows into one entry per file.
-        let mut by_file: std::collections::BTreeMap<String, (i64, std::collections::BTreeMap<String, i64>)> = std::collections::BTreeMap::new();
+        let mut by_file: std::collections::BTreeMap<
+            String,
+            (i64, std::collections::BTreeMap<String, i64>),
+        > = std::collections::BTreeMap::new();
         for (file, edge_type, count) in rows {
             let entry = by_file.entry(file).or_default();
             entry.0 += count;
@@ -86,9 +93,7 @@ impl CodeIntelligenceRuntime {
         let mut stmt = conn
             .prepare("SELECT summary FROM project_summaries LIMIT 1")
             .map_err(|e| e.to_string())?;
-        let summary: Option<String> = stmt
-            .query_row([], |row| row.get(0))
-            .ok();
+        let summary: Option<String> = stmt.query_row([], |row| row.get(0)).ok();
         Ok(summary)
     }
 
@@ -98,7 +103,7 @@ impl CodeIntelligenceRuntime {
             .prepare(
                 "SELECT file_path, name, properties FROM nodes \
                  WHERE label = 'File' AND file_path NOT LIKE '%/assets/%' \
-                 ORDER BY id LIMIT ?1"
+                 ORDER BY id LIMIT ?1",
             )
             .map_err(|e| e.to_string())?;
 
@@ -107,8 +112,13 @@ impl CodeIntelligenceRuntime {
                 let file_path: String = row.get(0)?;
                 let name: String = row.get(1)?;
                 let properties: String = row.get(2)?;
-                let parsed_props: serde_json::Value = serde_json::from_str(&properties).unwrap_or_default();
-                let summary = parsed_props.get("summary").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let parsed_props: serde_json::Value =
+                    serde_json::from_str(&properties).unwrap_or_default();
+                let summary = parsed_props
+                    .get("summary")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
 
                 Ok(serde_json::json!({
                     "file": file_path,
@@ -139,7 +149,10 @@ impl CodeIntelligenceRuntime {
 
         let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
         let rows = stmt
-            .query_map(rusqlite::params![fts_query, limit as i64], Self::map_node_row)
+            .query_map(
+                rusqlite::params![fts_query, limit as i64],
+                Self::map_node_row,
+            )
             .map_err(|e| e.to_string())?
             .filter_map(|r| r.ok())
             .collect();
@@ -163,7 +176,11 @@ impl CodeIntelligenceRuntime {
         Ok(nodes)
     }
 
-    pub fn query_nodes(&self, limit: usize, labels: Option<&[String]>) -> Result<Vec<GraphNode>, String> {
+    pub fn query_nodes(
+        &self,
+        limit: usize,
+        labels: Option<&[String]>,
+    ) -> Result<Vec<GraphNode>, String> {
         let conn = self.open_ro()?;
         if let Some(lbls) = labels {
             if lbls.is_empty() {
@@ -220,7 +237,10 @@ impl CodeIntelligenceRuntime {
     pub(crate) fn map_node_row(row: &rusqlite::Row) -> rusqlite::Result<GraphNode> {
         let properties: String = row.get(4).unwrap_or_else(|_| "{}".to_string());
         let props_json: serde_json::Value = serde_json::from_str(&properties).unwrap_or_default();
-        let language = props_json.get("language").and_then(|v| v.as_str()).map(String::from);
+        let language = props_json
+            .get("language")
+            .and_then(|v| v.as_str())
+            .map(String::from);
         Ok(GraphNode {
             id: row.get::<_, i64>(0)?.to_string(),
             label: row.get(1)?,
@@ -259,27 +279,43 @@ impl CodeIntelligenceRuntime {
 
     pub fn get_project_stats(&self) -> Result<serde_json::Value, String> {
         let conn = self.open_ro()?;
-        let total_nodes: i64 = conn.query_row("SELECT COUNT(*) FROM nodes", [], |r| r.get(0)).unwrap_or(0);
-        let total_edges: i64 = conn.query_row("SELECT COUNT(*) FROM edges", [], |r| r.get(0)).unwrap_or(0);
-        let total_files: i64 = conn.query_row("SELECT COUNT(*) FROM nodes WHERE label = 'File'", [], |r| r.get(0)).unwrap_or(0);
+        let total_nodes: i64 = conn
+            .query_row("SELECT COUNT(*) FROM nodes", [], |r| r.get(0))
+            .unwrap_or(0);
+        let total_edges: i64 = conn
+            .query_row("SELECT COUNT(*) FROM edges", [], |r| r.get(0))
+            .unwrap_or(0);
+        let total_files: i64 = conn
+            .query_row("SELECT COUNT(*) FROM nodes WHERE label = 'File'", [], |r| {
+                r.get(0)
+            })
+            .unwrap_or(0);
 
-        let mut stmt = conn.prepare("SELECT label, COUNT(*) FROM nodes GROUP BY label").unwrap();
+        let mut stmt = conn
+            .prepare("SELECT label, COUNT(*) FROM nodes GROUP BY label")
+            .unwrap();
         let mut label_dist = serde_json::Map::new();
-        let _ = stmt.query_map([], |row| {
-            let label: String = row.get(0)?;
-            let cnt: i64 = row.get(1)?;
-            label_dist.insert(label, serde_json::json!(cnt));
-            Ok(())
-        }).map(|iter| iter.for_each(drop));
+        let _ = stmt
+            .query_map([], |row| {
+                let label: String = row.get(0)?;
+                let cnt: i64 = row.get(1)?;
+                label_dist.insert(label, serde_json::json!(cnt));
+                Ok(())
+            })
+            .map(|iter| iter.for_each(drop));
 
-        let mut stmt2 = conn.prepare("SELECT type, COUNT(*) FROM edges GROUP BY type").unwrap();
+        let mut stmt2 = conn
+            .prepare("SELECT type, COUNT(*) FROM edges GROUP BY type")
+            .unwrap();
         let mut edge_dist = serde_json::Map::new();
-        let _ = stmt2.query_map([], |row| {
-            let edge_type: String = row.get(0)?;
-            let cnt: i64 = row.get(1)?;
-            edge_dist.insert(edge_type, serde_json::json!(cnt));
-            Ok(())
-        }).map(|iter| iter.for_each(drop));
+        let _ = stmt2
+            .query_map([], |row| {
+                let edge_type: String = row.get(0)?;
+                let cnt: i64 = row.get(1)?;
+                edge_dist.insert(edge_type, serde_json::json!(cnt));
+                Ok(())
+            })
+            .map(|iter| iter.for_each(drop));
 
         Ok(serde_json::json!({
             "totalNodes": total_nodes,
@@ -299,7 +335,7 @@ impl CodeIntelligenceRuntime {
                  JOIN nodes t ON t.id = e.target_id \
                  WHERE e.type IN ('CALLS', 'USAGE', 'IMPLEMENTS', 'EXTENDS') \
                    AND t.label NOT IN ('File', 'Module') \
-                 GROUP BY t.id ORDER BY inbound DESC LIMIT ?1"
+                 GROUP BY t.id ORDER BY inbound DESC LIMIT ?1",
             )
             .map_err(|e| e.to_string())?;
 
@@ -322,14 +358,20 @@ impl CodeIntelligenceRuntime {
     pub fn get_modules(&self, limit: i64) -> Result<Vec<serde_json::Value>, String> {
         let conn = self.open_ro()?;
         let mut stmt = conn
-            .prepare("SELECT name, file_path, properties FROM nodes WHERE label = 'Module' LIMIT ?1")
+            .prepare(
+                "SELECT name, file_path, properties FROM nodes WHERE label = 'Module' LIMIT ?1",
+            )
             .map_err(|e| e.to_string())?;
 
         let modules = stmt
             .query_map(rusqlite::params![limit], |row| {
                 let props: String = row.get(2).unwrap_or_else(|_| "{}".into());
                 let parsed: serde_json::Value = serde_json::from_str(&props).unwrap_or_default();
-                let summary = parsed.get("summary").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let summary = parsed
+                    .get("summary")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
                 Ok(serde_json::json!({
                     "name": row.get::<_, String>(0)?,
                     "file": row.get::<_, Option<String>>(1)?.unwrap_or_default(),
@@ -362,7 +404,10 @@ impl CodeIntelligenceRuntime {
         let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
         let target_id_int: i64 = target_id.parse().unwrap_or(0);
         let nodes = stmt
-            .query_map(rusqlite::params![target_id_int, limit as i64], Self::map_node_row)
+            .query_map(
+                rusqlite::params![target_id_int, limit as i64],
+                Self::map_node_row,
+            )
             .map_err(|e| e.to_string())?
             .filter_map(|r| r.ok())
             .collect();
@@ -375,7 +420,10 @@ impl CodeIntelligenceRuntime {
         let mut stmt = conn.prepare(sql).map_err(|e| e.to_string())?;
         let source_id_int: i64 = source_id.parse().unwrap_or(0);
         let nodes = stmt
-            .query_map(rusqlite::params![source_id_int, limit as i64], Self::map_node_row)
+            .query_map(
+                rusqlite::params![source_id_int, limit as i64],
+                Self::map_node_row,
+            )
             .map_err(|e| e.to_string())?
             .filter_map(|r| r.ok())
             .collect();
@@ -394,7 +442,11 @@ impl CodeIntelligenceRuntime {
                 break;
             }
 
-            let placeholders = current_level.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+            let placeholders = current_level
+                .iter()
+                .map(|_| "?")
+                .collect::<Vec<_>>()
+                .join(",");
             let sql = format!(
                 "SELECT n.id, n.name, n.label, n.file_path, n.properties
                  FROM nodes n JOIN edges e ON n.id = e.source_id
@@ -403,7 +455,10 @@ impl CodeIntelligenceRuntime {
             );
             let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
 
-            let params_vec: Vec<&dyn rusqlite::ToSql> = current_level.iter().map(|s| s as &dyn rusqlite::ToSql).collect();
+            let params_vec: Vec<&dyn rusqlite::ToSql> = current_level
+                .iter()
+                .map(|s| s as &dyn rusqlite::ToSql)
+                .collect();
             let nodes: Vec<GraphNode> = stmt
                 .query_map(rusqlite::params_from_iter(params_vec), Self::map_node_row)
                 .map_err(|e| e.to_string())?
@@ -455,7 +510,9 @@ impl CodeIntelligenceRuntime {
             .map_err(|_| format!("Symbol '{}' not found in graph database", qualified_name))?;
 
         let start_line = start_line_opt.unwrap_or(1).max(1) as usize;
-        let end_line = end_line_opt.unwrap_or(start_line as i64).max(start_line as i64) as usize;
+        let end_line = end_line_opt
+            .unwrap_or(start_line as i64)
+            .max(start_line as i64) as usize;
 
         let content = if let Some(root) = project_root {
             let full_path = root.join(&file_path);
@@ -478,13 +535,20 @@ impl CodeIntelligenceRuntime {
                 format!("// [File not found on disk at {}]", full_path.display())
             }
         } else {
-            format!("// [Symbol {} defined in {} lines {}-{}]", qn, file_path, start_line, end_line)
+            format!(
+                "// [Symbol {} defined in {} lines {}-{}]",
+                qn, file_path, start_line, end_line
+            )
         };
 
         let mut neighbors = Vec::new();
         if include_neighbors {
-            let callers = self.get_callers(&node_id.to_string(), 10).unwrap_or_default();
-            let callees = self.get_callees(&node_id.to_string(), 10).unwrap_or_default();
+            let callers = self
+                .get_callers(&node_id.to_string(), 10)
+                .unwrap_or_default();
+            let callees = self
+                .get_callees(&node_id.to_string(), 10)
+                .unwrap_or_default();
             neighbors.extend(callers);
             neighbors.extend(callees);
         }
@@ -576,7 +640,8 @@ impl CodeIntelligenceRuntime {
         params.push(Box::new(offset as i64));
 
         let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
-        let rusqlite_params: Vec<&dyn rusqlite::ToSql> = params.iter().map(|p| p.as_ref()).collect();
+        let rusqlite_params: Vec<&dyn rusqlite::ToSql> =
+            params.iter().map(|p| p.as_ref()).collect();
 
         let rows = stmt
             .query_map(rusqlite::params_from_iter(rusqlite_params), |row| {
@@ -613,7 +678,9 @@ impl CodeIntelligenceRuntime {
             return Ok(Vec::new());
         }
 
-        let mut sql = "SELECT DISTINCT file_path FROM nodes WHERE label = 'File' AND file_path <> ''".to_string();
+        let mut sql =
+            "SELECT DISTINCT file_path FROM nodes WHERE label = 'File' AND file_path <> ''"
+                .to_string();
         let mut params = Vec::new();
 
         if let Some(fp) = file_pattern.filter(|s| !s.trim().is_empty()) {
@@ -673,7 +740,11 @@ impl CodeIntelligenceRuntime {
                     Ok(CodeSearchMatch {
                         file_path: row.get::<_, String>(0)?,
                         line_number: row.get::<_, Option<i64>>(1)?.unwrap_or(1) as usize,
-                        line_content: format!("{}: {}", row.get::<_, String>(3)?, row.get::<_, String>(2)?),
+                        line_content: format!(
+                            "{}: {}",
+                            row.get::<_, String>(3)?,
+                            row.get::<_, String>(2)?
+                        ),
                         surrounding_symbol: Some(row.get::<_, String>(2)?),
                     })
                 })

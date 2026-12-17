@@ -3,9 +3,9 @@ use crate::services::workspace_guard::WorkspaceGuard;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{
+    Json, Router,
     extract::{Query, State},
     routing::{get, post},
-    Json, Router,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -42,12 +42,18 @@ async fn playwright_list(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let safe_project = match state.workspace_capabilities.resolve(&project) {
         Ok(p) => p,
-        Err(e) => return (StatusCode::FORBIDDEN, Json(json!({ "error": e.to_string() }))).into_response(),
+        Err(e) => {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({ "error": e.to_string() })),
+            )
+                .into_response();
+        }
     };
 
     let tests_dir = safe_project.join("tests").join("e2e");
@@ -78,12 +84,18 @@ async fn playwright_run(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let safe_project = match state.workspace_capabilities.resolve(&project) {
         Ok(p) => p,
-        Err(e) => return (StatusCode::FORBIDDEN, Json(json!({ "error": e.to_string() }))).into_response(),
+        Err(e) => {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({ "error": e.to_string() })),
+            )
+                .into_response();
+        }
     };
 
     let mut cmd = Command::new("npx");
@@ -124,12 +136,18 @@ async fn playwright_record(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let safe_project = match state.workspace_capabilities.resolve(&project) {
         Ok(p) => p,
-        Err(e) => return (StatusCode::FORBIDDEN, Json(json!({ "error": e.to_string() }))).into_response(),
+        Err(e) => {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({ "error": e.to_string() })),
+            )
+                .into_response();
+        }
     };
 
     let url = body.spec.unwrap_or_else(|| "http://localhost:3000".into());
@@ -157,24 +175,42 @@ async fn k6_run(State(state): State<Arc<AppState>>, Json(body): Json<QaRunReques
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let safe_project = match state.workspace_capabilities.resolve(&project) {
         Ok(p) => p,
-        Err(e) => return (StatusCode::FORBIDDEN, Json(json!({ "error": e.to_string() }))).into_response(),
+        Err(e) => {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({ "error": e.to_string() })),
+            )
+                .into_response();
+        }
     };
 
     let guard = match WorkspaceGuard::new(&safe_project) {
         Ok(g) => g,
-        Err(e) => return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response(),
+        Err(e) => {
+            return (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": e.to_string() })),
+            )
+                .into_response();
+        }
     };
     let script = body
         .spec
         .unwrap_or_else(|| "tests/k6/analyze-project.js".into());
     let script_path = match guard.resolve_safe(&script) {
         Ok(p) => p,
-        Err(e) => return (StatusCode::FORBIDDEN, Json(json!({ "error": e.to_string() }))).into_response(),
+        Err(e) => {
+            return (
+                StatusCode::FORBIDDEN,
+                Json(json!({ "error": e.to_string() })),
+            )
+                .into_response();
+        }
     };
 
     if !script_path.exists() {

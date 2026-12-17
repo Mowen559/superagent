@@ -1,6 +1,6 @@
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
-use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BlackboardEntry {
@@ -19,7 +19,8 @@ pub struct AgentBlackboard {
 
 use once_cell::sync::Lazy;
 
-static GLOBAL_BLACKBOARD: Lazy<Arc<AgentBlackboard>> = Lazy::new(|| Arc::new(AgentBlackboard::new()));
+static GLOBAL_BLACKBOARD: Lazy<Arc<AgentBlackboard>> =
+    Lazy::new(|| Arc::new(AgentBlackboard::new()));
 
 impl AgentBlackboard {
     pub fn new() -> Self {
@@ -30,7 +31,13 @@ impl AgentBlackboard {
         GLOBAL_BLACKBOARD.clone()
     }
 
-    pub fn post(&self, key: impl Into<String>, value: impl Into<String>, publisher: impl Into<String>, tag: impl Into<String>) {
+    pub fn post(
+        &self,
+        key: impl Into<String>,
+        value: impl Into<String>,
+        publisher: impl Into<String>,
+        tag: impl Into<String>,
+    ) {
         let entry = BlackboardEntry {
             key: key.into(),
             value: value.into(),
@@ -76,9 +83,13 @@ impl AgentBlackboard {
             "compressed_tokens": compressed_tokens,
             "saved_tokens": saved,
             "reduction_percent": reduction_percent,
-        }).to_string();
+        })
+        .to_string();
 
-        let key = format!("rtk:stats:{}", chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0));
+        let key = format!(
+            "rtk:stats:{}",
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        );
         self.post(key, val, "rtk-engine", "rtk:savings");
     }
 }

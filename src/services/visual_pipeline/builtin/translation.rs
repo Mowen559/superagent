@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 use crate::domains::model_gateway::providers::LlmProvider;
 
@@ -11,9 +11,8 @@ use crate::services::visual_pipeline::types::{
     TranslationProviderOutput, VisualSettings,
 };
 
-
-use super::*;
 use super::common::*;
+use super::*;
 
 pub struct HubLlmTranslationProvider {
     client: reqwest::Client,
@@ -77,7 +76,9 @@ impl TranslationProvider for HubLlmTranslationProvider {
         });
 
         let proxy_url = "http://127.0.0.1:3001/v1/chat/completions";
-        let response = self.client.post(proxy_url)
+        let response = self
+            .client
+            .post(proxy_url)
             .json(&request_body)
             .send()
             .await
@@ -89,24 +90,28 @@ impl TranslationProvider for HubLlmTranslationProvider {
             return Err(format!("Proxy error {}: {}", status, err_text));
         }
 
-        let resp_json: serde_json::Value = response.json().await
+        let resp_json: serde_json::Value = response
+            .json()
+            .await
             .map_err(|e| format!("Failed to parse proxy response: {}", e))?;
 
         let mut translated_text = resp_json["choices"][0]["message"]["content"]
             .as_str()
             .unwrap_or("")
             .to_string();
-            
+
         // Clean up markdown block if the model ignores the instruction
         if translated_text.starts_with("```") {
             if let Some(start_idx) = translated_text.find('\n') {
                 translated_text = translated_text[start_idx..].trim_start().to_string();
             }
             if translated_text.ends_with("```") {
-                translated_text = translated_text[..translated_text.len()-3].trim_end().to_string();
+                translated_text = translated_text[..translated_text.len() - 3]
+                    .trim_end()
+                    .to_string();
             }
         }
-        
+
         Ok(TranslationProviderOutput {
             translated_text,
             detected_source_language: None,
@@ -146,8 +151,10 @@ impl TranslationProvider for DeepLTranslationProvider {
         settings: &VisualSettings,
     ) -> Result<TranslationProviderOutput, String> {
         let key = &settings.deepl.api_key;
-        if key.is_empty() { return Err("未配置 DeepL 密钥".into()); }
-        
+        if key.is_empty() {
+            return Err("未配置 DeepL 密钥".into());
+        }
+
         let endpoint = if !settings.deepl.custom_url.is_empty() {
             settings.deepl.custom_url.clone()
         } else if key.ends_with(":fx") {
@@ -293,5 +300,3 @@ pub(crate) fn normalize_language(language: &str, uppercase: bool) -> String {
         normalized.to_ascii_lowercase()
     }
 }
-
-

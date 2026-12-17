@@ -70,11 +70,15 @@ mod tests {
             .unwrap();
         lifecycle.transition(SessionStatus::Running, None).unwrap();
         assert_eq!(lifecycle.status(), SessionStatus::Running);
-        assert!(lifecycle
-            .transition(SessionStatus::NeedsInput, None)
-            .is_ok());
-        assert!(lifecycle
-            .transition(SessionStatus::Completed, None)
-            .is_err());
+        assert!(
+            lifecycle
+                .transition(SessionStatus::NeedsInput, None)
+                .is_ok()
+        );
+        assert!(
+            lifecycle
+                .transition(SessionStatus::Completed, None)
+                .is_err()
+        );
     }
 }

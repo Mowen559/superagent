@@ -3,7 +3,7 @@ use crate::{
     models::memory::SupermemoryRecord,
     services::{brain::project_memory, supermemory_store::SupermemoryStore},
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 pub struct NativeMemoryTool {
     pub workspace_root: std::path::PathBuf,
@@ -37,7 +37,7 @@ impl ToolExecutor for NativeMemoryTool {
         let config = crate::config::runtime::RuntimeConfig::from_env(
             &crate::config::app_paths::AppPaths::new(),
         );
-        let (project,path) = project_memory::managed_scope(&config,&self.workspace_root);
+        let (project, path) = project_memory::managed_scope(&config, &self.workspace_root);
         let store = SupermemoryStore::from_path(&path);
         let key = || {
             args["key"]
@@ -80,10 +80,15 @@ impl ToolExecutor for NativeMemoryTool {
                 };
                 store.write_context_memory(record, context)?;
                 let mut data = store.load_result()?;
-                if !data.memories.iter().any(|record|record.id==key && record.summary==content) {
+                if !data
+                    .memories
+                    .iter()
+                    .any(|record| record.id == key && record.summary == content)
+                {
                     return Err("Memory readback did not match the requested note".into());
                 }
-                let context = data.memory_context
+                let context = data
+                    .memory_context
                     .remove(key)
                     .ok_or("Stored context unavailable")?;
                 Ok(
@@ -92,14 +97,25 @@ impl ToolExecutor for NativeMemoryTool {
             }
             "revoke" => {
                 let key = key()?;
-                let governed=crate::services::brain::candidate_governance::Governance::new(&config,&self.workspace_root);
-                if let Ok(candidate)=governed.get(key){governed.revoke(key,candidate.revision)?;}
+                let governed = crate::services::brain::candidate_governance::Governance::new(
+                    &config,
+                    &self.workspace_root,
+                );
+                if let Ok(candidate) = governed.get(key) {
+                    governed.revoke(key, candidate.revision)?;
+                }
                 store.revoke_context_memory(key)?;
-                let data=store.load_result()?;
-                if !data.memory_context.get(key).is_some_and(|context|context.state=="revoked") {
+                let data = store.load_result()?;
+                if !data
+                    .memory_context
+                    .get(key)
+                    .is_some_and(|context| context.state == "revoked")
+                {
                     return Err("Memory revocation readback did not match".into());
                 }
-                Ok(json!({"status":"revoked","key":key,"project":project,"operation_verified":true}))
+                Ok(
+                    json!({"status":"revoked","key":key,"project":project,"operation_verified":true}),
+                )
             }
             "retrieve" | "search" | "list" => {
                 let query = match action {

@@ -24,12 +24,11 @@ use futures::stream::{self, Stream, StreamExt};
 use serde::Deserialize;
 use serde_json::json;
 
+use crate::AppState;
 use crate::models::task::TaskStatus;
 use crate::services::agent::{
-    self, types::SyncConfigPayload, AgentKind, AgentMessage, ExecOptions,
+    self, AgentKind, AgentMessage, ExecOptions, types::SyncConfigPayload,
 };
-use crate::AppState;
-
 
 pub mod config;
 pub mod diff;
@@ -38,7 +37,6 @@ pub mod models;
 pub mod run;
 pub mod skills;
 
-pub(crate) use run::stream_events;
 use config::{
     install_agent_endpoint, install_missing_agents, list_agents, preview_agent_config,
     sync_agent_config,
@@ -47,6 +45,7 @@ use diff::{apply_task_changes, get_task_diff, review_task_changes, verify_task_c
 use interact::interact_with_task;
 use models::list_agent_models;
 use run::run_agent;
+pub(crate) use run::stream_events;
 use skills::{
     install_agent_skill, list_agent_mcps, list_agent_skills, uninstall_agent_skill,
     update_agent_skill,
@@ -66,8 +65,6 @@ pub fn router() -> Router<Arc<AppState>> {
             post(crate::routes::settings::reset_persona),
         )
         .route("/api/agents/run", post(run_agent))
-
-
         .route("/api/agents/tasks/{task_id}/events", get(stream_events))
         .route(
             "/api/agents/tasks/{task_id}/events/list",
@@ -111,7 +108,10 @@ pub fn router() -> Router<Arc<AppState>> {
         .route("/api/agents/{kind}/mcps", get(list_agent_mcps))
         .route("/api/agents/{kind}/models", get(list_agent_models))
         .route("/api/agents/install_missing", post(install_missing_agents))
-        .route("/api/agents/settings", get(settings_api::get_settings).post(settings_api::update_settings))
+        .route(
+            "/api/agents/settings",
+            get(settings_api::get_settings).post(settings_api::update_settings),
+        )
         .route("/api/agents/{kind}/install", post(install_agent_endpoint))
         // 图片附件经 data URL 内联上传：单张 6MB、至多 6 张，base64 膨胀 1.37x
         // 后接近 48MB。axum 默认 2MB body limit 会把任何真实截图直接打成
@@ -120,6 +120,5 @@ pub fn router() -> Router<Arc<AppState>> {
         // 注意：Router::layer 只作用于调用时已注册的路由，必须放在所有 route 之后。
         .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024))
 }
-
 
 pub mod settings_api;

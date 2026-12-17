@@ -1,13 +1,15 @@
 //! 蜂群智能协同系统 (Swarm Intelligence & Multi-Agent Orchestrator)
 //! 实现多智能体拓扑编排、角色分工与共识仲裁协议，对齐 RuFlo 蜂群核心架构。
 
+use crate::domains::swarm_intelligence::message_bus::{LocalQueueBus, SwarmMessageBus};
+use crate::domains::swarm_intelligence::swarm_channel::{ChannelMessageType, SwarmChannel};
+use crate::domains::swarm_intelligence::swarm_heartbeat::{
+    HeartbeatPulseResult, NodeHeartbeat, SwarmHeartbeatMonitor,
+};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
-use crate::domains::swarm_intelligence::message_bus::{LocalQueueBus, SwarmMessageBus};
-use crate::domains::swarm_intelligence::swarm_channel::{ChannelMessageType, SwarmChannel};
-use crate::domains::swarm_intelligence::swarm_heartbeat::{HeartbeatPulseResult, NodeHeartbeat, SwarmHeartbeatMonitor};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -95,7 +97,9 @@ impl SwarmManager {
             start_time: Utc::now(),
             channel: SwarmChannel::default(),
             heartbeat_monitor: SwarmHeartbeatMonitor::default(),
-            message_bus: Arc::new(crate::domains::swarm_intelligence::cloud_message_bus::CloudHybridBus::from_env()),
+            message_bus: Arc::new(
+                crate::domains::swarm_intelligence::cloud_message_bus::CloudHybridBus::from_env(),
+            ),
         };
 
         // 预设默认蜂群核心角色节点 (Leader, Coder, Reviewer, Tester)
@@ -104,7 +108,11 @@ impl SwarmManager {
             name: "Commander Prime".to_string(),
             role: SwarmRole::Leader,
             status: "idle".to_string(),
-            capabilities: vec!["planning".into(), "orchestration".into(), "consensus".into()],
+            capabilities: vec![
+                "planning".into(),
+                "orchestration".into(),
+                "consensus".into(),
+            ],
             load: 0.0,
             last_active: Utc::now(),
             model_override: None,
@@ -124,7 +132,11 @@ impl SwarmManager {
             name: "Audit Sentinel".to_string(),
             role: SwarmRole::Reviewer,
             status: "idle".to_string(),
-            capabilities: vec!["code_review".into(), "impact_radar".into(), "security".into()],
+            capabilities: vec![
+                "code_review".into(),
+                "impact_radar".into(),
+                "security".into(),
+            ],
             load: 0.0,
             last_active: Utc::now(),
             model_override: None,
@@ -134,7 +146,11 @@ impl SwarmManager {
             name: "Verifier Drone".to_string(),
             role: SwarmRole::Tester,
             status: "idle".to_string(),
-            capabilities: vec!["verify_task".into(), "test_runner".into(), "benchmark".into()],
+            capabilities: vec![
+                "verify_task".into(),
+                "test_runner".into(),
+                "benchmark".into(),
+            ],
             load: 0.0,
             last_active: Utc::now(),
             model_override: None,
@@ -164,9 +180,22 @@ impl SwarmManager {
     pub fn adapt_topology_and_elect_lead(
         &mut self,
         prompt: &str,
-    ) -> Result<(crate::domains::swarm_intelligence::swarm_topology::TaskTopologyProfile, crate::domains::swarm_intelligence::swarm_topology::ElectionReceipt), String> {
-        let profile = crate::domains::swarm_intelligence::swarm_topology::SwarmTopologyEngine::profile_task(prompt);
-        let election = crate::domains::swarm_intelligence::swarm_topology::SwarmTopologyEngine::elect_lead(&self.nodes, &profile)?;
+    ) -> Result<
+        (
+            crate::domains::swarm_intelligence::swarm_topology::TaskTopologyProfile,
+            crate::domains::swarm_intelligence::swarm_topology::ElectionReceipt,
+        ),
+        String,
+    > {
+        let profile =
+            crate::domains::swarm_intelligence::swarm_topology::SwarmTopologyEngine::profile_task(
+                prompt,
+            );
+        let election =
+            crate::domains::swarm_intelligence::swarm_topology::SwarmTopologyEngine::elect_lead(
+                &self.nodes,
+                &profile,
+            )?;
 
         // 自重构拓扑
         self.topology = profile.recommended_topology.clone();
@@ -183,7 +212,10 @@ impl SwarmManager {
         // 向全蜂群信道广播自重构通知
         let notice = format!(
             "蜂群拓扑已自适应重构为 [{:?}]，领袖选举由 '{}' ({}) 担任指挥官！选举理由: {}",
-            self.topology, election.elected_lead_name, election.elected_lead_id, election.election_reason
+            self.topology,
+            election.elected_lead_name,
+            election.elected_lead_id,
+            election.election_reason
         );
         self.post_channel_message(
             "SwarmManager",
@@ -218,8 +250,16 @@ impl SwarmManager {
         id
     }
 
-    pub fn cast_vote(&mut self, proposal_id: &str, node_id: &str, option: &str) -> Result<ConsensusStatus, String> {
-        let prop = self.proposals.get_mut(proposal_id).ok_or("Proposal not found")?;
+    pub fn cast_vote(
+        &mut self,
+        proposal_id: &str,
+        node_id: &str,
+        option: &str,
+    ) -> Result<ConsensusStatus, String> {
+        let prop = self
+            .proposals
+            .get_mut(proposal_id)
+            .ok_or("Proposal not found")?;
         if !prop.options.contains(&option.to_string()) {
             return Err("Invalid option".into());
         }
@@ -246,7 +286,13 @@ impl SwarmManager {
     }
 
     /// 子智能体向蜂群中枢上报心跳
-    pub fn report_node_heartbeat(&mut self, node_id: &str, status: &str, current_task: Option<String>, progress: f32) {
+    pub fn report_node_heartbeat(
+        &mut self,
+        node_id: &str,
+        status: &str,
+        current_task: Option<String>,
+        progress: f32,
+    ) {
         if let Some(node) = self.nodes.get_mut(node_id) {
             node.status = status.to_string();
             node.last_active = Utc::now();
@@ -283,7 +329,9 @@ impl SwarmManager {
             ChannelMessageType::Hypothesis => "swarm.hypothesis",
             ChannelMessageType::SystemNotice => "swarm.notice",
         };
-        let id = self.channel.post_message(sender, target, msg_type, summary, payload, is_urgent);
+        let id = self
+            .channel
+            .post_message(sender, target, msg_type, summary, payload, is_urgent);
         if let Ok(handle) = tokio::runtime::Handle::try_current() {
             if let Some(msg) = self.channel.recent_messages(1).into_iter().next() {
                 let bus = self.message_bus.clone();
@@ -312,7 +360,11 @@ impl SwarmManager {
     }
 
     pub fn status_report(&self) -> SwarmStatusReport {
-        let active = self.nodes.values().filter(|n| n.status != "offline").count();
+        let active = self
+            .nodes
+            .values()
+            .filter(|n| n.status != "offline")
+            .count();
         let uptime = (Utc::now() - self.start_time).num_seconds().max(0) as u64;
         SwarmStatusReport {
             active_nodes: active,
@@ -372,7 +424,11 @@ mod tests {
         assert_eq!(mgr.topology, SwarmTopology::Hierarchical);
         assert!(!election.elected_lead_id.is_empty());
 
-        let current_leader = mgr.nodes.values().find(|n| n.role == SwarmRole::Leader).unwrap();
+        let current_leader = mgr
+            .nodes
+            .values()
+            .find(|n| n.role == SwarmRole::Leader)
+            .unwrap();
         assert_eq!(current_leader.id, election.elected_lead_id);
     }
 }

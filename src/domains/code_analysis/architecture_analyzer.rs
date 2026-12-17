@@ -61,13 +61,28 @@ impl ArchitectureAnalyzer {
         }
 
         let layer_order = [
-            ("API", "接入与接口层 (Controllers, Routes, Endpoints, Interfaces)"),
+            (
+                "API",
+                "接入与接口层 (Controllers, Routes, Endpoints, Interfaces)",
+            ),
             ("Service", "应用与业务逻辑层 (Services, UseCases, Handlers)"),
-            ("Domain", "领域与核心模型层 (Domain, Models, Entities, Core)"),
-            ("Data", "数据持久化与仓储层 (Repositories, DAO, Mappers, Store)"),
-            ("Infrastructure", "基础设施与配置层 (Config, Adapters, Infrastructure)"),
+            (
+                "Domain",
+                "领域与核心模型层 (Domain, Models, Entities, Core)",
+            ),
+            (
+                "Data",
+                "数据持久化与仓储层 (Repositories, DAO, Mappers, Store)",
+            ),
+            (
+                "Infrastructure",
+                "基础设施与配置层 (Config, Adapters, Infrastructure)",
+            ),
             ("UI", "用户界面与前端呈现层 (UI, Views, Components, Pages)"),
-            ("Utility", "通用与工具支持层 (Utils, Helpers, Common, Shared)"),
+            (
+                "Utility",
+                "通用与工具支持层 (Utils, Helpers, Common, Shared)",
+            ),
             ("Other", "未分类/其他辅助模块"),
         ];
 
@@ -97,39 +112,74 @@ impl ArchitectureAnalyzer {
     }
 
     fn classify_file_layer(path: &str) -> &'static str {
-        if path.contains("/api/") || path.contains("/controllers/") || path.contains("/controller/")
-            || path.contains("/routes/") || path.contains("/route/") || path.contains("/endpoints/")
-            || path.contains("/endpoint/") || path.contains("/interfaces/") || path.contains("/graphql/")
+        if path.contains("/api/")
+            || path.contains("/controllers/")
+            || path.contains("/controller/")
+            || path.contains("/routes/")
+            || path.contains("/route/")
+            || path.contains("/endpoints/")
+            || path.contains("/endpoint/")
+            || path.contains("/interfaces/")
+            || path.contains("/graphql/")
             || path.contains("/grpc/")
         {
             "API"
-        } else if path.contains("/services/") || path.contains("/service/") || path.contains("/application/")
-            || path.contains("/app/") || path.contains("/usecases/") || path.contains("/usecase/")
-            || path.contains("/handlers/") || path.contains("/handler/")
+        } else if path.contains("/services/")
+            || path.contains("/service/")
+            || path.contains("/application/")
+            || path.contains("/app/")
+            || path.contains("/usecases/")
+            || path.contains("/usecase/")
+            || path.contains("/handlers/")
+            || path.contains("/handler/")
         {
             "Service"
-        } else if path.contains("/domain/") || path.contains("/models/") || path.contains("/model/")
-            || path.contains("/entities/") || path.contains("/entity/") || path.contains("/core/")
+        } else if path.contains("/domain/")
+            || path.contains("/models/")
+            || path.contains("/model/")
+            || path.contains("/entities/")
+            || path.contains("/entity/")
+            || path.contains("/core/")
         {
             "Domain"
-        } else if path.contains("/dao/") || path.contains("/repositories/") || path.contains("/repository/")
-            || path.contains("/repo/") || path.contains("/mappers/") || path.contains("/mapper/")
-            || path.contains("/database/") || path.contains("/db/") || path.contains("/store/")
+        } else if path.contains("/dao/")
+            || path.contains("/repositories/")
+            || path.contains("/repository/")
+            || path.contains("/repo/")
+            || path.contains("/mappers/")
+            || path.contains("/mapper/")
+            || path.contains("/database/")
+            || path.contains("/db/")
+            || path.contains("/store/")
             || path.contains("/persistence/")
         {
             "Data"
-        } else if path.contains("/ui/") || path.contains("/views/") || path.contains("/view/")
-            || path.contains("/components/") || path.contains("/component/") || path.contains("/web/")
-            || path.contains("/frontend/") || path.contains("/client/") || path.contains("/pages/")
+        } else if path.contains("/ui/")
+            || path.contains("/views/")
+            || path.contains("/view/")
+            || path.contains("/components/")
+            || path.contains("/component/")
+            || path.contains("/web/")
+            || path.contains("/frontend/")
+            || path.contains("/client/")
+            || path.contains("/pages/")
         {
             "UI"
-        } else if path.contains("/utils/") || path.contains("/util/") || path.contains("/helpers/")
-            || path.contains("/helper/") || path.contains("/common/") || path.contains("/shared/")
+        } else if path.contains("/utils/")
+            || path.contains("/util/")
+            || path.contains("/helpers/")
+            || path.contains("/helper/")
+            || path.contains("/common/")
+            || path.contains("/shared/")
             || path.contains("/tools/")
         {
             "Utility"
-        } else if path.contains("/config/") || path.contains("/infra/") || path.contains("/infrastructure/")
-            || path.contains("/adapter/") || path.contains("/adapters/") || path.contains("/boot/")
+        } else if path.contains("/config/")
+            || path.contains("/infra/")
+            || path.contains("/infrastructure/")
+            || path.contains("/adapter/")
+            || path.contains("/adapters/")
+            || path.contains("/boot/")
         {
             "Infrastructure"
         } else {
@@ -147,11 +197,12 @@ impl ArchitectureAnalyzer {
         }
 
         // 先获取确定性分层报告作为基底
-        let deterministic = Self::detect_layers_deterministic(db_path).unwrap_or(LayerAnalysisReport {
-            layers: vec![],
-            total_files: 0,
-            breakdown: BTreeMap::new(),
-        });
+        let deterministic =
+            Self::detect_layers_deterministic(db_path).unwrap_or(LayerAnalysisReport {
+                layers: vec![],
+                total_files: 0,
+                breakdown: BTreeMap::new(),
+            });
 
         let file_nodes = {
             let conn = Connection::open_with_flags(db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)
@@ -193,7 +244,10 @@ impl ArchitectureAnalyzer {
         } else {
             // 离线/零 LLM 模式下返回确定性分层格式化 Markdown
             let mut report = String::from("# 架构分层分析报告 (确定性规则引擎)\n\n");
-            report.push_str(&format!("共分析 {} 个文件，各层级分布如下：\n\n", deterministic.total_files));
+            report.push_str(&format!(
+                "共分析 {} 个文件，各层级分布如下：\n\n",
+                deterministic.total_files
+            ));
             for layer in deterministic.layers {
                 report.push_str(&format!("### {} ({})\n", layer.name, layer.file_count));
                 report.push_str(&format!("{}\n\n", layer.description));
@@ -239,7 +293,8 @@ mod tests {
         .unwrap();
         drop(conn);
 
-        let report = ArchitectureAnalyzer::detect_layers_deterministic(db_path.to_str().unwrap()).unwrap();
+        let report =
+            ArchitectureAnalyzer::detect_layers_deterministic(db_path.to_str().unwrap()).unwrap();
         assert_eq!(report.total_files, 8);
         assert_eq!(report.breakdown.get("API"), Some(&1));
         assert_eq!(report.breakdown.get("Service"), Some(&1));

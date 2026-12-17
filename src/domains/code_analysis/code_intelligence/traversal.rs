@@ -1,5 +1,5 @@
-use super::types::{DeadCodeSymbol, GraphSchema, TraceHop, TracePathResult};
 use super::CodeIntelligenceRuntime;
+use super::types::{DeadCodeSymbol, GraphSchema, TraceHop, TracePathResult};
 
 impl CodeIntelligenceRuntime {
     /// 路径追踪 (Trace Path)：沿 CALLS/IMPORTS/HTTP_CALLS 多跳追踪调用链与跨服务依赖
@@ -53,8 +53,10 @@ impl CodeIntelligenceRuntime {
             // inbound: 逆向查询谁调用了 current (target_id in current)
             // outbound: 正向查询 current 调用了谁 (source_id in current)
             // both: 包含双向
-            let query_inbound = direction.eq_ignore_ascii_case("inbound") || direction.eq_ignore_ascii_case("both");
-            let query_outbound = direction.eq_ignore_ascii_case("outbound") || direction.eq_ignore_ascii_case("both");
+            let query_inbound =
+                direction.eq_ignore_ascii_case("inbound") || direction.eq_ignore_ascii_case("both");
+            let query_outbound = direction.eq_ignore_ascii_case("outbound")
+                || direction.eq_ignore_ascii_case("both");
 
             if query_outbound {
                 let sql = format!(
@@ -66,8 +68,10 @@ impl CodeIntelligenceRuntime {
                     placeholders
                 );
                 let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
-                let params: Vec<&dyn rusqlite::ToSql> =
-                    current_layer.iter().map(|id| id as &dyn rusqlite::ToSql).collect();
+                let params: Vec<&dyn rusqlite::ToSql> = current_layer
+                    .iter()
+                    .map(|id| id as &dyn rusqlite::ToSql)
+                    .collect();
 
                 let rows = stmt
                     .query_map(rusqlite::params_from_iter(params), |row| {
@@ -108,8 +112,10 @@ impl CodeIntelligenceRuntime {
                     placeholders
                 );
                 let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
-                let params: Vec<&dyn rusqlite::ToSql> =
-                    current_layer.iter().map(|id| id as &dyn rusqlite::ToSql).collect();
+                let params: Vec<&dyn rusqlite::ToSql> = current_layer
+                    .iter()
+                    .map(|id| id as &dyn rusqlite::ToSql)
+                    .collect();
 
                 let rows = stmt
                     .query_map(rusqlite::params_from_iter(params), |row| {
@@ -161,8 +167,10 @@ impl CodeIntelligenceRuntime {
                 placeholders
             );
             let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
-            let params: Vec<&dyn rusqlite::ToSql> =
-                reachable_ids.iter().map(|id| id as &dyn rusqlite::ToSql).collect();
+            let params: Vec<&dyn rusqlite::ToSql> = reachable_ids
+                .iter()
+                .map(|id| id as &dyn rusqlite::ToSql)
+                .collect();
             reachable_nodes = stmt
                 .query_map(rusqlite::params_from_iter(params), Self::map_node_row)
                 .map_err(|e| e.to_string())?

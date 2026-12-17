@@ -3,9 +3,9 @@ use crate::services::brain::session_checkpoint_store::SessionCheckpointStore;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{
+    Json, Router,
     extract::{Path, Query, State},
     routing::{delete, get, post},
-    Json, Router,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -26,16 +26,37 @@ pub fn router() -> Router<Arc<AppState>> {
         )
         .route("/api/tasks/{task_id}/cancel", post(cancel_task))
         .route("/api/tasks/{task_id}/traces", get(get_task_traces))
-        .route("/api/tasks/{task_id}/traces/{turn}", get(get_task_trace_turn))
+        .route(
+            "/api/tasks/{task_id}/traces/{turn}",
+            get(get_task_trace_turn),
+        )
         // 智能体断点快照与端点续跑 (Session Checkpoints & Resume)
         .route("/api/agent/sessions", get(list_agent_sessions))
-        .route("/api/agent/sessions/last-interrupted", get(get_last_interrupted_session))
+        .route(
+            "/api/agent/sessions/last-interrupted",
+            get(get_last_interrupted_session),
+        )
         .route("/api/agent/sessions/{session_id}", get(get_agent_session))
-        .route("/api/agent/sessions/{session_id}/traces", get(get_session_traces))
-        .route("/api/agent/sessions/{session_id}/traces/{turn}", get(get_session_trace_turn))
-        .route("/api/agent/sessions/{session_id}/resume", post(resume_agent_session))
-        .route("/api/agent/sessions/{session_id}/complete", post(complete_agent_session))
-        .route("/api/agent/sessions/{session_id}", delete(delete_agent_session))
+        .route(
+            "/api/agent/sessions/{session_id}/traces",
+            get(get_session_traces),
+        )
+        .route(
+            "/api/agent/sessions/{session_id}/traces/{turn}",
+            get(get_session_trace_turn),
+        )
+        .route(
+            "/api/agent/sessions/{session_id}/resume",
+            post(resume_agent_session),
+        )
+        .route(
+            "/api/agent/sessions/{session_id}/complete",
+            post(complete_agent_session),
+        )
+        .route(
+            "/api/agent/sessions/{session_id}",
+            delete(delete_agent_session),
+        )
 }
 
 #[derive(Debug, Deserialize)]
@@ -85,22 +106,14 @@ async fn get_agent_session(Path(session_id): Path<String>) -> Response {
 async fn resume_agent_session(Path(session_id): Path<String>) -> Response {
     match SessionCheckpointStore::resume_checkpoint(&session_id) {
         Ok(session) => Json(json!({ "resumed": true, "session": session })).into_response(),
-        Err(e) => (
-            StatusCode::BAD_REQUEST,
-            Json(json!({ "error": e })),
-        )
-            .into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
     }
 }
 
 async fn complete_agent_session(Path(session_id): Path<String>) -> Response {
     match SessionCheckpointStore::mark_completed(&session_id) {
         Ok(()) => Json(json!({ "completed": true, "sessionId": session_id })).into_response(),
-        Err(e) => (
-            StatusCode::BAD_REQUEST,
-            Json(json!({ "error": e })),
-        )
-            .into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
     }
 }
 
@@ -191,7 +204,6 @@ pub(crate) async fn get_task_events_list(
     Json(json!({ "taskId": task_id, "events": msgs })).into_response()
 }
 
-
 // ==========================================
 // 白盒化决策链路追踪接口 (Trace Tree & Raw Snapshot)
 // ==========================================
@@ -212,14 +224,33 @@ async fn get_session_traces(Path(session_id): Path<String>) -> Response {
                 if let Ok(content) = std::fs::read_to_string(&path) {
                     if let Ok(val) = serde_json::from_str::<serde_json::Value>(&content) {
                         let turn = val.get("turn").and_then(|v| v.as_u64()).unwrap_or(0);
-                        let brain_tier = val.get("brain_tier").and_then(|v| v.as_str()).unwrap_or("Unknown");
+                        let brain_tier = val
+                            .get("brain_tier")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("Unknown");
                         let timestamp = val.get("timestamp").and_then(|v| v.as_str()).unwrap_or("");
                         let usage = val.get("usage");
-                        let prompt_tokens = usage.and_then(|u| u.get("prompt_tokens")).and_then(|v| v.as_u64()).unwrap_or(0);
-                        let completion_tokens = usage.and_then(|u| u.get("completion_tokens")).and_then(|v| v.as_u64()).unwrap_or(0);
-                        let total_tokens = usage.and_then(|u| u.get("total_tokens")).and_then(|v| v.as_u64()).unwrap_or(0);
-                        let duration_ms = usage.and_then(|u| u.get("duration_ms")).and_then(|v| v.as_u64()).unwrap_or(0);
-                        let tools_count = val.get("tools_schema").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
+                        let prompt_tokens = usage
+                            .and_then(|u| u.get("prompt_tokens"))
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0);
+                        let completion_tokens = usage
+                            .and_then(|u| u.get("completion_tokens"))
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0);
+                        let total_tokens = usage
+                            .and_then(|u| u.get("total_tokens"))
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0);
+                        let duration_ms = usage
+                            .and_then(|u| u.get("duration_ms"))
+                            .and_then(|v| v.as_u64())
+                            .unwrap_or(0);
+                        let tools_count = val
+                            .get("tools_schema")
+                            .and_then(|v| v.as_array())
+                            .map(|a| a.len())
+                            .unwrap_or(0);
                         let has_response = val.get("response").is_some();
 
                         traces.push(json!({
@@ -253,7 +284,9 @@ async fn get_session_trace_turn(Path((session_id, turn)): Path<(String, usize)>)
     if !snapshot_path.exists() {
         return (
             StatusCode::NOT_FOUND,
-            Json(json!({ "error": format!("Trace turn {turn} not found for session {session_id}") })),
+            Json(
+                json!({ "error": format!("Trace turn {turn} not found for session {session_id}") }),
+            ),
         )
             .into_response();
     }
@@ -290,10 +323,14 @@ async fn get_task_traces(
     // 2. 从任务事件中提取关联的 session_id
     let events = state.task_manager.get_events(&task_id);
     let session_id = events.iter().find_map(|(_, msg)| match msg {
-        crate::services::agent::AgentMessage::TraceSnapshot { session_id, .. } if !session_id.is_empty() => {
+        crate::services::agent::AgentMessage::TraceSnapshot { session_id, .. }
+            if !session_id.is_empty() =>
+        {
             Some(session_id.clone())
         }
-        crate::services::agent::AgentMessage::Status { session_id, .. } if !session_id.is_empty() => {
+        crate::services::agent::AgentMessage::Status { session_id, .. }
+            if !session_id.is_empty() =>
+        {
             Some(session_id.clone())
         }
         _ => None,
@@ -347,10 +384,14 @@ async fn get_task_trace_turn(
 
     let events = state.task_manager.get_events(&task_id);
     let session_id = events.iter().find_map(|(_, msg)| match msg {
-        crate::services::agent::AgentMessage::TraceSnapshot { session_id, .. } if !session_id.is_empty() => {
+        crate::services::agent::AgentMessage::TraceSnapshot { session_id, .. }
+            if !session_id.is_empty() =>
+        {
             Some(session_id.clone())
         }
-        crate::services::agent::AgentMessage::Status { session_id, .. } if !session_id.is_empty() => {
+        crate::services::agent::AgentMessage::Status { session_id, .. }
+            if !session_id.is_empty() =>
+        {
             Some(session_id.clone())
         }
         _ => None,

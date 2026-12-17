@@ -1,12 +1,21 @@
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 
 fn tool_deadline_seconds(name: &str, args: &Value) -> u64 {
-    if name == "verify_delivery" { return 180; }
+    if name == "verify_delivery" {
+        return 180;
+    }
     if name == "ask_user" {
-        use crate::services::brain::interaction_runtime::{DEFAULT_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS};
-        let requested=args.get("TimeoutSeconds").and_then(Value::as_u64).unwrap_or(DEFAULT_TIMEOUT_SECONDS);
-        if (1..=MAX_TIMEOUT_SECONDS).contains(&requested) { return requested+5; }
+        use crate::services::brain::interaction_runtime::{
+            DEFAULT_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS,
+        };
+        let requested = args
+            .get("TimeoutSeconds")
+            .and_then(Value::as_u64)
+            .unwrap_or(DEFAULT_TIMEOUT_SECONDS);
+        if (1..=MAX_TIMEOUT_SECONDS).contains(&requested) {
+            return requested + 5;
+        }
         // The interaction runtime rejects invalid budgets before waiting.
     }
     60
@@ -17,32 +26,49 @@ mod interaction_deadline_tests {
     use super::*;
     #[test]
     fn user_wait_is_not_cut_off_by_the_ordinary_tool_deadline() {
-        assert_eq!(tool_deadline_seconds("ask_user",&json!({})),305);
-        assert_eq!(tool_deadline_seconds("ask_user",&json!({"TimeoutSeconds":120})),125);
-        assert_eq!(tool_deadline_seconds("ask_user",&json!({"TimeoutSeconds":1800})),1805);
+        assert_eq!(tool_deadline_seconds("ask_user", &json!({})), 305);
+        assert_eq!(
+            tool_deadline_seconds("ask_user", &json!({"TimeoutSeconds":120})),
+            125
+        );
+        assert_eq!(
+            tool_deadline_seconds("ask_user", &json!({"TimeoutSeconds":1800})),
+            1805
+        );
     }
     #[test]
     fn invalid_wait_budgets_do_not_extend_the_tool_guard() {
-        for n in [0,1801,u64::MAX] {assert_eq!(tool_deadline_seconds("ask_user",&json!({"TimeoutSeconds":n})),60);}
+        for n in [0, 1801, u64::MAX] {
+            assert_eq!(
+                tool_deadline_seconds("ask_user", &json!({"TimeoutSeconds":n})),
+                60
+            );
+        }
     }
     #[test]
     fn other_tool_deadlines_are_unchanged() {
-        assert_eq!(tool_deadline_seconds("verify_delivery",&json!({})),180);
-        assert_eq!(tool_deadline_seconds("run_command",&json!({"TimeoutSeconds":1800})),60);
+        assert_eq!(tool_deadline_seconds("verify_delivery", &json!({})), 180);
+        assert_eq!(
+            tool_deadline_seconds("run_command", &json!({"TimeoutSeconds":1800})),
+            60
+        );
     }
 }
 
-
 // --- Fix 3: Tool Execution Timeout Guard ---
-fn execute_with_timeout(gateway: std::sync::Arc<crate::services::brain::tool_execution_gateway::ToolExecutionGateway>, req: crate::services::brain::tool_execution_gateway::ToolExecutionRequest, timeout_secs: u64) -> crate::services::brain::tool_execution_gateway::ToolExecutionReceipt {
+fn execute_with_timeout(
+    gateway: std::sync::Arc<crate::services::brain::tool_execution_gateway::ToolExecutionGateway>,
+    req: crate::services::brain::tool_execution_gateway::ToolExecutionRequest,
+    timeout_secs: u64,
+) -> crate::services::brain::tool_execution_gateway::ToolExecutionReceipt {
     let call_id = req.call_id.clone();
     let name = req.name.clone();
     let (tx, rx) = std::sync::mpsc::channel();
-    
+
     std::thread::spawn(move || {
         let _ = tx.send(gateway.execute(req));
     });
-    
+
     match rx.recv_timeout(std::time::Duration::from_secs(timeout_secs)) {
         Ok(res) => res,
         Err(_) => crate::services::brain::tool_execution_gateway::ToolExecutionReceipt {
@@ -50,28 +76,31 @@ fn execute_with_timeout(gateway: std::sync::Arc<crate::services::brain::tool_exe
             name,
             status: crate::services::brain::tool_execution_gateway::ToolExecutionStatus::Failed,
             duration_ms: timeout_secs * 1000,
-            result: serde_json::json!(format!("Tool execution strictly timed out after {} seconds. Aborted.", timeout_secs)),
+            result: serde_json::json!(format!(
+                "Tool execution strictly timed out after {} seconds. Aborted.",
+                timeout_secs
+            )),
             original_result_chars: 0,
             truncated: false,
             stored_result_reference: None,
             risk: crate::services::brain::tool_policy::ToolRisk::ProcessControl,
             verification: false,
-        }
+        },
     }
 }
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use crate::services::brain::cognitive_runtime::{CognitiveRuntime, CompletionDecision};
-use crate::domains::version_control::regression_guard::{AuditVerdict, RegressionRollbackGuard};
 use crate::domains::agent_cognitive::circuit_breaker::CircuitBreakerGuard;
+use crate::domains::model_gateway::model_attempt_router::ModelAttemptRouter;
+use crate::domains::version_control::regression_guard::{AuditVerdict, RegressionRollbackGuard};
+use crate::services::brain::cognitive_runtime::{CognitiveRuntime, CompletionDecision};
 use crate::services::brain::compaction_runtime::{CompactionOutcome, CompactionRuntime};
 use crate::services::brain::context::Context;
 use crate::services::brain::events::{EventBus, RunOutcome, SessionEvent, SessionStatus};
 use crate::services::brain::evolution_memory::EvolutionMemory;
 use crate::services::brain::interaction_runtime::InteractionRuntime;
-use crate::domains::model_gateway::model_attempt_router::ModelAttemptRouter;
 use crate::services::brain::run_prelude::RunPreludeRuntime;
 use crate::services::brain::session_ledger::SessionLedger;
 use crate::services::brain::session_lifecycle::SessionLifecycle;
@@ -79,10 +108,14 @@ use crate::services::brain::steering_queue::{SteeringQueue, SteeringSource};
 use crate::services::brain::terminal_receipt::{finish_run, repair_incomplete_runs, start_run};
 
 fn current_run_draft(events: &[SessionEvent]) -> Option<String> {
-    events.iter().rev()
+    events
+        .iter()
+        .rev()
         .take_while(|event| !matches!(event, SessionEvent::UserInput(_)))
         .find_map(|event| match event {
-            SessionEvent::ModelThought(text) if text.trim().chars().count() > 50 => Some(text.clone()),
+            SessionEvent::ModelThought(text) if text.trim().chars().count() > 50 => {
+                Some(text.clone())
+            }
             _ => None,
         })
 }
@@ -120,17 +153,25 @@ impl PendingDraftGate {
 #[cfg(test)]
 mod completion_candidate_tests {
     use super::*;
-    use crate::services::brain::cognitive_runtime::{CognitiveRuntime, CompletionDecision, ReasoningMode};
+    use crate::services::brain::cognitive_runtime::{
+        CognitiveRuntime, CompletionDecision, ReasoningMode,
+    };
     use crate::services::brain::task_progress::{ProgressUpdate, StepCompletionItem};
     use crate::services::brain::task_understanding::TaskContract;
-    use crate::services::brain::tool_execution_gateway::{ToolExecutionReceipt, ToolExecutionStatus};
+    use crate::services::brain::tool_execution_gateway::{
+        ToolExecutionReceipt, ToolExecutionStatus,
+    };
     use crate::services::brain::tool_policy::ToolRisk;
 
     #[test]
     fn checklist_fallback_never_returns_a_previous_run_answer() {
         let old = "old task answer ".repeat(8);
         let current = "current task draft ".repeat(8);
-        let mut events = vec![SessionEvent::UserInput("old task".into()), SessionEvent::ModelThought(old), SessionEvent::UserInput("new task".into())];
+        let mut events = vec![
+            SessionEvent::UserInput("old task".into()),
+            SessionEvent::ModelThought(old),
+            SessionEvent::UserInput("new task".into()),
+        ];
         assert_eq!(current_run_draft(&events), None);
         events.push(SessionEvent::ModelThought(current.clone()));
         assert_eq!(current_run_draft(&events), Some(current));
@@ -138,8 +179,10 @@ mod completion_candidate_tests {
 
     #[test]
     fn pending_draft_is_released_through_completion_gate_after_pure_progress_binding() {
-        let mut runtime =
-            CognitiveRuntime::with_mode("只做调查：检查 calc.cjs 实现并总结问题", ReasoningMode::Adaptive);
+        let mut runtime = CognitiveRuntime::with_mode(
+            "只做调查：检查 calc.cjs 实现并总结问题",
+            ReasoningMode::Adaptive,
+        );
         let contract = TaskContract::from_value(json!({
             "interpretation": "Inspect calc.cjs",
             "success_criteria": ["Report findings"],
@@ -161,11 +204,15 @@ mod completion_candidate_tests {
             risk: ToolRisk::ReadOnly,
             verification: false,
         });
-        let draft = "已完成 calc.cjs 只读调查，定位到 shippingFee 边界判断问题并给出源码行号与依据。";
+        let draft =
+            "已完成 calc.cjs 只读调查，定位到 shippingFee 边界判断问题并给出源码行号与依据。";
         let mut gate = PendingDraftGate::default();
         let binding_only = runtime.is_progress_binding_only_gap(draft);
         assert!(binding_only);
-        assert!(matches!(runtime.review_completion(draft), CompletionDecision::Revise { .. }));
+        assert!(matches!(
+            runtime.review_completion(draft),
+            CompletionDecision::Revise { .. }
+        ));
         gate.capture_if_binding_only(binding_only, draft);
 
         // Pure batch_update closes the gap; draft re-enters canonical completion gate and passes.
@@ -184,7 +231,10 @@ mod completion_candidate_tests {
         gate.observe_tool_turn(true, true);
         let reused = gate.take_if_ready(runtime.has_no_completion_gap()).unwrap();
         assert_eq!(reused, draft);
-        assert_eq!(runtime.review_completion(&reused), CompletionDecision::Accept);
+        assert_eq!(
+            runtime.review_completion(&reused),
+            CompletionDecision::Accept
+        );
     }
 
     #[test]
@@ -193,29 +243,43 @@ mod completion_candidate_tests {
         let mut gate = PendingDraftGate::default();
         gate.capture_if_binding_only(true, draft);
         gate.observe_tool_turn(false, true);
-        assert!(gate.take_if_ready(true).is_none(), "non-progress tool must invalidate draft");
+        assert!(
+            gate.take_if_ready(true).is_none(),
+            "non-progress tool must invalidate draft"
+        );
 
         gate.capture_if_binding_only(true, draft);
         gate.observe_tool_turn(true, false);
-        assert!(gate.take_if_ready(true).is_none(), "failed progress update must invalidate draft");
+        assert!(
+            gate.take_if_ready(true).is_none(),
+            "failed progress update must invalidate draft"
+        );
 
         gate.capture_if_binding_only(true, draft);
         gate.invalidate();
-        assert!(gate.take_if_ready(true).is_none(), "steering/rollback must invalidate draft");
+        assert!(
+            gate.take_if_ready(true).is_none(),
+            "steering/rollback must invalidate draft"
+        );
 
         gate.capture_if_binding_only(false, draft);
-        assert!(gate.take_if_ready(true).is_none(), "substantive rejection must never capture draft");
+        assert!(
+            gate.take_if_ready(true).is_none(),
+            "substantive rejection must never capture draft"
+        );
 
         // Fresh Run instantiates an empty gate, preventing cross-run leakage.
         let mut next_run_gate = PendingDraftGate::default();
         assert!(next_run_gate.take_if_ready(true).is_none());
     }
 }
+pub use super::event_projection::{
+    format_folded_tool_result, project_events_with_micro_compaction, prune_cot_thinking,
+};
+use crate::domains::model_gateway::providers::LlmProvider;
 use crate::services::brain::tool_execution_gateway::{ToolExecutionGateway, ToolExecutionRequest};
 use crate::services::brain::tool_pairing::repair_tool_pairs;
 use crate::services::brain::tools::dynamic_tool::scan_dynamic_tools;
-use crate::domains::model_gateway::providers::LlmProvider;
-pub use super::event_projection::{format_folded_tool_result, prune_cot_thinking, project_events_with_micro_compaction};
 
 /// 工具定义与执行的回调接口
 pub trait ToolExecutor: Send + Sync {
@@ -280,11 +344,12 @@ pub struct AgentLoop {
     pub runtime_config: crate::config::runtime::RuntimeConfig,
     session_ledger: SessionLedger,
     session_lifecycle: SessionLifecycle,
-    tool_gateway: std::sync::Arc<crate::services::brain::tool_execution_gateway::ToolExecutionGateway>,
+    tool_gateway:
+        std::sync::Arc<crate::services::brain::tool_execution_gateway::ToolExecutionGateway>,
     evolution_memory: EvolutionMemory,
-    pending_evolution_report:Option<crate::services::brain::evolution_memory::EvolutionReport>,
-    pending_memory_checkpoint:crate::services::brain::memory_persistence::PendingCheckpoint,
-    run_memory_read_only:bool,
+    pending_evolution_report: Option<crate::services::brain::evolution_memory::EvolutionReport>,
+    pending_memory_checkpoint: crate::services::brain::memory_persistence::PendingCheckpoint,
+    run_memory_read_only: bool,
     compaction_runtime: CompactionRuntime,
     model_attempt_router: ModelAttemptRouter,
     run_prelude_runtime: RunPreludeRuntime,
@@ -306,7 +371,11 @@ impl AgentLoop {
     }
 
     /// Bind one Run workspace without changing the cwd of concurrent workers.
-    pub fn with_workspace_model(base_prompt: &str, workspace: PathBuf, model_override: Option<&str>) -> Self {
+    pub fn with_workspace_model(
+        base_prompt: &str,
+        workspace: PathBuf,
+        model_override: Option<&str>,
+    ) -> Self {
         let client = reqwest::Client::new();
 
         let cwd = workspace.to_string_lossy().to_string();
@@ -351,8 +420,16 @@ impl AgentLoop {
                 eprintln!("[Brain B] Failed to persist repaired runs: {}", error);
             }
         }
-        if crate::services::brain::memory_persistence::recover_missing_audits(&mut events,session_ledger.session_id())>0 {
-            if session_ledger.sync(&events).is_err(){eprintln!("[Memory audit] recovery ledger_failed; prior automatic writes were not replayed");}
+        if crate::services::brain::memory_persistence::recover_missing_audits(
+            &mut events,
+            session_ledger.session_id(),
+        ) > 0
+        {
+            if session_ledger.sync(&events).is_err() {
+                eprintln!(
+                    "[Memory audit] recovery ledger_failed; prior automatic writes were not replayed"
+                );
+            }
         }
         let session_lifecycle = SessionLifecycle::from_events(&events);
         if !events.is_empty() {
@@ -366,9 +443,11 @@ impl AgentLoop {
         let event_bus = EventBus::new();
 
         let plugin_registry = crate::services::brain::tools::registry::PluginRegistry::new();
-        plugin_registry.register(Box::new(crate::services::brain::tools::plan_task::PlanTaskTool));
+        plugin_registry.register(Box::new(
+            crate::services::brain::tools::plan_task::PlanTaskTool,
+        ));
         let tool_gateway = Arc::new(ToolExecutionGateway::new(plugin_registry.get_tools_ref()));
-        let evolution_memory = EvolutionMemory::for_project(&config,&config.project_root);
+        let evolution_memory = EvolutionMemory::for_project(&config, &config.project_root);
         let steering_queue = Arc::new(SteeringQueue::default_location());
         let interaction_runtime = Arc::new(InteractionRuntime::default());
         let injected_steering_ids = events
@@ -419,7 +498,9 @@ impl AgentLoop {
             session_lifecycle,
             tool_gateway,
             evolution_memory,
-            pending_evolution_report:None,pending_memory_checkpoint:None,run_memory_read_only:false,
+            pending_evolution_report: None,
+            pending_memory_checkpoint: None,
+            run_memory_read_only: false,
             compaction_runtime: CompactionRuntime::default(),
             model_attempt_router: ModelAttemptRouter::default(),
             run_prelude_runtime,
@@ -427,30 +508,62 @@ impl AgentLoop {
             last_token_usage: None,
             total_prompt_tokens: 0,
             total_completion_tokens: 0,
-            stuck_detector: crate::domains::agent_cognitive::stuck_detector::StuckDetector::new(10, 2),
+            stuck_detector: crate::domains::agent_cognitive::stuck_detector::StuckDetector::new(
+                10, 2,
+            ),
         }
     }
 
     /// 澶氬眰璁板繂鍚堟垚 (Multi-layered Synthesis)
     /// 瀹氭湡鍘嬬缉鏈€杩戠殑浜嬩欢鍘嗗彶锛岀敓鎴愯蹇嗗揩鐓у瓨鍏?SuperMemory锛岄槻姝㈤暱绾夸换鍔′腑鏂墖銆?
-    pub fn automatic_memory_allowed(&self)->bool {
+    pub fn automatic_memory_allowed(&self) -> bool {
         !self.run_memory_read_only
-            && self.tool_gateway.policy_mode()!=crate::services::brain::tool_policy::ToolPolicyMode::ReadOnly
+            && self.tool_gateway.policy_mode()
+                != crate::services::brain::tool_policy::ToolPolicyMode::ReadOnly
             && std::env::var_os("HUB_PARENT_RUN_ID").is_none()
+    }
+
+    pub fn enable_cognitive_process(&mut self) -> Result<(), String> {
+        self.llm_provider = self.llm_provider.clone().with_cognitive_process()?;
+        self.fast_llm_provider = self.fast_llm_provider.clone().with_cognitive_process()?;
+        Ok(())
     }
 
     pub async fn synthesize_memory(&mut self) {
         use crate::services::brain::memory_persistence::PersistenceFailure;
-        if !self.automatic_memory_allowed() || self.events.len()<10{return;}
-        let recent:Vec<Value>=self.events.iter().rev().take(15).map(|e|e.to_llm_message()).collect();
-        let messages=vec![json!({"role":"system","content":"Summarize observed actions and immediate next steps as an unverified run checkpoint. Do not infer completed work."}),json!({"role":"user","content":format!("{:?}",recent)})];
-        self.pending_memory_checkpoint=Some(match self.llm_provider.chat_with_tools(messages,None,None).await {
-            Ok((msg,_))=>match msg.get("content").and_then(Value::as_str) {
-                Some(content) if crate::services::brain::project_memory::reject_sensitive(&content).is_ok()=>Ok(content.chars().take(8000).collect()),
-                Some(_)=>Err(PersistenceFailure::Sensitive),None=>Err(PersistenceFailure::SynthesisFailed),
+        if !self.automatic_memory_allowed() || self.events.len() < 10 {
+            return;
+        }
+        let recent: Vec<Value> = self
+            .events
+            .iter()
+            .rev()
+            .take(15)
+            .map(|e| e.to_llm_message())
+            .collect();
+        let messages = vec![
+            json!({"role":"system","content":"Summarize observed actions and immediate next steps as an unverified run checkpoint. Do not infer completed work."}),
+            json!({"role":"user","content":format!("{:?}",recent)}),
+        ];
+        self.pending_memory_checkpoint = Some(
+            match self
+                .llm_provider
+                .chat_with_tools(messages, None, None)
+                .await
+            {
+                Ok((msg, _)) => match msg.get("content").and_then(Value::as_str) {
+                    Some(content)
+                        if crate::services::brain::project_memory::reject_sensitive(&content)
+                            .is_ok() =>
+                    {
+                        Ok(content.chars().take(8000).collect())
+                    }
+                    Some(_) => Err(PersistenceFailure::Sensitive),
+                    None => Err(PersistenceFailure::SynthesisFailed),
+                },
+                Err(_) => Err(PersistenceFailure::SynthesisFailed),
             },
-            Err(_)=>Err(PersistenceFailure::SynthesisFailed),
-        });
+        );
     }
 
     pub fn push_event(&mut self, evt: SessionEvent) {
@@ -475,9 +588,9 @@ impl AgentLoop {
                         .iter()
                         .rev()
                         .find_map(|e| match e {
-                            SessionEvent::ToolCall {
-                                id: cid, name, ..
-                            } if cid == id => Some(name.clone()),
+                            SessionEvent::ToolCall { id: cid, name, .. } if cid == id => {
+                                Some(name.clone())
+                            }
                             _ => None,
                         })
                         .unwrap_or_else(|| id.clone());
@@ -603,7 +716,9 @@ impl AgentLoop {
         }
     }
 
-    pub fn tool_result_store(&self) -> Arc<std::sync::Mutex<crate::services::brain::tool_result_store::ToolResultStore>> {
+    pub fn tool_result_store(
+        &self,
+    ) -> Arc<std::sync::Mutex<crate::services::brain::tool_result_store::ToolResultStore>> {
         self.tool_gateway.result_store()
     }
 
@@ -633,26 +748,52 @@ impl AgentLoop {
         prompt: &str,
         images: Vec<String>,
     ) -> Result<String, String> {
+        self.enable_cognitive_process()?;
         self.tool_gateway.begin_run();
         self.transition_session(SessionStatus::Running, None)?;
         let run_id = uuid::Uuid::new_v4().to_string();
         start_run(&mut self.events, run_id.clone())?;
         self.save_session();
         let cognition = CognitiveRuntime::begin(prompt);
-        let child_read_only = cognition.task_progress().lock().unwrap_or_else(|e|e.into_inner()).is_read_only_scope();
-        self.run_memory_read_only=child_read_only;self.pending_evolution_report=None;self.pending_memory_checkpoint=None;
-        let subagents = self.ctx.resolve::<crate::services::brain::subagent_runtime::SubagentRuntime>("subagent_runtime");
-        let admission = subagents.as_ref().map(|runtime|
-            runtime.bind_run_with_scope(&run_id, &self.runtime_config.project_root, self.tool_gateway.policy_mode(), child_read_only)
-        ).unwrap_or(Ok(()));
+        let child_read_only = cognition
+            .task_progress()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_read_only_scope();
+        self.run_memory_read_only = child_read_only;
+        self.pending_evolution_report = None;
+        self.pending_memory_checkpoint = None;
+        let subagents = self
+            .ctx
+            .resolve::<crate::services::brain::subagent_runtime::SubagentRuntime>(
+                "subagent_runtime",
+            );
+        let admission = subagents
+            .as_ref()
+            .map(|runtime| {
+                runtime.bind_run_with_scope(
+                    &run_id,
+                    &self.runtime_config.project_root,
+                    self.tool_gateway.policy_mode(),
+                    child_read_only,
+                )
+            })
+            .unwrap_or(Ok(()));
         let mut result = match admission {
             Ok(()) => self.run_active(prompt, images, &run_id, cognition).await,
             Err(error) => Err(error),
         };
         if let Some(runtime) = subagents {
-            if result.is_ok() {if let Some(gap)=runtime.completion_gap(){result=Err(format!("Delegated delivery incomplete: {gap}"));}}
+            if result.is_ok() {
+                if let Some(gap) = runtime.completion_gap() {
+                    result = Err(format!("Delegated delivery incomplete: {gap}"));
+                }
+            }
             if let Err(error) = runtime.close_run().await {
-                result = Err(match result { Ok(_) => error, Err(original) => format!("{original}; {error}") });
+                result = Err(match result {
+                    Ok(_) => error,
+                    Err(original) => format!("{original}; {error}"),
+                });
             }
         }
         match &result {
@@ -664,16 +805,30 @@ impl AgentLoop {
                 Some(error.clone()),
             )?,
         }
-        let audit=crate::services::brain::memory_persistence::finalize(
-            &self.runtime_config,&self.runtime_config.project_root,self.session_ledger.session_id(),&run_id,&self.events,
-            self.pending_evolution_report.as_ref(),crate::services::brain::memory_persistence::MemoryPolicy {
-                read_only_intent:self.run_memory_read_only,
-                read_only_policy:self.tool_gateway.policy_mode()==crate::services::brain::tool_policy::ToolPolicyMode::ReadOnly,
-                delegated:std::env::var_os("HUB_PARENT_RUN_ID").is_some(),
-            },&self.pending_memory_checkpoint);
-        self.events.push(SessionEvent::MemoryPersistenceRecorded{receipt:audit.clone()});
-        let ledger_ok=self.session_ledger.sync(&self.events).is_ok();
-        eprintln!("[Memory audit] ledger_{} {}",if ledger_ok{"confirmed"}else{"failed"},serde_json::to_string(&audit).unwrap_or_default());
+        let audit = crate::services::brain::memory_persistence::finalize(
+            &self.runtime_config,
+            &self.runtime_config.project_root,
+            self.session_ledger.session_id(),
+            &run_id,
+            &self.events,
+            self.pending_evolution_report.as_ref(),
+            crate::services::brain::memory_persistence::MemoryPolicy {
+                read_only_intent: self.run_memory_read_only,
+                read_only_policy: self.tool_gateway.policy_mode()
+                    == crate::services::brain::tool_policy::ToolPolicyMode::ReadOnly,
+                delegated: std::env::var_os("HUB_PARENT_RUN_ID").is_some(),
+            },
+            &self.pending_memory_checkpoint,
+        );
+        self.events.push(SessionEvent::MemoryPersistenceRecorded {
+            receipt: audit.clone(),
+        });
+        let ledger_ok = self.session_ledger.sync(&self.events).is_ok();
+        eprintln!(
+            "[Memory audit] ledger_{} {}",
+            if ledger_ok { "confirmed" } else { "failed" },
+            serde_json::to_string(&audit).unwrap_or_default()
+        );
         let terminal_transition = match &result {
             Ok(_) => self.transition_session(SessionStatus::Completed, None),
             Err(error) => self.transition_session(SessionStatus::Failed, Some(error.clone())),
@@ -690,7 +845,8 @@ impl AgentLoop {
         mut cognition: CognitiveRuntime,
     ) -> Result<String, String> {
         // Clean legacy completed todo file if no tasks remain unfinished
-        let todo_path = PathBuf::from(self.run_prelude_runtime.project_path()).join(".superagent_todo.md");
+        let todo_path =
+            PathBuf::from(self.run_prelude_runtime.project_path()).join(".superagent_todo.md");
         if todo_path.exists() {
             if let Ok(content) = std::fs::read_to_string(&todo_path) {
                 let has_unfinished = content.lines().any(|l| {
@@ -724,29 +880,62 @@ impl AgentLoop {
         let mut rollback_guard = RegressionRollbackGuard::new(
             self.run_prelude_runtime.project_path(),
             &uuid::Uuid::new_v4().to_string()[..8],
-        ).with_default_architectural_rules();
+        )
+        .with_default_architectural_rules();
         if let Err(e) = rollback_guard.capture_baseline() {
             eprintln!("[RegressionGuard] Warning: Failed to capture baseline snapshot: {e}");
         }
         let mut circuit_breaker = CircuitBreakerGuard::default();
         cognition.observe_project_context(run_prelude.project_note_evidence_count());
-        cognition.task_progress().lock().unwrap_or_else(|e| e.into_inner())
-            .configure_delivery(&self.runtime_config.project_root, self.session_ledger.session_id(), run_id)?;
-        self.plugin_registry.register(Box::new(crate::services::brain::delivery_evidence::VerifyDeliveryTool(cognition.task_progress())));
-        self.tool_gateway.bind_delivery_progress(&cognition.task_progress());
-        if let Some(runtime)=self.ctx.resolve::<crate::services::brain::subagent_runtime::SubagentRuntime>("subagent_runtime") {
+        cognition
+            .task_progress()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .configure_delivery(
+                &self.runtime_config.project_root,
+                self.session_ledger.session_id(),
+                run_id,
+            )?;
+        self.plugin_registry.register(Box::new(
+            crate::services::brain::delivery_evidence::VerifyDeliveryTool(
+                cognition.task_progress(),
+            ),
+        ));
+        self.tool_gateway
+            .bind_delivery_progress(&cognition.task_progress());
+        if let Some(runtime) = self
+            .ctx
+            .resolve::<crate::services::brain::subagent_runtime::SubagentRuntime>(
+                "subagent_runtime",
+            )
+        {
             runtime.bind_delivery_progress(&cognition.task_progress());
         }
-        self.plugin_registry.register(Box::new(crate::services::brain::delivery_evidence::PerformDeliveryActionTool(cognition.task_progress())));
-        self.plugin_registry.register(Box::new(crate::services::brain::tools::plan_task::RunBoundPlanTaskTool(cognition.task_progress())));
-        if let Ok(limit) = std::env::var("HUB_AGENT_MAX_MODEL_TURNS").unwrap_or_default().parse::<usize>() {
+        self.plugin_registry.register(Box::new(
+            crate::services::brain::delivery_evidence::PerformDeliveryActionTool(
+                cognition.task_progress(),
+            ),
+        ));
+        self.plugin_registry.register(Box::new(
+            crate::services::brain::tools::plan_task::RunBoundPlanTaskTool(
+                cognition.task_progress(),
+            ),
+        ));
+        if let Ok(limit) = std::env::var("HUB_AGENT_MAX_MODEL_TURNS")
+            .unwrap_or_default()
+            .parse::<usize>()
+        {
             cognition.limit_model_turns(limit);
         }
         self.plugin_registry.register(Box::new(
-            crate::services::brain::tools::revise_task_plan::ReviseTaskPlanTool(cognition.task_progress())
+            crate::services::brain::tools::revise_task_plan::ReviseTaskPlanTool(
+                cognition.task_progress(),
+            ),
         ));
         self.plugin_registry.register(Box::new(
-            crate::services::brain::tools::task_progress::TaskProgressTool(cognition.task_progress())
+            crate::services::brain::tools::task_progress::TaskProgressTool(
+                cognition.task_progress(),
+            ),
         ));
         match self
             .evolution_memory
@@ -802,7 +991,11 @@ impl AgentLoop {
                         compacted_events, before_tokens, after_tokens
                     );
                     self.save_session();
-                    self.run_memory_read_only |= cognition.task_progress().lock().unwrap_or_else(|e|e.into_inner()).is_read_only_scope();
+                    self.run_memory_read_only |= cognition
+                        .task_progress()
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .is_read_only_scope();
                     self.synthesize_memory().await;
                 }
                 CompactionOutcome::Deferred {
@@ -822,9 +1015,10 @@ impl AgentLoop {
                 Ok(guidance) => guidance,
                 Err(error) => {
                     if !rollback_guard.is_rolled_back && !rollback_guard.mutated_files.is_empty() {
-                let _ = rollback_guard.rollback_workspace("智能体异常中断，自动还原工作区以保护代码纯净");
-            }
-            self.record_evolution(&mut cognition, prompt, false);
+                        let _ = rollback_guard
+                            .rollback_workspace("智能体异常中断，自动还原工作区以保护代码纯净");
+                    }
+                    self.record_evolution(&mut cognition, prompt, false);
                     return Err(error);
                 }
             };
@@ -835,7 +1029,8 @@ impl AgentLoop {
             let projected_messages = self.project_llm_messages();
 
             let mut dynamic_guidance = cognitive_guidance.clone();
-            let todo_path = PathBuf::from(self.run_prelude_runtime.project_path()).join(".superagent_todo.md");
+            let todo_path =
+                PathBuf::from(self.run_prelude_runtime.project_path()).join(".superagent_todo.md");
             if let Ok(todo_content) = std::fs::read_to_string(&todo_path) {
                 let trimmed = todo_content.trim();
                 if !trimmed.is_empty() {
@@ -873,12 +1068,19 @@ impl AgentLoop {
             }
 
             // 注入蜂群全局黑板共识 (Hive Collective Blackboard Active Projection)
-            let bb_entries = crate::domains::agent_cognitive::agent_blackboard::AgentBlackboard::global().get_all_history();
+            let bb_entries =
+                crate::domains::agent_cognitive::agent_blackboard::AgentBlackboard::global()
+                    .get_all_history();
             if !bb_entries.is_empty() {
                 let recent_bb: Vec<_> = bb_entries.iter().rev().take(3).collect();
                 dynamic_guidance.push_str("\n\n[HIVE BLACKBOARD COLLECTIVE CONSENSUS]\n");
                 for entry in recent_bb {
-                    dynamic_guidance.push_str(&format!("- [{}] {}: {}\n", entry.publisher, entry.tag, entry.value.trim()));
+                    dynamic_guidance.push_str(&format!(
+                        "- [{}] {}: {}\n",
+                        entry.publisher,
+                        entry.tag,
+                        entry.value.trim()
+                    ));
                 }
             }
 
@@ -895,9 +1097,10 @@ impl AgentLoop {
                 Ok(res) => res,
                 Err(error) => {
                     if !rollback_guard.is_rolled_back && !rollback_guard.mutated_files.is_empty() {
-                let _ = rollback_guard.rollback_workspace("智能体异常中断，自动还原工作区以保护代码纯净");
-            }
-            self.record_evolution(&mut cognition, prompt, false);
+                        let _ = rollback_guard
+                            .rollback_workspace("智能体异常中断，自动还原工作区以保护代码纯净");
+                    }
+                    self.record_evolution(&mut cognition, prompt, false);
                     return Err(error);
                 }
             };
@@ -995,14 +1198,17 @@ impl AgentLoop {
             let reasoning_only = llm_message
                 .get("reasoning_content")
                 .and_then(|v| v.as_str());
-            let thought_content = reasoning_only.or_else(|| {
-                llm_message.get("content").and_then(|v| v.as_str())
-            });
+            let thought_content =
+                reasoning_only.or_else(|| llm_message.get("content").and_then(|v| v.as_str()));
             if let Some(thought) = thought_content {
                 let trimmed = thought.trim();
                 if !trimmed.is_empty() {
-                    eprintln!("\x1b[36;1m[Inner Thinking / 推演沙盘]\x1b[0m\n{}\n", trimmed);
-                    if let Some(reasoning) = reasoning_only.map(str::trim).filter(|s| !s.is_empty()) {
+                    eprintln!(
+                        "\x1b[36;1m[Inner Thinking / 推演沙盘]\x1b[0m\n{}\n",
+                        trimmed
+                    );
+                    if let Some(reasoning) = reasoning_only.map(str::trim).filter(|s| !s.is_empty())
+                    {
                         if self.emit_jsonl {
                             println!(
                                 "{}",
@@ -1012,36 +1218,49 @@ impl AgentLoop {
                             let _ = std::io::stdout().flush();
                         }
                     }
-                    self.events.push(SessionEvent::ModelThought(trimmed.to_string()));
+                    self.events
+                        .push(SessionEvent::ModelThought(trimmed.to_string()));
                     self.save_session();
 
                     // 同步到蜂群意识流中枢 (Hive-Mind Collective Consciousness Stream)
-                    if let Ok(mut consciousness) = crate::domains::swarm_intelligence::GLOBAL_CONSCIOUSNESS.write() {
+                    if let Ok(mut consciousness) =
+                        crate::domains::swarm_intelligence::GLOBAL_CONSCIOUSNESS.write()
+                    {
                         consciousness.record_thought(
                             &self.role,
                             crate::domains::swarm_intelligence::ThoughtType::Reflection,
                             trimmed,
-                            vec!["reasoning".into(), "inner_thinking".into()]
+                            vec!["reasoning".into(), "inner_thinking".into()],
                         );
                     }
                     // 沉淀至全局黑板供蜂群与多角色智能体实时共享
-                    crate::domains::agent_cognitive::agent_blackboard::AgentBlackboard::global().post(
-                        format!("th_{}", &uuid::Uuid::new_v4().to_string()[..8]),
-                        trimmed.chars().take(200).collect::<String>(),
-                        &self.role,
-                        "deliberation",
-                    );
+                    crate::domains::agent_cognitive::agent_blackboard::AgentBlackboard::global()
+                        .post(
+                            format!("th_{}", &uuid::Uuid::new_v4().to_string()[..8]),
+                            trimmed.chars().take(200).collect::<String>(),
+                            &self.role,
+                            "deliberation",
+                        );
                 }
             }
 
             // 5. 解析 LLM 回复，发射工具调用事件
             // 5. 解析 LLM 回复（结合小模型脏 JSON 自愈与内嵌工具提取器）
             let raw_tool_calls_opt = llm_message.get("tool_calls").and_then(|v| v.as_array());
-            let synthesized_calls: Vec<Value> = if raw_tool_calls_opt.is_none() || raw_tool_calls_opt.map(|a| a.is_empty()).unwrap_or(true) {
+            let synthesized_calls: Vec<Value> = if raw_tool_calls_opt.is_none()
+                || raw_tool_calls_opt.map(|a| a.is_empty()).unwrap_or(true)
+            {
                 // 如果模型没有发射原生 tool_calls，尝试从小模型文本 content 中嗅探内嵌工具
                 if let Some(content_str) = llm_message.get("content").and_then(|v| v.as_str()) {
-                    if let Some((tool_name, tool_args)) = super::fuzzy_json_repair::FuzzyJsonRepair::extract_embedded_tool_call(content_str) {
-                        eprintln!("\x1b[36;1m[FuzzyRepair] ⚡ 从开源小模型正文中成功捕获内嵌工具调用: '{}'\x1b[0m", tool_name);
+                    if let Some((tool_name, tool_args)) =
+                        super::fuzzy_json_repair::FuzzyJsonRepair::extract_embedded_tool_call(
+                            content_str,
+                        )
+                    {
+                        eprintln!(
+                            "\x1b[36;1m[FuzzyRepair] ⚡ 从开源小模型正文中成功捕获内嵌工具调用: '{}'\x1b[0m",
+                            tool_name
+                        );
                         vec![json!({
                             "id": format!("call_fuzzy_{}", &uuid::Uuid::new_v4().to_string().replace('-', "")[..8]),
                             "type": "function",
@@ -1073,7 +1292,9 @@ impl AgentLoop {
                 for call in tool_calls {
                     let func_name = call["function"]["name"].as_str().unwrap_or("").to_string();
                     let args_str = call["function"]["arguments"].as_str().unwrap_or("{}");
-                    let args: Value = super::fuzzy_json_repair::FuzzyJsonRepair::parse_or_repair(args_str).unwrap_or(json!({}));
+                    let args: Value =
+                        super::fuzzy_json_repair::FuzzyJsonRepair::parse_or_repair(args_str)
+                            .unwrap_or(json!({}));
                     let call_id = call["id"].as_str().unwrap_or("").to_string();
                     let is_read_only = is_read_only_tool(&func_name);
 
@@ -1088,7 +1309,9 @@ impl AgentLoop {
                 let all_manage_task = !parsed_calls.is_empty()
                     && parsed_calls.iter().all(|c| c.func_name == "manage_task");
                 let all_progress_updates = !parsed_calls.is_empty()
-                    && parsed_calls.iter().all(|c| c.func_name == "update_task_progress");
+                    && parsed_calls
+                        .iter()
+                        .all(|c| c.func_name == "update_task_progress");
                 let mut all_tool_calls_succeeded = true;
                 if all_manage_task {
                     consecutive_meta_only_turns += 1;
@@ -1131,10 +1354,14 @@ impl AgentLoop {
                         eprintln!(
                             "[Brain B] Speculative parallel execution of {} read-only tools: {:?}",
                             chunk.len(),
-                            chunk.iter().map(|c| c.func_name.as_str()).collect::<Vec<_>>()
+                            chunk
+                                .iter()
+                                .map(|c| c.func_name.as_str())
+                                .collect::<Vec<_>>()
                         );
 
-                        let parallel_semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(8));
+                        let parallel_semaphore =
+                            std::sync::Arc::new(tokio::sync::Semaphore::new(8));
                         let mut handles = Vec::with_capacity(chunk.len());
                         for item in chunk {
                             let gateway = self.tool_gateway.clone();
@@ -1144,7 +1371,9 @@ impl AgentLoop {
                                 name: item.func_name,
                                 arguments: item.args,
                             };
-                            let permit = std::sync::Arc::clone(&parallel_semaphore).acquire_owned().await;
+                            let permit = std::sync::Arc::clone(&parallel_semaphore)
+                                .acquire_owned()
+                                .await;
                             handles.push(tokio::task::spawn_blocking(move || {
                                 let _permit = permit;
                                 (execute_with_timeout(gateway, req, 60), args_str)
@@ -1161,9 +1390,18 @@ impl AgentLoop {
                                 cognition.observe_receipt(&receipt);
                                 let is_succeeded = receipt.status == crate::services::brain::tool_execution_gateway::ToolExecutionStatus::Succeeded;
                                 all_tool_calls_succeeded &= is_succeeded;
-                                let output_str = serde_json::to_string(&receipt.result).unwrap_or_default();
-                                cognition.observe_executed_tool_details(&receipt, None, &output_str);
-                                let stuck_state = self.stuck_detector.record_call(&receipt.name, &args_str, is_succeeded);
+                                let output_str =
+                                    serde_json::to_string(&receipt.result).unwrap_or_default();
+                                cognition.observe_executed_tool_details(
+                                    &receipt,
+                                    None,
+                                    &output_str,
+                                );
+                                let stuck_state = self.stuck_detector.record_call(
+                                    &receipt.name,
+                                    &args_str,
+                                    is_succeeded,
+                                );
                                 if let crate::domains::agent_cognitive::stuck_detector::StuckState::StuckDetected { reason, suggested_action } = stuck_state {
                                     let reflection_prompt = crate::domains::agent_cognitive::plan_reflection::ReflectionEngine::build_stuck_reflection_prompt(
                                         &reason.to_string(),
@@ -1231,14 +1469,20 @@ impl AgentLoop {
                             }
 
                             let args_str = serde_json::to_string(&item.args).unwrap_or_default();
-                            let cmd_arg = item.args.get("command").or_else(|| item.args.get("cmd")).and_then(|v| v.as_str()).map(|s| s.to_string());
+                            let cmd_arg = item
+                                .args
+                                .get("command")
+                                .or_else(|| item.args.get("cmd"))
+                                .and_then(|v| v.as_str())
+                                .map(|s| s.to_string());
                             let req = ToolExecutionRequest {
                                 call_id: item.call_id.clone(),
                                 name: item.func_name.clone(),
                                 arguments: item.args,
                             };
                             let deadline = tool_deadline_seconds(&req.name, &req.arguments);
-                            let receipt = execute_with_timeout(self.tool_gateway.clone(), req, deadline);
+                            let receipt =
+                                execute_with_timeout(self.tool_gateway.clone(), req, deadline);
 
                             if awaits_user {
                                 self.transition_session(
@@ -1254,7 +1498,8 @@ impl AgentLoop {
                             cognition.observe_receipt(&receipt);
                             let is_succeeded = receipt.status == crate::services::brain::tool_execution_gateway::ToolExecutionStatus::Succeeded;
                             all_tool_calls_succeeded &= is_succeeded;
-                            let output_str = serde_json::to_string(&receipt.result).unwrap_or_default();
+                            let output_str =
+                                serde_json::to_string(&receipt.result).unwrap_or_default();
                             cognition.observe_executed_tool_details(&receipt, cmd_arg, &output_str);
                             let tool_result = receipt.result;
 
@@ -1264,7 +1509,11 @@ impl AgentLoop {
                             });
 
                             let is_succeeded = receipt.status == crate::services::brain::tool_execution_gateway::ToolExecutionStatus::Succeeded;
-                            let stuck_state = self.stuck_detector.record_call(&item.func_name, &args_str, is_succeeded);
+                            let stuck_state = self.stuck_detector.record_call(
+                                &item.func_name,
+                                &args_str,
+                                is_succeeded,
+                            );
                             if let crate::domains::agent_cognitive::stuck_detector::StuckState::StuckDetected { reason, suggested_action } = stuck_state {
                                 let reflection_prompt = crate::domains::agent_cognitive::plan_reflection::ReflectionEngine::build_stuck_reflection_prompt(
                                     &reason.to_string(),
@@ -1277,8 +1526,13 @@ impl AgentLoop {
                             // 认知熔断器防卡死突围逻辑 (Meta-Cognitive Circuit Breaker)
                             if is_succeeded {
                                 circuit_breaker.record_success();
-                            } else if let Some(directive) = circuit_breaker.record_failure(&item.func_name, &output_str) {
-                                eprintln!("\x1b[31;1m[CircuitBreaker Alert] ⚡ {}\x1b[0m", directive.trip_reason);
+                            } else if let Some(directive) =
+                                circuit_breaker.record_failure(&item.func_name, &output_str)
+                            {
+                                eprintln!(
+                                    "\x1b[31;1m[CircuitBreaker Alert] ⚡ {}\x1b[0m",
+                                    directive.trip_reason
+                                );
                                 self.push_event(SessionEvent::SystemWarning(format!(
                                     "{}\n\n{}\n\n【突围破局建议】: {}",
                                     directive.trip_reason,
@@ -1287,7 +1541,10 @@ impl AgentLoop {
                                 )));
 
                                 // 熔断器红牌强制自动回滚脏代码，跳出死胡同！
-                                if directive.should_rollback_workspace && !rollback_guard.is_rolled_back && !rollback_guard.mutated_files.is_empty() {
+                                if directive.should_rollback_workspace
+                                    && !rollback_guard.is_rolled_back
+                                    && !rollback_guard.mutated_files.is_empty()
+                                {
                                     if let Ok(rc) = rollback_guard.rollback_workspace("认知熔断器红牌触发：相同错误连续死循环，强制自动秒级还原工作区") {
                                         pending_draft.invalidate();
                                         cognition.invalidate_after_rollback();
@@ -1330,8 +1587,15 @@ impl AgentLoop {
 
                 pending_draft.observe_tool_turn(all_progress_updates, all_tool_calls_succeeded);
                 if all_progress_updates && all_tool_calls_succeeded {
-                    if let Some(draft) = pending_draft.take_if_ready(cognition.has_no_completion_gap()) {
-                        if let Some(answer) = self.complete_candidate(&mut cognition, &mut rollback_guard, prompt, &draft)? {
+                    if let Some(draft) =
+                        pending_draft.take_if_ready(cognition.has_no_completion_gap())
+                    {
+                        if let Some(answer) = self.complete_candidate(
+                            &mut cognition,
+                            &mut rollback_guard,
+                            prompt,
+                            &draft,
+                        )? {
                             return Ok(self.finalize_completed_answer(&answer));
                         }
                     }
@@ -1339,17 +1603,30 @@ impl AgentLoop {
 
                 if all_manage_task {
                     let todo_all_done = std::fs::read_to_string(&todo_path)
-                        .map(|text| !text.lines().any(|line| {
-                            let line = line.trim();
-                            line.starts_with("- [ ]") || line.starts_with("* [ ]")
-                                || line.contains("[in_progress]") || line.contains("[pending]")
-                        })).unwrap_or(false);
+                        .map(|text| {
+                            !text.lines().any(|line| {
+                                let line = line.trim();
+                                line.starts_with("- [ ]")
+                                    || line.starts_with("* [ ]")
+                                    || line.contains("[in_progress]")
+                                    || line.contains("[pending]")
+                            })
+                        })
+                        .unwrap_or(false);
                     if todo_all_done {
-                        let candidate = llm_message.get("content").and_then(|v| v.as_str())
-                            .filter(|text| !text.trim().is_empty()).map(|text| text.trim().to_string())
+                        let candidate = llm_message
+                            .get("content")
+                            .and_then(|v| v.as_str())
+                            .filter(|text| !text.trim().is_empty())
+                            .map(|text| text.trim().to_string())
                             .or_else(|| current_run_draft(&self.events));
                         if let Some(candidate) = candidate {
-                            if let Some(answer) = self.complete_candidate(&mut cognition, &mut rollback_guard, prompt, &candidate)? {
+                            if let Some(answer) = self.complete_candidate(
+                                &mut cognition,
+                                &mut rollback_guard,
+                                prompt,
+                                &candidate,
+                            )? {
                                 return Ok(self.finalize_completed_answer(&answer));
                             }
                         }
@@ -1363,7 +1640,9 @@ impl AgentLoop {
                 self.events
                     .push(SessionEvent::ModelThought(content.to_string()));
                 let binding_only = cognition.is_progress_binding_only_gap(content);
-                let Some(answer) = self.complete_candidate(&mut cognition, &mut rollback_guard, prompt, content)? else {
+                let Some(answer) =
+                    self.complete_candidate(&mut cognition, &mut rollback_guard, prompt, content)?
+                else {
                     pending_draft.capture_if_binding_only(binding_only, content);
                     continue;
                 };
@@ -1372,7 +1651,8 @@ impl AgentLoop {
             }
 
             if !rollback_guard.is_rolled_back && !rollback_guard.mutated_files.is_empty() {
-                let _ = rollback_guard.rollback_workspace("智能体异常中断，自动还原工作区以保护代码纯净");
+                let _ = rollback_guard
+                    .rollback_workspace("智能体异常中断，自动还原工作区以保护代码纯净");
             }
             self.record_evolution(&mut cognition, prompt, false);
             return Err("Unexpected empty response from LLM".to_string());
@@ -1381,18 +1661,28 @@ impl AgentLoop {
 
     fn finalize_completed_answer(&mut self, answer: &str) -> String {
         if self.emit_jsonl {
-            println!("{}", serde_json::json!({ "type": "text", "content": answer }));
+            println!(
+                "{}",
+                serde_json::json!({ "type": "text", "content": answer })
+            );
         }
         self.save_session();
-        let _ = crate::domains::agent_cognitive::plan_reflection::ReflectionEngine::distill_and_persist(
-            &self.events,
-            &self.runtime_config,
-            Some(self.run_prelude_runtime.project_path()),
-        );
+        let _ =
+            crate::domains::agent_cognitive::plan_reflection::ReflectionEngine::distill_and_persist(
+                &self.events,
+                &self.runtime_config,
+                Some(self.run_prelude_runtime.project_path()),
+            );
         answer.to_string()
     }
 
-    fn complete_candidate(&mut self, cognition: &mut CognitiveRuntime, rollback_guard: &mut RegressionRollbackGuard, prompt: &str, content: &str) -> Result<Option<String>, String> {
+    fn complete_candidate(
+        &mut self,
+        cognition: &mut CognitiveRuntime,
+        rollback_guard: &mut RegressionRollbackGuard,
+        prompt: &str,
+        content: &str,
+    ) -> Result<Option<String>, String> {
         match cognition.review_completion(content) {
             CompletionDecision::Accept => {
                 self.record_evolution(cognition, prompt, true);
@@ -1408,7 +1698,9 @@ impl AgentLoop {
                 if !rollback_guard.is_rolled_back && !rollback_guard.mutated_files.is_empty() {
                     match rollback_guard.rollback_workspace(&reason) {
                         Ok(_) => cognition.invalidate_after_rollback(),
-                        Err(error) => self.push_event(SessionEvent::SystemWarning(format!("Completion failed; workspace rollback also failed: {error}"))),
+                        Err(error) => self.push_event(SessionEvent::SystemWarning(format!(
+                            "Completion failed; workspace rollback also failed: {error}"
+                        ))),
                     }
                 }
                 self.record_evolution(cognition, prompt, false);
@@ -1418,9 +1710,18 @@ impl AgentLoop {
         }
     }
 
-    fn record_evolution(&mut self,cognition:&mut CognitiveRuntime,_prompt:&str,completed:bool) {
-        self.run_memory_read_only |= cognition.task_progress().lock().unwrap_or_else(|e|e.into_inner()).is_read_only_scope();
-        self.pending_evolution_report=Some(cognition.evolution_report(completed));
+    fn record_evolution(
+        &mut self,
+        cognition: &mut CognitiveRuntime,
+        _prompt: &str,
+        completed: bool,
+    ) {
+        self.run_memory_read_only |= cognition
+            .task_progress()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_read_only_scope();
+        self.pending_evolution_report = Some(cognition.evolution_report(completed));
     }
 
     async fn call_llm_api(
@@ -1447,7 +1748,10 @@ impl AgentLoop {
                 (&self.llm_provider, "Slow Brain")
             }
         };
-        eprintln!("\x1b[34m[Dual-Brain] Orchestrating turn with {}...\x1b[0m", tier_label);
+        eprintln!(
+            "\x1b[34m[Dual-Brain] Orchestrating turn with {}...\x1b[0m",
+            tier_label
+        );
 
         let mut dynamic_prompt = self.system_prompt.clone();
         dynamic_prompt.push_str("\n\n");
@@ -1489,7 +1793,9 @@ impl AgentLoop {
             // 过滤：仅暴露核心工程工具及带 prompt_projection 的动态 Skill 工具，杜绝 38 个工具造成的选择瘫痪
             let filtered_tools: Vec<_> = tools_guard
                 .values()
-                .filter(|t| ALLOWED_CORE_TOOLS.contains(&t.name()) || t.prompt_projection().is_some())
+                .filter(|t| {
+                    ALLOWED_CORE_TOOLS.contains(&t.name()) || t.prompt_projection().is_some()
+                })
                 .cloned()
                 .collect();
 
@@ -1539,19 +1845,37 @@ impl AgentLoop {
                 .await
             {
                 Ok((msg, usage)) => {
-                    eprintln!("\n\x1b[45;37m[Token Usage - {}] Prompt: {}, Completion: {}, Cost: ${:.4}, Latency: {}ms\x1b[0m\n",
-                        tier_label, usage.prompt_tokens, usage.completion_tokens, usage.cost, usage.duration_ms);
-                    return Ok((msg, usage, dynamic_prompt, tools_schema, tier_label.to_string()));
+                    eprintln!(
+                        "\n\x1b[45;37m[Token Usage - {}] Prompt: {}, Completion: {}, Cost: ${:.4}, Latency: {}ms\x1b[0m\n",
+                        tier_label,
+                        usage.prompt_tokens,
+                        usage.completion_tokens,
+                        usage.cost,
+                        usage.duration_ms
+                    );
+                    return Ok((
+                        msg,
+                        usage,
+                        dynamic_prompt,
+                        tools_schema,
+                        tier_label.to_string(),
+                    ));
                 }
                 Err(error) => {
-                    if brain_tier == crate::domains::model_gateway::model_attempt_router::BrainTier::Fast && attempt == 1 {
-                        eprintln!("[Dual-Brain] Fast Brain returned error ({error}); automatically escalating to Slow Brain...");
+                    if brain_tier
+                        == crate::domains::model_gateway::model_attempt_router::BrainTier::Fast
+                        && attempt == 1
+                    {
+                        eprintln!(
+                            "[Dual-Brain] Fast Brain returned error ({error}); automatically escalating to Slow Brain..."
+                        );
                         return Box::pin(self.call_llm_api(
                             messages,
                             cognitive_guidance,
                             run_prelude,
                             crate::domains::model_gateway::model_attempt_router::BrainTier::Slow,
-                        )).await;
+                        ))
+                        .await;
                     }
                     let class = self.model_attempt_router.classify(&error);
                     let Some(delay) = self.model_attempt_router.retry_delay(attempt, &error) else {
@@ -1570,4 +1894,3 @@ impl AgentLoop {
         }
     }
 }
-

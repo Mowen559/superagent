@@ -206,7 +206,7 @@ impl TaskManager {
         self.event_bus.lock().unwrap().remove(task_id);
         self.cancel_bus.lock().unwrap().remove(task_id);
         self.remove_control(task_id);
-                self.remove_handle(task_id);
+        self.remove_handle(task_id);
         true
     }
 
@@ -388,11 +388,21 @@ impl TaskManager {
             .is_some_and(|sender| sender.send(control).is_ok())
     }
 
-    pub fn has_control(&self,task_id:&str)->bool{
-        self.control_bus.lock().unwrap_or_else(|e|e.into_inner()).get(task_id).is_some_and(|s|!s.is_closed())
+    pub fn has_control(&self, task_id: &str) -> bool {
+        self.control_bus
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(task_id)
+            .is_some_and(|s| !s.is_closed())
     }
-    pub fn owns_active_run(&self,task_id:&str)->bool{
-        self.has_control(task_id)||self.run_handles.lock().unwrap_or_else(|e|e.into_inner()).get(task_id).is_some_and(|h|!h.is_finished())
+    pub fn owns_active_run(&self, task_id: &str) -> bool {
+        self.has_control(task_id)
+            || self
+                .run_handles
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .get(task_id)
+                .is_some_and(|h| !h.is_finished())
     }
 
     pub fn remove_control(&self, task_id: &str) {
@@ -423,29 +433,45 @@ impl TaskManager {
     }
 
     pub fn register_handle(&self, task_id: &str, handle: tokio::task::JoinHandle<()>) {
-        self.run_handles.lock().unwrap().insert(task_id.to_string(), handle);
+        self.run_handles
+            .lock()
+            .unwrap()
+            .insert(task_id.to_string(), handle);
     }
 
     pub fn remove_handle(&self, task_id: &str) {
         self.run_handles.lock().unwrap().remove(task_id);
     }
 
-    pub async fn drain_active_tasks(&self, reason: &str, deadline: std::time::Duration) -> Result<(), String> {
-        self.shutting_down.store(true, std::sync::atomic::Ordering::SeqCst);
-        let active_tasks: Vec<String> = self.list_tasks().into_iter().filter(|t| !t.status.is_terminal()).map(|t| t.id).collect();
+    pub async fn drain_active_tasks(
+        &self,
+        reason: &str,
+        deadline: std::time::Duration,
+    ) -> Result<(), String> {
+        self.shutting_down
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        let active_tasks: Vec<String> = self
+            .list_tasks()
+            .into_iter()
+            .filter(|t| !t.status.is_terminal())
+            .map(|t| t.id)
+            .collect();
         let mut handles_to_wait = Vec::new();
         {
             let mut handles = self.run_handles.lock().unwrap();
             for id in &active_tasks {
                 tracing::warn!(task_id = %id, reason, "Cancelling in-flight task on server shutdown");
-                self.append_log(id, &format!("[System] Task cancelled due to server shutdown: {}", reason));
+                self.append_log(
+                    id,
+                    &format!("[System] Task cancelled due to server shutdown: {}", reason),
+                );
                 self.cancel_task(id);
                 if let Some(h) = handles.remove(id) {
                     handles_to_wait.push((id.clone(), h));
                 }
             }
         }
-        
+
         let wait_all = async {
             for (id, handle) in handles_to_wait {
                 if let Err(e) = handle.await {
@@ -628,8 +654,10 @@ mod tests {
         let (_directory, manager) = manager();
         let (task, _cancel_rx) = manager.create_task("analysis", "", None);
         manager.update_status(&task.id, TaskStatus::Running, None);
-        assert!(manager
-            .complete_with_receipt(&task.id, serde_json::json!({ "kind": "project-analysis" })));
+        assert!(
+            manager
+                .complete_with_receipt(&task.id, serde_json::json!({ "kind": "project-analysis" }))
+        );
         let completed = manager.get_task(&task.id).unwrap();
         assert_eq!(completed.status, TaskStatus::Completed);
         assert_eq!(
@@ -721,7 +749,14 @@ fn human_readable(event: &AgentMessage) -> String {
             question,
             ..
         } => format!("[NeedsInput:{request_id}] {question}"),
-        AgentMessage::ContextUsage { percentage, .. } => format!("[ContextUsage] {:.1}%", percentage * 100.0),
-        AgentMessage::TraceSnapshot { turn, brain_tier, duration_ms, .. } => format!("[Trace] turn {turn} ({brain_tier}) in {duration_ms}ms"),
+        AgentMessage::ContextUsage { percentage, .. } => {
+            format!("[ContextUsage] {:.1}%", percentage * 100.0)
+        }
+        AgentMessage::TraceSnapshot {
+            turn,
+            brain_tier,
+            duration_ms,
+            ..
+        } => format!("[Trace] turn {turn} ({brain_tier}) in {duration_ms}ms"),
     }
 }

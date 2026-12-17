@@ -1,6 +1,6 @@
 use crate::domains::agent_cognitive::executor::AgentLoop;
 use crate::services::brain::ipc::{IpcClient, IpcMessage};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::{Arc, Mutex};
@@ -137,7 +137,9 @@ pub async fn run_superagent_with_evolution(prompt: &str, project: Option<String>
                         break;
                     }
                     IpcMessage::ReloadRequest => {
-                        println!("\n[Brain A] Received ReloadRequest from Brain B! Initiating evolution sequence...");
+                        println!(
+                            "\n[Brain A] Received ReloadRequest from Brain B! Initiating evolution sequence..."
+                        );
                         should_reload = true;
                         break;
                     }

@@ -1,23 +1,22 @@
+use crate::AppState;
 use crate::config::llm_settings;
 use crate::domains::model_gateway::capabilities::{
-    apply_discovery_report, plan_recertification_for_account, CapabilityDiscoveryError,
-    CapabilityDiscoveryErrorKind, CapabilityDiscoveryRequest, ProviderCapabilityRuntime,
+    CapabilityDiscoveryError, CapabilityDiscoveryErrorKind, CapabilityDiscoveryRequest,
+    ProviderCapabilityRuntime, apply_discovery_report, plan_recertification_for_account,
 };
-use crate::AppState;
 use axum::{
+    Json, Router,
     extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
     response::IntoResponse,
     routing::{delete, get, post, put},
-    Json, Router,
 };
 use serde::Deserialize;
 use serde_json::json;
 use std::sync::Arc;
 
-
-use super::*;
 use super::types::*;
+use super::*;
 
 pub(crate) async fn get_recertification_plan(
     Path(account_id): Path<String>,
@@ -41,7 +40,6 @@ pub(crate) async fn get_recertification_plan(
         "networkRequested": false,
     })))
 }
-
 
 pub(crate) async fn discover_capabilities(
     State(state): State<Arc<AppState>>,
@@ -80,5 +78,3 @@ pub(crate) fn commit_capability_report(
         },
     )
 }
-
-

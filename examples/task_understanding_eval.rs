@@ -81,7 +81,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         args.output.display()
     );
     if !report.workflow_complete(&fixtures) {
-        return Err("Evaluation contains unfinished planning workflows; inspect the bounded report".into());
+        return Err(
+            "Evaluation contains unfinished planning workflows; inspect the bounded report".into(),
+        );
     }
     Ok(())
 }

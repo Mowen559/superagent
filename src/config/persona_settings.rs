@@ -189,7 +189,8 @@ pub fn load_persona(app_paths: &AppPaths) -> AgentPersona {
 pub fn save_persona(app_paths: &AppPaths, persona: &AgentPersona) -> Result<(), String> {
     let path = persona_file_path(app_paths);
     if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("Failed to create settings directory: {e}"))?;
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("Failed to create settings directory: {e}"))?;
     }
     let content = serde_json::to_string_pretty(persona)
         .map_err(|e| format!("Failed to serialize persona: {e}"))?;
@@ -311,7 +312,10 @@ mod tests {
             "严禁踢皮球反问",
             "自我更新能力",
         ] {
-            assert!(!prompt.contains(omitted), "unexpected biographical/conflicting text '{omitted}' in: {prompt}");
+            assert!(
+                !prompt.contains(omitted),
+                "unexpected biographical/conflicting text '{omitted}' in: {prompt}"
+            );
         }
         persona.custom_instructions = Some("优先给出时间复杂度分析".to_string());
         let with_custom = persona.render_prompt_section();

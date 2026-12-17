@@ -1,8 +1,8 @@
-use crate::models::reverse::ReverseEngineeringRequest;
 use crate::AppState;
+use crate::models::reverse::ReverseEngineeringRequest;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use axum::{extract::State, routing::post, Json, Router};
+use axum::{Json, Router, extract::State, routing::post};
 use serde_json::json;
 use std::sync::Arc;
 
@@ -74,7 +74,7 @@ async fn analyze_requirement(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let requirement = match body.requirement {
@@ -84,7 +84,7 @@ async fn analyze_requirement(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing requirement param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -92,7 +92,8 @@ async fn analyze_requirement(
     let db_path_str = db_path.to_string_lossy().to_string();
 
     let llm = crate::domains::model_gateway::providers::LlmProvider::new(state.http_client.clone());
-    let analyzer = crate::domains::code_analysis::requirement_analyzer::RequirementAnalyzer::new(llm);
+    let analyzer =
+        crate::domains::code_analysis::requirement_analyzer::RequirementAnalyzer::new(llm);
 
     let reporter = std::sync::Arc::new(crate::services::progress::ConsoleReporter::new());
 
@@ -128,7 +129,7 @@ async fn plan_requirement(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing project param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let requirement = match body.requirement {
@@ -138,7 +139,7 @@ async fn plan_requirement(
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": "Missing requirement param" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -146,7 +147,8 @@ async fn plan_requirement(
     let db_path_str = db_path.to_string_lossy().to_string();
 
     let llm = crate::domains::model_gateway::providers::LlmProvider::new(state.http_client.clone());
-    let analyzer = crate::domains::code_analysis::requirement_analyzer::RequirementAnalyzer::new(llm);
+    let analyzer =
+        crate::domains::code_analysis::requirement_analyzer::RequirementAnalyzer::new(llm);
 
     let reporter = std::sync::Arc::new(crate::services::progress::ConsoleReporter::new());
 

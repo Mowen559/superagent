@@ -186,15 +186,20 @@ impl ImpactAnalyzer {
     }
 
     /// 对变更文件进行拓扑依赖分组与 Token 预算评估
-    pub fn group_changes(&self, changed_files: &[ChangedFile]) -> Vec<crate::domains::version_control::diff_grouping::ChangeGroup> {
+    pub fn group_changes(
+        &self,
+        changed_files: &[ChangedFile],
+    ) -> Vec<crate::domains::version_control::diff_grouping::ChangeGroup> {
         let entries: Vec<crate::domains::version_control::diff_grouping::DiffEntry> = changed_files
             .iter()
             .map(|f| {
                 let path_str = f.path.to_string_lossy().replace('\\', "/");
-                crate::domains::version_control::diff_grouping::DiffEntry::new(path_str, 20, 0, &f.status)
+                crate::domains::version_control::diff_grouping::DiffEntry::new(
+                    path_str, 20, 0, &f.status,
+                )
             })
             .collect();
-        crate::domains::version_control::diff_grouping::TopologyDiffGrouper::default().group_diffs(&entries)
+        crate::domains::version_control::diff_grouping::TopologyDiffGrouper::default()
+            .group_diffs(&entries)
     }
 }
-

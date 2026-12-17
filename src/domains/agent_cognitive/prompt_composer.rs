@@ -8,7 +8,11 @@ pub struct PromptComposer;
 impl PromptComposer {
     /// 组装轻量、灵活、对齐现代开源编码标准的系统提示词
     pub fn compose(workspace_root: &Path, persona_section: Option<&str>) -> String {
-        let os_name = if cfg!(windows) { "Windows" } else { "Linux / Unix" };
+        let os_name = if cfg!(windows) {
+            "Windows"
+        } else {
+            "Linux / Unix"
+        };
         let cwd_str = workspace_root.display().to_string();
 
         let mut prompt = String::with_capacity(4096);
@@ -72,7 +76,8 @@ impl PromptComposer {
                 if let Ok(content) = std::fs::read_to_string(&rule_path) {
                     let trimmed = content.trim();
                     if !trimmed.is_empty() {
-                        loaded_rules.push(format!("<!-- Source: {} -->\n{}", rule_file_name, trimmed));
+                        loaded_rules
+                            .push(format!("<!-- Source: {} -->\n{}", rule_file_name, trimmed));
                     }
                 }
             }
@@ -80,12 +85,18 @@ impl PromptComposer {
 
         // 5.2 全局用户规则: ~/.superagent/system_prompt.md
         if let Some(home) = crate::config::app_paths::AppPaths::home_dir() {
-            let global_prompt = home.join(".superagent").join("settings").join("system_prompt.md");
+            let global_prompt = home
+                .join(".superagent")
+                .join("settings")
+                .join("system_prompt.md");
             if global_prompt.is_file() {
                 if let Ok(content) = std::fs::read_to_string(&global_prompt) {
                     let trimmed = content.trim();
                     if !trimmed.is_empty() {
-                        loaded_rules.push(format!("<!-- Source: ~/.superagent/system_prompt.md -->\n{}", trimmed));
+                        loaded_rules.push(format!(
+                            "<!-- Source: ~/.superagent/system_prompt.md -->\n{}",
+                            trimmed
+                        ));
                     }
                 }
             }

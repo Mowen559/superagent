@@ -20,9 +20,8 @@ impl WorkspaceGuard {
     /// 校验并解析工作区内的安全路径（自动剥离 Windows `\\?\` 前缀并支持待新建文件的父目录安全校验）
     pub fn resolve_safe<P: AsRef<Path>>(&self, path: P) -> std::io::Result<PathBuf> {
         let raw_str = path.as_ref().to_string_lossy();
-        resolve_safe_path(&raw_str, &self.project_root).map_err(|msg| {
-            std::io::Error::new(std::io::ErrorKind::PermissionDenied, msg)
-        })
+        resolve_safe_path(&raw_str, &self.project_root)
+            .map_err(|msg| std::io::Error::new(std::io::ErrorKind::PermissionDenied, msg))
     }
 
     /// 便捷辅助方法：从根工作区目录直接校验并解析目标项目路径字符串

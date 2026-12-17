@@ -146,7 +146,10 @@ mod tests {
         let sandbox = LocalSandbox::new(dir.path());
 
         // 测试安全写入与读取
-        sandbox.write_file("test.txt", "hello sandbox").await.unwrap();
+        sandbox
+            .write_file("test.txt", "hello sandbox")
+            .await
+            .unwrap();
         let content = sandbox.read_file("test.txt").await.unwrap();
         assert_eq!(content, "hello sandbox");
 
@@ -167,7 +170,11 @@ mod tests {
 
         // 模拟死循环脚本
         let res = sandbox
-            .execute("node", &["-e", "setTimeout(() => {}, 10000)"], HashMap::new())
+            .execute(
+                "node",
+                &["-e", "setTimeout(() => {}, 10000)"],
+                HashMap::new(),
+            )
             .await;
 
         assert!(res.is_err());

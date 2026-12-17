@@ -33,7 +33,10 @@ impl ConfigTransactionManager {
             let parent = path.parent().unwrap_or_else(|| Path::new("."));
             if !parent.exists() {
                 if let Err(e) = fs::create_dir_all(parent) {
-                    return Err(SyncError::AtomicWriteFailed(format!("Failed to create parent dir: {}", e)));
+                    return Err(SyncError::AtomicWriteFailed(format!(
+                        "Failed to create parent dir: {}",
+                        e
+                    )));
                 }
             }
 
@@ -123,10 +126,16 @@ impl ConfigTransactionManager {
             };
             use std::io::Write;
             if let Err(e) = file.write_all(content.as_bytes()) {
-                return Err(SyncError::AtomicWriteFailed(format!("Failed to write tmp file: {}", e)));
+                return Err(SyncError::AtomicWriteFailed(format!(
+                    "Failed to write tmp file: {}",
+                    e
+                )));
             }
             if let Err(e) = file.sync_all() {
-                return Err(SyncError::AtomicWriteFailed(format!("Failed to fsync tmp file: {}", e)));
+                return Err(SyncError::AtomicWriteFailed(format!(
+                    "Failed to fsync tmp file: {}",
+                    e
+                )));
             }
 
             temp_files.insert(target_path, tmp_path);
@@ -150,14 +159,20 @@ impl ConfigTransactionManager {
     }
 
     /// Rollback changes using snapshots.
-    pub fn rollback(&self, files_to_write: Option<&HashMap<String, String>>) -> Result<(), SyncError> {
+    pub fn rollback(
+        &self,
+        files_to_write: Option<&HashMap<String, String>>,
+    ) -> Result<(), SyncError> {
         let mut errs = Vec::new();
-                for (path, original_content) in &self.snapshots {
+        for (path, original_content) in &self.snapshots {
             if let Some(writes) = files_to_write {
                 if let Some(written_str) = writes.get(&path.to_string_lossy().to_string()) {
                     if let Ok(current_bytes) = fs::read(path) {
                         if current_bytes != written_str.as_bytes() {
-                            errs.push(format!("File {} changed externally, skipping rollback", path.display()));
+                            errs.push(format!(
+                                "File {} changed externally, skipping rollback",
+                                path.display()
+                            ));
                             continue;
                         }
                     }

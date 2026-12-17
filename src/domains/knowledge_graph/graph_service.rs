@@ -1,7 +1,7 @@
-use crate::models::graph::{GraphEdge, GraphNode, GraphResponse};
 use crate::domains::code_analysis::code_intelligence::{
     CodeIntelligenceRuntime, CodeSnippetResult, DeadCodeSymbol, GraphSchema, TracePathResult,
 };
+use crate::models::graph::{GraphEdge, GraphNode, GraphResponse};
 use std::collections::HashSet;
 use std::path::Path;
 
@@ -132,4 +132,3 @@ pub fn get_dead_code(db_path: &str, limit: usize) -> Result<Vec<DeadCodeSymbol>,
     }
     rt.get_dead_code(limit)
 }
-

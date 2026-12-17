@@ -5,7 +5,7 @@
 //! 提供高鲁棒性的自动修复与内嵌工具提取能力。
 
 use regex::Regex;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// 脏 JSON 修复器
 pub struct FuzzyJsonRepair;
@@ -66,7 +66,8 @@ impl FuzzyJsonRepair {
         let mut s = input.trim().to_string();
 
         // 1. 替换中文标点符号为标准英文符号
-        s = s.replace('“', "\"")
+        s = s
+            .replace('“', "\"")
             .replace('”', "\"")
             .replace('：', ":")
             .replace('，', ",");
@@ -216,7 +217,8 @@ impl FuzzyJsonRepair {
 
         // 形式 B: { "tool": "view_file", "parameters": { ... } } 或 { "tool": "view_file", "args": { ... } }
         if let Some(tool) = val.get("tool").and_then(|v| v.as_str()) {
-            let args = val.get("parameters")
+            let args = val
+                .get("parameters")
                 .or_else(|| val.get("args"))
                 .or_else(|| val.get("arguments"))
                 .cloned()
@@ -231,7 +233,11 @@ impl FuzzyJsonRepair {
 
         // 形式 C: { "function": "view_file", ... }
         if let Some(func) = val.get("function").and_then(|v| v.as_str()) {
-            let args = val.get("arguments").or_else(|| val.get("parameters")).cloned().unwrap_or(json!({}));
+            let args = val
+                .get("arguments")
+                .or_else(|| val.get("parameters"))
+                .cloned()
+                .unwrap_or(json!({}));
             return Some((func.to_string(), args));
         }
 

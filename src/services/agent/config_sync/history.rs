@@ -1,7 +1,7 @@
-use std::fs;
-use std::path::{Path, PathBuf};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
 
 use super::adapter::SyncError;
 
@@ -26,7 +26,10 @@ pub fn save_history(
 ) -> Result<(), SyncError> {
     let history_dir = get_history_dir(agent_kind).join(transaction_id);
     if let Err(e) = fs::create_dir_all(&history_dir) {
-        return Err(SyncError::AtomicWriteFailed(format!("Failed to create history dir: {}", e)));
+        return Err(SyncError::AtomicWriteFailed(format!(
+            "Failed to create history dir: {}",
+            e
+        )));
     }
 
     let mut record = HistoryRecord {
@@ -45,7 +48,11 @@ pub fn save_history(
 
         if let Some(bytes) = content {
             if let Err(e) = fs::write(&backup_path, bytes) {
-                return Err(SyncError::AtomicWriteFailed(format!("Failed to write backup {}: {}", backup_path.display(), e)));
+                return Err(SyncError::AtomicWriteFailed(format!(
+                    "Failed to write backup {}: {}",
+                    backup_path.display(),
+                    e
+                )));
             }
         } else {
             let _ = fs::write(history_dir.join(format!("{}.not_existed", idx)), b"");
@@ -55,7 +62,10 @@ pub fn save_history(
     let metadata_path = history_dir.join("metadata.json");
     let metadata_json = serde_json::to_string(&record).unwrap_or_default();
     if let Err(e) = fs::write(&metadata_path, metadata_json) {
-        return Err(SyncError::AtomicWriteFailed(format!("Failed to write history metadata: {}", e)));
+        return Err(SyncError::AtomicWriteFailed(format!(
+            "Failed to write history metadata: {}",
+            e
+        )));
     }
 
     Ok(())
@@ -110,7 +120,12 @@ pub fn restore_history(agent_kind: &str, transaction_id: &str) -> Result<(), Syn
                 let _ = fs::create_dir_all(parent);
             }
             if let Err(e) = fs::copy(&backup_path, &target_path) {
-                errs.push(format!("Failed to copy {} to {}: {}", backup_path.display(), target_path.display(), e));
+                errs.push(format!(
+                    "Failed to copy {} to {}: {}",
+                    backup_path.display(),
+                    target_path.display(),
+                    e
+                ));
             }
         } else {
             errs.push(format!("Missing backup file for {}", target_path.display()));

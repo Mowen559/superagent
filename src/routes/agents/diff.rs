@@ -24,12 +24,11 @@ use futures::stream::{self, Stream, StreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::AppState;
 use crate::models::task::TaskStatus;
 use crate::services::agent::{
-    self, types::SyncConfigPayload, AgentKind, AgentMessage, ExecOptions,
+    self, AgentKind, AgentMessage, ExecOptions, types::SyncConfigPayload,
 };
-use crate::AppState;
-
 
 use super::models::{MAX_DIFF_CHARS, VERIFICATION_TIMEOUT_SECONDS};
 
@@ -106,7 +105,7 @@ pub(crate) async fn get_task_diff(
                 StatusCode::CONFLICT,
                 Json(json!({ "error": error, "kind": "development_run_not_ready" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     let change_set = match crate::domains::version_control::change_set::inspect_changes(
@@ -120,7 +119,7 @@ pub(crate) async fn get_task_diff(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({ "error": error })),
             )
-                .into_response()
+                .into_response();
         }
     };
     state.task_manager.update_development_run(
@@ -220,12 +219,17 @@ pub(crate) fn verification_plan_with_changes(
         let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
 
         // Java 测试感知: e.g. *Test.java / *IT.java
-        if (file_name.ends_with("Test.java") || file_name.ends_with("IT.java")) && run_dir.join("pom.xml").is_file() {
+        if (file_name.ends_with("Test.java") || file_name.ends_with("IT.java"))
+            && run_dir.join("pom.xml").is_file()
+        {
             let test_class_name = file_name.trim_end_matches(".java");
             let mut args = vec!["test".to_string(), format!("-Dtest={}", test_class_name)];
             // 针对多模块 Maven 工程，如 common/src/test/... 提取子模块 -pl common
             if let Some(submodule) = normalized.split("/src/").next() {
-                if !submodule.is_empty() && submodule != "." && run_dir.join(submodule).join("pom.xml").is_file() {
+                if !submodule.is_empty()
+                    && submodule != "."
+                    && run_dir.join(submodule).join("pom.xml").is_file()
+                {
                     args.insert(0, "-pl".to_string());
                     args.insert(1, submodule.to_string());
                 }
@@ -239,7 +243,9 @@ pub(crate) fn verification_plan_with_changes(
         }
 
         // 前端测试感知: e.g. *.test.ts / *.spec.ts / *.test.tsx
-        if (file_name.ends_with(".test.ts") || file_name.ends_with(".test.tsx") || file_name.ends_with(".spec.ts"))
+        if (file_name.ends_with(".test.ts")
+            || file_name.ends_with(".test.tsx")
+            || file_name.ends_with(".spec.ts"))
             && run_dir.join("package.json").is_file()
         {
             plan.push(VerificationCommand {
@@ -251,7 +257,9 @@ pub(crate) fn verification_plan_with_changes(
         }
 
         // Python 测试感知: e.g. test_*.py / *_test.py
-        if (file_name.starts_with("test_") || file_name.ends_with("_test.py")) && file_name.ends_with(".py") {
+        if (file_name.starts_with("test_") || file_name.ends_with("_test.py"))
+            && file_name.ends_with(".py")
+        {
             plan.push(VerificationCommand {
                 label: format!("TDD Targeted Python Test: {}", file_name),
                 program: "pytest".to_string(),
@@ -261,12 +269,19 @@ pub(crate) fn verification_plan_with_changes(
         }
 
         // Rust 针对性测试感知: e.g. tests/*.rs
-        if normalized.starts_with("tests/") && file_name.ends_with(".rs") && run_dir.join("Cargo.toml").is_file() {
+        if normalized.starts_with("tests/")
+            && file_name.ends_with(".rs")
+            && run_dir.join("Cargo.toml").is_file()
+        {
             let test_target = file_name.trim_end_matches(".rs");
             plan.push(VerificationCommand {
                 label: format!("TDD Targeted Rust Test: {}", test_target),
                 program: "cargo".to_string(),
-                args: vec!["test".to_string(), "--test".to_string(), test_target.to_string()],
+                args: vec![
+                    "test".to_string(),
+                    "--test".to_string(),
+                    test_target.to_string(),
+                ],
             });
             break;
         }
@@ -412,7 +427,8 @@ pub fn review_diff_architecture(diff_content: &str, _changed_files: &[String]) -
                         line_hint: Some(line_num),
                         severity: "blocker".to_string(),
                         rule: "ARCH-02: Common Circular Dependency".to_string(),
-                        message: "严禁在 common 模块引入具体业务微服务，避免造成循环依赖。".to_string(),
+                        message: "严禁在 common 模块引入具体业务微服务，避免造成循环依赖。"
+                            .to_string(),
                     });
                 }
             }
@@ -517,7 +533,7 @@ pub(crate) async fn review_task_changes(
     let paths = match development_run_paths(&state, &task) {
         Ok(paths) => paths,
         Err(error) => {
-            return (StatusCode::CONFLICT, Json(json!({ "error": error }))).into_response()
+            return (StatusCode::CONFLICT, Json(json!({ "error": error }))).into_response();
         }
     };
     let changed_files: Vec<String> = crate::domains::version_control::change_set::inspect_changes(
@@ -559,19 +575,20 @@ pub(crate) async fn verify_task_changes(
     let paths = match development_run_paths(&state, &task) {
         Ok(paths) => paths,
         Err(error) => {
-            return (StatusCode::CONFLICT, Json(json!({ "error": error }))).into_response()
+            return (StatusCode::CONFLICT, Json(json!({ "error": error }))).into_response();
         }
     };
-    let fingerprint = match crate::domains::version_control::change_set::workspace_fingerprint(&paths.run_dir) {
-        Ok(fingerprint) => fingerprint,
-        Err(error) => {
-            return (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(json!({ "error": error })),
-            )
-                .into_response()
-        }
-    };
+    let fingerprint =
+        match crate::domains::version_control::change_set::workspace_fingerprint(&paths.run_dir) {
+            Ok(fingerprint) => fingerprint,
+            Err(error) => {
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Json(json!({ "error": error })),
+                )
+                    .into_response();
+            }
+        };
     let changed_files: Vec<String> = crate::domains::version_control::change_set::inspect_changes(
         &paths.baseline,
         &paths.project,
@@ -680,7 +697,7 @@ pub(crate) async fn apply_task_changes(
     let paths = match development_run_paths(&state, &task) {
         Ok(paths) => paths,
         Err(error) => {
-            return (StatusCode::CONFLICT, Json(json!({ "error": error }))).into_response()
+            return (StatusCode::CONFLICT, Json(json!({ "error": error }))).into_response();
         }
     };
     let body = payload.map(|Json(body)| body).unwrap_or_default();
@@ -693,7 +710,7 @@ pub(crate) async fn apply_task_changes(
                     StatusCode::INTERNAL_SERVER_ERROR,
                     Json(json!({ "error": error })),
                 )
-                    .into_response()
+                    .into_response();
             }
         };
     let verification_passed = task.verification.as_ref().is_some_and(|receipt| {
@@ -724,7 +741,7 @@ pub(crate) async fn apply_task_changes(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 Json(json!({ "error": error })),
             )
-                .into_response()
+                .into_response();
         }
     };
     if change_set.files.is_empty() {
@@ -764,7 +781,7 @@ pub(crate) async fn apply_task_changes(
                 StatusCode::CONFLICT,
                 Json(json!({ "error": error, "kind": "apply_rejected" })),
             )
-                .into_response()
+                .into_response();
         }
     };
     state.task_manager.update_development_run(
@@ -830,15 +847,26 @@ mod tests {
 
         assert!(!plan.is_empty());
         let first = &plan[0];
-        assert!(first.label.contains("TDD Targeted Maven Test: AgentSdkTest"));
-        assert_eq!(first.args, vec!["-pl", "common", "test", "-Dtest=AgentSdkTest"]);
+        assert!(
+            first
+                .label
+                .contains("TDD Targeted Maven Test: AgentSdkTest")
+        );
+        assert_eq!(
+            first.args,
+            vec!["-pl", "common", "test", "-Dtest=AgentSdkTest"]
+        );
     }
 
     #[test]
     fn test_verification_plan_with_frontend_test_changes() {
         let temp = tempfile::tempdir().unwrap();
         let run_dir = temp.path();
-        std::fs::write(run_dir.join("package.json"), r#"{"scripts":{"test":"vitest"}}"#).unwrap();
+        std::fs::write(
+            run_dir.join("package.json"),
+            r#"{"scripts":{"test":"vitest"}}"#,
+        )
+        .unwrap();
 
         let changed = vec!["src/app/agent.test.ts".to_string()];
         let plan = verification_plan_with_changes(run_dir, &changed);
@@ -868,13 +896,20 @@ diff --git a/ui/src/App.tsx b/ui/src/App.tsx
         assert_eq!(review.status, "changes_requested");
         assert_eq!(review.findings.len(), 2);
 
-        let jpa_finding = review.findings.iter().find(|f| f.rule.contains("JPA")).unwrap();
+        let jpa_finding = review
+            .findings
+            .iter()
+            .find(|f| f.rule.contains("JPA"))
+            .unwrap();
         assert_eq!(jpa_finding.severity, "blocker");
         assert!(jpa_finding.message.contains("MyBatis-Plus"));
 
-        let color_finding = review.findings.iter().find(|f| f.rule.contains("UI-01")).unwrap();
+        let color_finding = review
+            .findings
+            .iter()
+            .find(|f| f.rule.contains("UI-01"))
+            .unwrap();
         assert_eq!(color_finding.severity, "warning");
         assert!(color_finding.message.contains("bg-amber-"));
     }
 }
-

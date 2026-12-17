@@ -2,7 +2,7 @@
 
 use crate::domains::agent_cognitive::executor::ToolExecutor;
 use crate::infrastructure::fs_path::resolve_safe_path;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
 pub struct FindByNameTool {
@@ -141,8 +141,7 @@ impl ToolExecutor for GrepSearchTool {
         } else {
             let walker = ignore::WalkBuilder::new(&path).build();
             for entry in walker.flatten() {
-                if entry.file_type().map_or(false, |ft| ft.is_file())
-                    && process_file(entry.path())
+                if entry.file_type().map_or(false, |ft| ft.is_file()) && process_file(entry.path())
                 {
                     break;
                 }
@@ -192,10 +191,7 @@ impl ToolExecutor for AstGrepTool {
             .and_then(|v| v.as_str())
             .ok_or("Missing pattern")?;
         let rewrite = args.get("rewrite").and_then(|v| v.as_str());
-        let path_str = args
-            .get("path")
-            .and_then(|v| v.as_str())
-            .unwrap_or(".");
+        let path_str = args.get("path").and_then(|v| v.as_str()).unwrap_or(".");
         let language = args.get("language").and_then(|v| v.as_str());
 
         let target_path = resolve_safe_path(path_str, &self.workspace_root)?;
@@ -208,7 +204,11 @@ impl ToolExecutor for AstGrepTool {
         cmd.arg("--pattern").arg(pattern);
 
         if let Some(rw) = rewrite {
-            super::diagnostics::record_shadow_backup(&self.workspace_root, &target_path, "ast_grep_rewrite");
+            super::diagnostics::record_shadow_backup(
+                &self.workspace_root,
+                &target_path,
+                "ast_grep_rewrite",
+            );
             cmd.arg("--rewrite").arg(rw);
             cmd.arg("--update-all");
         } else {
@@ -228,7 +228,12 @@ impl ToolExecutor for AstGrepTool {
             cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
         }
 
-        let output = cmd.output().map_err(|e| format!("Failed to execute ast-grep: {}. Make sure ast-grep is on PATH.", e))?;
+        let output = cmd.output().map_err(|e| {
+            format!(
+                "Failed to execute ast-grep: {}. Make sure ast-grep is on PATH.",
+                e
+            )
+        })?;
         let stdout = String::from_utf8_lossy(&output.stdout);
 
         if rewrite.is_some() {

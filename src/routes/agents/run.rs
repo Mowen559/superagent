@@ -24,12 +24,11 @@ use futures::stream::{self, Stream, StreamExt};
 use serde::Deserialize;
 use serde_json::json;
 
+use crate::AppState;
 use crate::models::task::TaskStatus;
 use crate::services::agent::{
-    self, types::SyncConfigPayload, AgentKind, AgentMessage, ExecOptions,
+    self, AgentKind, AgentMessage, ExecOptions, types::SyncConfigPayload,
 };
-use crate::AppState;
-
 
 use super::interact::to_sse_event;
 
@@ -133,8 +132,7 @@ pub(crate) fn stage_images(task_id: &str, images: &[String]) -> Result<Vec<Strin
                 MAX_STAGED_IMAGE_BYTES
             ));
         }
-        let dir = crate::config::app_paths::AppPaths::new()
-            .ensure_data_dir(&["uploads", task_id]);
+        let dir = crate::config::app_paths::AppPaths::new().ensure_data_dir(&["uploads", task_id]);
         let path = dir.join(format!("img_{index:02}.{extension}"));
         std::fs::write(&path, &bytes)
             .map_err(|e| format!("images[{index}] staging failed: {e}"))?;
@@ -191,7 +189,10 @@ pub(crate) fn resolve_agent_timeout(requested: Option<u64>) -> Result<Duration, 
 
 /// Launch an agent run as a background task. Returns `{ taskId }` immediately;
 /// the caller streams progress via `/api/agents/tasks/:id/events`.
-pub(crate) async fn run_agent(State(state): State<Arc<AppState>>, Json(body): Json<RunBody>) -> Response {
+pub(crate) async fn run_agent(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<RunBody>,
+) -> Response {
     if state.task_manager.is_shutting_down() {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
@@ -220,7 +221,7 @@ pub(crate) async fn run_agent(State(state): State<Arc<AppState>>, Json(body): Js
                 StatusCode::BAD_REQUEST,
                 Json(json!({ "error": error, "kind": "invalid_timeout" })),
             )
-                .into_response()
+                .into_response();
         }
     };
 
@@ -231,7 +232,11 @@ pub(crate) async fn run_agent(State(state): State<Arc<AppState>>, Json(body): Js
             Some(mode) => Some(mode.as_str().to_string()),
             None => {
                 let trimmed = raw.trim().to_ascii_lowercase();
-                if trimmed == "agent" || trimmed == "chat" || trimmed == "ask" || trimmed == "review" {
+                if trimmed == "agent"
+                    || trimmed == "chat"
+                    || trimmed == "ask"
+                    || trimmed == "review"
+                {
                     Some("guarded".to_string())
                 } else {
                     return (
@@ -255,7 +260,10 @@ pub(crate) async fn run_agent(State(state): State<Arc<AppState>>, Json(body): Js
         if let Some(fallback_root) = detect_fallback_workspace_root() {
             let root_str = fallback_root.to_string_lossy().to_string();
             let _ = state.workspace_capabilities.open(&fallback_root);
-            tracing::info!("[run_agent] 自动提升工作区根目录至真实项目根路径: {}", root_str);
+            tracing::info!(
+                "[run_agent] 自动提升工作区根目录至真实项目根路径: {}",
+                root_str
+            );
             root_str
         } else {
             "".to_string()
@@ -344,17 +352,24 @@ pub(crate) async fn run_agent(State(state): State<Arc<AppState>>, Json(body): Js
                 &baseline_path,
             )
             .and_then(|_| {
-                crate::domains::version_control::change_set::copy_workspace(std::path::Path::new(&project_bg), &run_dir)
+                crate::domains::version_control::change_set::copy_workspace(
+                    std::path::Path::new(&project_bg),
+                    &run_dir,
+                )
             }) {
                 Ok(_) => {
-                    state_bg
-                        .task_manager
-                        .update_workspace_baseline(&task_bg, baseline_path.to_string_lossy().to_string());
+                    state_bg.task_manager.update_workspace_baseline(
+                        &task_bg,
+                        baseline_path.to_string_lossy().to_string(),
+                    );
                     cwd_path = run_dir.to_string_lossy().to_string();
                 }
                 Err(error) => {
-                    state_bg.task_manager.update_status(&task_bg, TaskStatus::Failed,
-                        Some(format!("Failed to prepare isolated workspace: {error}")));
+                    state_bg.task_manager.update_status(
+                        &task_bg,
+                        TaskStatus::Failed,
+                        Some(format!("Failed to prepare isolated workspace: {error}")),
+                    );
                     return;
                 }
             }
@@ -383,8 +398,7 @@ pub(crate) async fn run_agent(State(state): State<Arc<AppState>>, Json(body): Js
     });
     state.task_manager.register_handle(&task_id, handle);
 
-    Json(json!({ "taskId": task_id, "status": "running" }))
-        .into_response()
+    Json(json!({ "taskId": task_id, "status": "running" })).into_response()
 }
 
 #[cfg(test)]
@@ -414,8 +428,11 @@ mod tests {
         // 1x1 透明 PNG
         let png_base64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
         let data_url = format!("data:image/png;base64,{png_base64}");
-        let staged = stage_images("test-task-stage", &[data_url, "C:\\abs\\photo.jpg".to_string()])
-            .expect("staging should succeed");
+        let staged = stage_images(
+            "test-task-stage",
+            &[data_url, "C:\\abs\\photo.jpg".to_string()],
+        )
+        .expect("staging should succeed");
         assert_eq!(staged.len(), 2);
         assert!(staged[0].ends_with("img_00.png"));
         assert!(std::path::Path::new(&staged[0]).exists());
@@ -453,7 +470,8 @@ mod tests {
             "projectPath": "/path/to/project",
             "mode": "agent"
         }"#;
-        let body: RunBody = serde_json::from_str(json_data).expect("should deserialize successfully");
+        let body: RunBody =
+            serde_json::from_str(json_data).expect("should deserialize successfully");
         assert_eq!(body.effective_agent(), "superagent");
         assert_eq!(body.prompt, "test prompt");
         assert_eq!(body.effective_project(), "/path/to/project");
@@ -470,7 +488,8 @@ mod tests {
             "mode": "agent",
             "contextPills": []
         }"#;
-        let body: RunBody = serde_json::from_str(json_data).expect("should deserialize both keys without duplicate field error");
+        let body: RunBody = serde_json::from_str(json_data)
+            .expect("should deserialize both keys without duplicate field error");
         assert_eq!(body.effective_agent(), "superagent");
         assert_eq!(body.effective_project(), "/path/a");
     }
@@ -480,7 +499,8 @@ mod tests {
         let json_data = r#"{
             "prompt": "another prompt"
         }"#;
-        let body: RunBody = serde_json::from_str(json_data).expect("should deserialize with default agent");
+        let body: RunBody =
+            serde_json::from_str(json_data).expect("should deserialize with default agent");
         assert_eq!(body.effective_agent(), "superagent");
         assert_eq!(body.prompt, "another prompt");
     }

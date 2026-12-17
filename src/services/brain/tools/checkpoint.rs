@@ -1,5 +1,5 @@
 use crate::domains::agent_cognitive::executor::ToolExecutor;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::PathBuf;
 
 /// 检查点创建工具 (Create Checkpoint)
@@ -50,7 +50,8 @@ impl ToolExecutor for CreateCheckpointTool {
             .unwrap_or("Manual checkpoint");
 
         let cwd_str = self.workspace_root.to_string_lossy().to_string();
-        let checkpoint = crate::domains::version_control::git_service::create_checkpoint(&cwd_str, description)?;
+        let checkpoint =
+            crate::domains::version_control::git_service::create_checkpoint(&cwd_str, description)?;
 
         Ok(json!({
             "status": "success",
@@ -109,10 +110,16 @@ impl ToolExecutor for RevertToCheckpointTool {
 
     fn execute(&self, args: Value) -> Result<Value, String> {
         let checkpoint_id = args.get("checkpoint_id").and_then(|v| v.as_str());
-        let reason = args.get("reason").and_then(|v| v.as_str()).unwrap_or("Abandoning dead end hypothesis");
+        let reason = args
+            .get("reason")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Abandoning dead end hypothesis");
 
         let cwd_str = self.workspace_root.to_string_lossy().to_string();
-        let message = crate::domains::version_control::git_service::revert_to_checkpoint(&cwd_str, checkpoint_id)?;
+        let message = crate::domains::version_control::git_service::revert_to_checkpoint(
+            &cwd_str,
+            checkpoint_id,
+        )?;
 
         Ok(json!({
             "status": "success",
@@ -160,4 +167,3 @@ impl ToolExecutor for ListCheckpointsTool {
         }))
     }
 }
-

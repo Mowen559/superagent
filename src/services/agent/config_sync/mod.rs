@@ -7,8 +7,8 @@ use std::sync::Arc;
 pub mod adapter;
 pub mod adapters;
 pub mod coordinator;
-pub mod transaction;
 pub mod history;
+pub mod transaction;
 
 pub fn get_adapter(kind: AgentKind) -> Option<Arc<dyn CliConfigAdapter>> {
     match kind {

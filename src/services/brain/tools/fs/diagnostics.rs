@@ -1,6 +1,6 @@
 //! 文件变更前后置钩子：影子备份、即时语法/LSP/架构契约诊断与符号影响面推演
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::Path;
 
 /// 触发前置影子 Git 快照备份（Spinal Reflex - Shadow Backup）
@@ -8,7 +8,11 @@ pub fn record_shadow_backup(workspace_root: &Path, target_path: &Path, op_label:
     let cwd_str = workspace_root.to_string_lossy().to_string();
     let _ = crate::domains::version_control::git_service::record_ai_snapshot(
         &cwd_str,
-        &format!("[Shadow Backup] Auto-backup before {} {}", op_label, target_path.display()),
+        &format!(
+            "[Shadow Backup] Auto-backup before {} {}",
+            op_label,
+            target_path.display()
+        ),
     );
 }
 
@@ -137,7 +141,10 @@ pub fn collect_file_diagnostics(path: &Path, content: &str) -> Vec<Value> {
 }
 
 /// 快速执行带超时的子进程命令
-fn run_command_with_timeout(mut cmd: std::process::Command, timeout_secs: u64) -> Option<std::process::Output> {
+fn run_command_with_timeout(
+    mut cmd: std::process::Command,
+    timeout_secs: u64,
+) -> Option<std::process::Output> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -195,7 +202,7 @@ fn check_rust_file(path: &Path) -> Vec<Value> {
                     if let Some(msg) = val.get("message") {
                         let level = msg.get("level").and_then(|l| l.as_str()).unwrap_or("");
                         let text = msg.get("message").and_then(|m| m.as_str()).unwrap_or("");
-                        
+
                         // 只关注当前文件或具有 error 级别的诊断
                         let spans = msg.get("spans").and_then(|s| s.as_array());
                         let mut line_num = 1;
@@ -204,11 +211,21 @@ fn check_rust_file(path: &Path) -> Vec<Value> {
 
                         if let Some(spans_arr) = spans {
                             for span in spans_arr {
-                                if let Some(file_name) = span.get("file_name").and_then(|f| f.as_str()) {
-                                    if !path_file_name.is_empty() && file_name.contains(path_file_name) {
+                                if let Some(file_name) =
+                                    span.get("file_name").and_then(|f| f.as_str())
+                                {
+                                    if !path_file_name.is_empty()
+                                        && file_name.contains(path_file_name)
+                                    {
                                         belongs_to_current = true;
-                                        line_num = span.get("line_start").and_then(|l| l.as_u64()).unwrap_or(1);
-                                        col_num = span.get("column_start").and_then(|c| c.as_u64()).unwrap_or(1);
+                                        line_num = span
+                                            .get("line_start")
+                                            .and_then(|l| l.as_u64())
+                                            .unwrap_or(1);
+                                        col_num = span
+                                            .get("column_start")
+                                            .and_then(|c| c.as_u64())
+                                            .unwrap_or(1);
                                         break;
                                     }
                                 }
@@ -249,7 +266,10 @@ fn check_python_file(path: &Path) -> Vec<Value> {
                     let parts: Vec<&str> = line.split("line ").collect();
                     if parts.len() > 1 {
                         let num_part = parts[1].split_whitespace().next().unwrap_or("1");
-                        if let Ok(num) = num_part.trim_matches(|c: char| !c.is_ascii_digit()).parse::<u64>() {
+                        if let Ok(num) = num_part
+                            .trim_matches(|c: char| !c.is_ascii_digit())
+                            .parse::<u64>()
+                        {
                             line_num = num;
                         }
                     }
@@ -270,8 +290,12 @@ fn check_python_file(path: &Path) -> Vec<Value> {
 /// 针对 JS/TS 文件触发快速语法自检
 fn check_js_ts_file(path: &Path) -> Vec<Value> {
     let mut diags = Vec::new();
-    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-    
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+
     if ext == "js" || ext == "mjs" || ext == "cjs" {
         let mut cmd = std::process::Command::new("node");
         cmd.arg("-c").arg(path.to_string_lossy().to_string());

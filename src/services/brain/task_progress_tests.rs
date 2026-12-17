@@ -9,18 +9,38 @@ use serde_json::json;
 
 #[test]
 fn critical_review_requires_actual_clean_reanalysis_not_success_text_or_unrelated_test() {
-    let mut p=TaskProgress::default();
-    let mut review=receipt("reject","code_review",ToolRisk::ReadOnly,false);
-    review.result=json!({"stats":{"critical_count":1},"total_files_analyzed":1,"review_scope":["source.js"]});
-    p.observe(&review);assert!(p.completion_gap().unwrap().contains("code_review"));
-    p.observe(&receipt("test","run_command",ToolRisk::ProcessControl,true));
+    let mut p = TaskProgress::default();
+    let mut review = receipt("reject", "code_review", ToolRisk::ReadOnly, false);
+    review.result =
+        json!({"stats":{"critical_count":1},"total_files_analyzed":1,"review_scope":["source.js"]});
+    p.observe(&review);
+    assert!(p.completion_gap().unwrap().contains("code_review"));
+    p.observe(&receipt(
+        "test",
+        "run_command",
+        ToolRisk::ProcessControl,
+        true,
+    ));
     assert!(p.completion_gap().is_some());
-    review.result=json!({"stats":{"critical_count":0},"total_files_analyzed":0});
-    p.observe(&review);assert!(p.completion_gap().is_some(),"empty review cannot dismiss findings");
-    review.call_id="unrelated".into();review.result=json!({"stats":{"critical_count":0},"total_files_analyzed":1,"review_scope":["other.js"]});
-    p.observe(&review);assert!(p.completion_gap().is_some(),"reviewing an unrelated file cannot clear rejection");
-    review.call_id="clean".into();review.result=json!({"stats":{"critical_count":0},"total_files_analyzed":1,"review_scope":["source.js"]});
-    p.observe(&review);assert!(p.completion_gap().is_none());
+    review.result = json!({"stats":{"critical_count":0},"total_files_analyzed":0});
+    p.observe(&review);
+    assert!(
+        p.completion_gap().is_some(),
+        "empty review cannot dismiss findings"
+    );
+    review.call_id = "unrelated".into();
+    review.result =
+        json!({"stats":{"critical_count":0},"total_files_analyzed":1,"review_scope":["other.js"]});
+    p.observe(&review);
+    assert!(
+        p.completion_gap().is_some(),
+        "reviewing an unrelated file cannot clear rejection"
+    );
+    review.call_id = "clean".into();
+    review.result =
+        json!({"stats":{"critical_count":0},"total_files_analyzed":1,"review_scope":["source.js"]});
+    p.observe(&review);
+    assert!(p.completion_gap().is_none());
 }
 
 #[test]
@@ -32,19 +52,46 @@ fn run_bound_planning_rejects_weakened_delivery_before_acknowledgement() {
     let mut progress = TaskProgress::default();
     progress.configure_delivery(dir.path(), "s", "r").unwrap();
     let mut original = plan();
-    original.delivery = Some(serde_json::from_value(json!({"version":1,"scope":"implementation", "target":"target",
-        "artifacts":[{"id":"rule","path":"rule.json","required":true}]})).unwrap());
+    original.delivery = Some(
+        serde_json::from_value(
+            json!({"version":1,"scope":"implementation", "target":"target",
+        "artifacts":[{"id":"rule","path":"rule.json","required":true}]}),
+        )
+        .unwrap(),
+    );
     progress.apply_plan(original.clone());
-    progress.observe(&receipt("read-source", "view_file", ToolRisk::ReadOnly, false));
-    progress.update(ProgressUpdate::CompleteStep {step_id:"inspect".into(),receipt_ids:vec!["read-source".into()]}).unwrap();
+    progress.observe(&receipt(
+        "read-source",
+        "view_file",
+        ToolRisk::ReadOnly,
+        false,
+    ));
+    progress
+        .update(ProgressUpdate::CompleteStep {
+            step_id: "inspect".into(),
+            receipt_ids: vec!["read-source".into()],
+        })
+        .unwrap();
     let shared = Arc::new(Mutex::new(progress));
     let before = shared.lock().unwrap().snapshot();
     let tool = RunBoundPlanTaskTool(shared.clone());
     let mut weakened = original.clone();
     weakened.delivery.as_mut().unwrap().artifacts[0].required = false;
-    assert!(tool.execute(serde_json::to_value(weakened).unwrap()).unwrap_err().contains("required delivery artifacts"));
-    assert_eq!(shared.lock().unwrap().snapshot(), before, "rejection must retain existing plan and progress");
-    assert_eq!(tool.execute(serde_json::to_value(original).unwrap()).unwrap()["status"],"planned");
+    assert!(
+        tool.execute(serde_json::to_value(weakened).unwrap())
+            .unwrap_err()
+            .contains("required delivery artifacts")
+    );
+    assert_eq!(
+        shared.lock().unwrap().snapshot(),
+        before,
+        "rejection must retain existing plan and progress"
+    );
+    assert_eq!(
+        tool.execute(serde_json::to_value(original).unwrap())
+            .unwrap()["status"],
+        "planned"
+    );
 }
 
 fn plan() -> TaskContract {
@@ -77,16 +124,31 @@ fn receipt(id: &str, name: &str, risk: ToolRisk, verification: bool) -> ToolExec
 
 #[test]
 fn native_note_does_not_invalidate_code_check_or_create_a_quality_receipt() {
-    let mut runtime=TaskProgress::default();
+    let mut runtime = TaskProgress::default();
     let contract=TaskContract::from_value(json!({"interpretation":"verify current code","success_criteria":["actual check"],
         "steps":[{"id":"verify","goal":"check code","acceptance":"quality passed","evidence_kind":"verification"}]})).unwrap();
     runtime.apply_plan(contract);
-    runtime.observe(&receipt("quality","run_command",ToolRisk::ProcessControl,true));
-    runtime.observe(&receipt("note","super_memory",ToolRisk::WorkspaceMutation,false));
-    assert!(complete(&mut runtime,"verify",&["note"]).is_err());
-    complete(&mut runtime,"verify",&["quality"]).unwrap();
+    runtime.observe(&receipt(
+        "quality",
+        "run_command",
+        ToolRisk::ProcessControl,
+        true,
+    ));
+    runtime.observe(&receipt(
+        "note",
+        "super_memory",
+        ToolRisk::WorkspaceMutation,
+        false,
+    ));
+    assert!(complete(&mut runtime, "verify", &["note"]).is_err());
+    complete(&mut runtime, "verify", &["quality"]).unwrap();
     assert!(runtime.completion_gap().is_none());
-    runtime.observe(&receipt("edit","replace_in_file",ToolRisk::WorkspaceMutation,false));
+    runtime.observe(&receipt(
+        "edit",
+        "replace_in_file",
+        ToolRisk::WorkspaceMutation,
+        false,
+    ));
     assert!(runtime.completion_gap().is_some());
 }
 
@@ -94,14 +156,31 @@ fn native_note_does_not_invalidate_code_check_or_create_a_quality_receipt() {
 fn completed_plan_and_quality_receipt_do_not_replace_required_physical_delivery() {
     let dir = tempfile::tempdir().unwrap();
     let mut progress = TaskProgress::default();
-    progress.configure_delivery(dir.path(), "session", "run").unwrap();
+    progress
+        .configure_delivery(dir.path(), "session", "run")
+        .unwrap();
     let contract = TaskContract::from_value(json!({"interpretation":"generate report","success_criteria":["real report"],
         "steps":[{"id":"check","goal":"check","acceptance":"check ran","evidence_kind":"verification"}],
         "delivery":{"version":1,"scope":"implementation","target":"original target","artifacts":[{"id":"report","path":"report.md"}]}})).unwrap();
     progress.apply_plan(contract);
-    progress.observe(&receipt("quality", "run_command", ToolRisk::ProcessControl, true));
-    progress.update(ProgressUpdate::CompleteStep { step_id:"check".into(), receipt_ids:vec!["quality".into()] }).unwrap();
-    assert!(progress.completion_gap().unwrap().contains("verify_delivery"));
+    progress.observe(&receipt(
+        "quality",
+        "run_command",
+        ToolRisk::ProcessControl,
+        true,
+    ));
+    progress
+        .update(ProgressUpdate::CompleteStep {
+            step_id: "check".into(),
+            receipt_ids: vec!["quality".into()],
+        })
+        .unwrap();
+    assert!(
+        progress
+            .completion_gap()
+            .unwrap()
+            .contains("verify_delivery")
+    );
     std::fs::write(dir.path().join("report.md"), "physical report").unwrap();
     progress.verify_delivery(&[]).unwrap();
     assert!(progress.completion_gap().is_none());
@@ -185,7 +264,12 @@ fn failed_tools_plans_todos_and_background_processes_are_not_step_evidence() {
 fn foreground_process_facts_are_citable_observations_but_not_mutation_or_verification() {
     let mut runtime = TaskProgress::default();
     runtime.apply_plan(plan());
-    let mut observed = receipt("actual-shell-id", "run_command", ToolRisk::ProcessControl, false);
+    let mut observed = receipt(
+        "actual-shell-id",
+        "run_command",
+        ToolRisk::ProcessControl,
+        false,
+    );
     observed.result = json!({"exit_code":0,"stdout":"actual directory listing"});
     runtime.observe(&observed);
     complete(&mut runtime, "inspect", &["actual-shell-id"]).unwrap();
@@ -194,16 +278,26 @@ fn foreground_process_facts_are_citable_observations_but_not_mutation_or_verific
     assert!(runtime.snapshot().to_string().contains("actual-shell-id"));
 
     use super::cognitive_runtime::{CognitiveRuntime, CompletionDecision, ReasoningMode};
-    let mut investigation = CognitiveRuntime::with_mode("分析本地安装应用的技术栈", ReasoningMode::Adaptive);
+    let mut investigation =
+        CognitiveRuntime::with_mode("分析本地安装应用的技术栈", ReasoningMode::Adaptive);
     investigation.observe_receipt(&observed);
     assert_eq!(investigation.review_completion("已通过真实的命令执行结果查验安装目录及其技术栈，结论基于实际输出；本轮没有改动安装文件，也不把目录信息当成业务播放验证。"), CompletionDecision::Accept);
 
     for (id, status, result) in [
-        ("failed-shell", ToolExecutionStatus::Failed, json!({"exit_code":1})),
-        ("background-shell", ToolExecutionStatus::Succeeded, json!({"process_id":123})),
+        (
+            "failed-shell",
+            ToolExecutionStatus::Failed,
+            json!({"exit_code":1}),
+        ),
+        (
+            "background-shell",
+            ToolExecutionStatus::Succeeded,
+            json!({"process_id":123}),
+        ),
     ] {
         let mut bad = receipt(id, "run_command", ToolRisk::ProcessControl, false);
-        bad.status = status; bad.result = result;
+        bad.status = status;
+        bad.result = result;
         runtime.observe(&bad);
         assert!(complete(&mut runtime, "inspect", &[id]).is_err());
     }
@@ -213,12 +307,22 @@ fn foreground_process_facts_are_citable_observations_but_not_mutation_or_verific
 fn conservative_process_risk_cannot_bind_a_structured_mutation_step() {
     let mut progress = TaskProgress::default();
     progress.apply_plan(plan());
-    let mut command = receipt("inspect-risk", "run_command", ToolRisk::WorkspaceMutation, false);
+    let mut command = receipt(
+        "inspect-risk",
+        "run_command",
+        ToolRisk::WorkspaceMutation,
+        false,
+    );
     command.result = json!({"exit_code":0,"stdout":"unchanged JSON contents"});
     progress.observe(&command);
     complete(&mut progress, "inspect", &["inspect-risk"]).unwrap();
     assert!(complete(&mut progress, "change", &["inspect-risk"]).is_err());
-    progress.observe(&receipt("real-edit", "write_to_file", ToolRisk::WorkspaceMutation, false));
+    progress.observe(&receipt(
+        "real-edit",
+        "write_to_file",
+        ToolRisk::WorkspaceMutation,
+        false,
+    ));
     complete(&mut progress, "change", &["real-edit"]).unwrap();
 }
 
@@ -311,7 +415,9 @@ fn identical_plan_retransmission_preserves_fresh_evidence_and_revision() {
     assert!(runtime.completion_gap().is_none());
     // A genuine change still invalidates prior completion bindings.
     let mut changed = plan();
-    changed.success_criteria.push("Additional acceptance".into());
+    changed
+        .success_criteria
+        .push("Additional acceptance".into());
     assert!(runtime.apply_plan(changed));
     assert!(runtime.completion_gap().is_some());
 }
@@ -372,7 +478,13 @@ fn verified() -> TaskProgress {
 #[test]
 fn rollback_preserves_requirements_but_rejects_all_old_receipts() {
     let mut runtime = verified();
-    let original = runtime.render().unwrap().split("[Subgoal Evidence]").next().unwrap().to_string();
+    let original = runtime
+        .render()
+        .unwrap()
+        .split("[Subgoal Evidence]")
+        .next()
+        .unwrap()
+        .to_string();
     runtime.invalidate_after_rollback();
     assert!(runtime.render().unwrap().starts_with(&original));
     assert!(complete(&mut runtime, "inspect", &["read"]).is_err());
@@ -475,7 +587,9 @@ fn duplicate_delta_is_a_noop_and_full_replacement_invalidates_old_checks() {
     assert_eq!(result["plan_revision"], 1);
     assert!(runtime.completion_gap().is_none());
     let mut replacement = plan();
-    replacement.constraints.push("A genuinely new constraint".into());
+    replacement
+        .constraints
+        .push("A genuinely new constraint".into());
     runtime.apply_plan(replacement);
     complete(&mut runtime, "inspect", &["read"]).unwrap();
     complete(&mut runtime, "change", &["write"]).unwrap();

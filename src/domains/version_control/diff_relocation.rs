@@ -116,7 +116,11 @@ pub struct AnchorAligner;
 impl AnchorAligner {
     /// 寻找文件中与 needle 最相似的代码块候选（供 SWE-agent 风格的诊断引导使用）
     pub fn find_closest_candidate(haystack: &str, needle: &str) -> Option<ClosestCandidate> {
-        let needle_lines: Vec<&str> = needle.lines().map(str::trim).filter(|s| !s.is_empty()).collect();
+        let needle_lines: Vec<&str> = needle
+            .lines()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
         if needle_lines.is_empty() {
             return None;
         }
@@ -231,13 +235,18 @@ impl AnchorAligner {
 
     /// 策略 3 实现：行级别去除两端空白后进行逐行匹配
     fn align_line_trimmed(haystack: &str, needle: &str) -> Option<AlignmentResult> {
-        let needle_lines: Vec<&str> = needle.lines().map(str::trim).filter(|s| !s.is_empty()).collect();
+        let needle_lines: Vec<&str> = needle
+            .lines()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
         if needle_lines.is_empty() {
             return None;
         }
 
         let haystack_lines_raw: Vec<&str> = haystack.lines().collect();
-        let haystack_lines_trimmed: Vec<&str> = haystack_lines_raw.iter().map(|s| s.trim()).collect();
+        let haystack_lines_trimmed: Vec<&str> =
+            haystack_lines_raw.iter().map(|s| s.trim()).collect();
 
         let n_len = needle_lines.len();
         if n_len > haystack_lines_trimmed.len() {
@@ -255,7 +264,8 @@ impl AnchorAligner {
         // 仅当唯一匹配时，安全应用自愈，防止多重歧义
         if matches.len() == 1 {
             let (start_line_idx, end_line_idx) = matches[0];
-            let (start_byte, end_byte) = lines_to_byte_range(haystack, start_line_idx, end_line_idx)?;
+            let (start_byte, end_byte) =
+                lines_to_byte_range(haystack, start_line_idx, end_line_idx)?;
             let matched_text = haystack[start_byte..end_byte].to_string();
 
             return Some(AlignmentResult {
@@ -273,7 +283,11 @@ impl AnchorAligner {
 
     /// 策略 4 实现：滑动窗口相似度匹配（针对少量字符变动或行内注释轻微差异）
     fn align_sliding_window_fuzzy(haystack: &str, needle: &str) -> Option<AlignmentResult> {
-        let needle_lines: Vec<&str> = needle.lines().map(str::trim).filter(|s| !s.is_empty()).collect();
+        let needle_lines: Vec<&str> = needle
+            .lines()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect();
         if needle_lines.is_empty() {
             return None;
         }
@@ -393,7 +407,11 @@ fn map_normalized_index_to_original(haystack: &str, norm_target_idx: usize) -> O
     }
 }
 
-fn lines_to_byte_range(haystack: &str, start_line: usize, end_line: usize) -> Option<(usize, usize)> {
+fn lines_to_byte_range(
+    haystack: &str,
+    start_line: usize,
+    end_line: usize,
+) -> Option<(usize, usize)> {
     let mut current_line = 0;
     let mut start_byte = None;
     let mut end_byte = None;
@@ -482,7 +500,8 @@ mod tests {
         let content = "line 1\nline 2: fn process_order(id: u64) -> Result<()> {\nline 3:     let valid = true;\nline 4: }\nline 5\n";
         // LLM hallucinated slightly different signature
         let search = "fn process_order(order_id: u64) {\n    let valid = true;\n}";
-        let candidate = AnchorAligner::find_closest_candidate(content, search).expect("should find closest candidate");
+        let candidate = AnchorAligner::find_closest_candidate(content, search)
+            .expect("should find closest candidate");
         assert!(candidate.snippet.contains("process_order"));
         assert!(candidate.start_line >= 2);
     }
