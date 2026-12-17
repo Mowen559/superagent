@@ -39,16 +39,21 @@ pub(crate) fn configured_file(value: &str) -> bool {
 impl OcrProvider for PaddleOcrProvider {
     fn descriptor(&self, settings: &VisualSettings) -> ProviderDescriptor {
         let paddle = &settings.paddle_ocr;
-        let ready = configured_file(&paddle.detection_model_path)
+        let configured = configured_file(&paddle.detection_model_path)
             && configured_file(&paddle.recognition_model_path)
             && configured_file(&paddle.keys_path);
+        let runtime = crate::services::inference_runtime::ensure_available();
+        let ready = configured && runtime.is_ok();
         descriptor(
             "paddleocr-rs",
             ProviderKind::Ocr,
             "PaddleOCR-rs ONNX",
             "0.2.7",
             ready,
-            (!ready).then(|| "请配置 detection、recognition ONNX 模型和 keys 文件".to_string()),
+            runtime.err().or_else(|| {
+                (!configured)
+                    .then(|| "请配置 detection、recognition ONNX 模型和 keys 文件".to_string())
+            }),
             vec![
                 "paddleOcr.detectionModelPath".to_string(),
                 "paddleOcr.recognitionModelPath".to_string(),
@@ -63,6 +68,7 @@ impl OcrProvider for PaddleOcrProvider {
         image_path: &Path,
         settings: &VisualSettings,
     ) -> Result<OcrProviderOutput, String> {
+        crate::services::inference_runtime::ensure_available()?;
         let detection = PathBuf::from(settings.paddle_ocr.detection_model_path.trim());
         let recognition = PathBuf::from(settings.paddle_ocr.recognition_model_path.trim());
         let keys = PathBuf::from(settings.paddle_ocr.keys_path.trim());
@@ -179,17 +185,14 @@ impl RapidOcrProvider {
 #[async_trait]
 impl OcrProvider for RapidOcrProvider {
     fn descriptor(&self, settings: &VisualSettings) -> ProviderDescriptor {
-        let paddle = &settings.paddle_ocr;
-        let configured = configured_file(&paddle.detection_model_path)
-            && configured_file(&paddle.recognition_model_path)
-            && configured_file(&paddle.keys_path);
+        let runtime = crate::services::inference_runtime::ensure_available();
         descriptor(
             "rapid-ocr",
             ProviderKind::Ocr,
             "Rapid OCR (ONNX)",
             "0.1.0",
-            true, // Always ready, downloads automatically if not configured
-            None,
+            runtime.is_ok(),
+            runtime.err(),
             vec![
                 "paddleOcr.detectionModelPath".to_string(),
                 "paddleOcr.recognitionModelPath".to_string(),
@@ -204,6 +207,7 @@ impl OcrProvider for RapidOcrProvider {
         image_path: &Path,
         settings: &VisualSettings,
     ) -> Result<OcrProviderOutput, String> {
+        crate::services::inference_runtime::ensure_available()?;
         let detection = PathBuf::from(settings.paddle_ocr.detection_model_path.trim());
         let recognition = PathBuf::from(settings.paddle_ocr.recognition_model_path.trim());
         let keys = PathBuf::from(settings.paddle_ocr.keys_path.trim());

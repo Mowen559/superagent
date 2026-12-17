@@ -109,9 +109,14 @@ struct WindowInfo {
     is_minimized: bool,
 }
 
+#[cfg(not(all(feature = "vision-xcap", any(windows, target_os = "macos", feature = "linux-desktop"))))]
+async fn windows() -> Result<Json<Value>, ApiError> {
+    Err(unsupported("Window enumeration requires the desktop capture backend"))
+}
+
+#[cfg(all(feature = "vision-xcap", any(windows, target_os = "macos", feature = "linux-desktop")))]
 async fn windows() -> Result<Json<Value>, ApiError> {
     let mut win_list = Vec::new();
-    #[cfg(feature = "vision-xcap")]
     if let Ok(windows) = xcap::Window::all() {
         for w in windows {
             if let (Ok(width), Ok(height)) = (w.width(), w.height()) {
@@ -163,6 +168,12 @@ async fn windows() -> Result<Json<Value>, ApiError> {
     Ok(Json(json!({ "windows": win_list })))
 }
 
+#[cfg(not(all(windows, feature = "win_native_cropper")))]
+pub async fn interactive_capture() -> Result<Json<Value>, ApiError> {
+    Err(unsupported("Interactive capture requires the Windows native cropper"))
+}
+
+#[cfg(all(windows, feature = "win_native_cropper"))]
 pub async fn interactive_capture(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<Value>, ApiError> {
@@ -258,7 +269,12 @@ async fn ocr(
 async fn tts_speak(
     Json(request): Json<crate::services::visual_pipeline::tts::TtsRequest>,
 ) -> Result<Json<crate::services::visual_pipeline::tts::TtsResponse>, ApiError> {
-    match crate::services::visual_pipeline::tts::speak_text(&request.text) {
+    let result = tokio::task::spawn_blocking(move || {
+        crate::services::visual_pipeline::tts::speak_text(&request.text)
+    })
+    .await
+    .map_err(|e| internal(e.to_string()))?;
+    match result {
         Ok(_) => Ok(Json(crate::services::visual_pipeline::tts::TtsResponse {
             success: true,
             error: None,
@@ -310,6 +326,12 @@ struct ElementRectData {
     height: f32,
 }
 
+#[cfg(not(windows))]
+async fn element() -> Result<Json<Value>, ApiError> {
+    Err(unsupported("UI element selection requires Windows UI Automation"))
+}
+
+#[cfg(windows)]
 async fn element(
     State(_state): State<Arc<AppState>>,
     Query(request): Query<ElementRequest>,
@@ -365,6 +387,9 @@ pub async fn record_start(
         || payload.y.checked_add(payload.height).is_none()
     {
         return bad_request("Invalid recording region".into()).into_response();
+    }
+    if !cfg!(windows) {
+        return unsupported("Desktop recording requires Windows").into_response();
     }
     let output_dir = state.visual_pipeline.artifact_dir().to_path_buf();
     let audio_config = AudioConfig::None;
@@ -439,6 +464,12 @@ pub async fn record_status() -> Json<Value> {
     ))
 }
 
+#[cfg(not(windows))]
+pub async fn install_ffmpeg() -> Result<Json<Value>, ApiError> {
+    Err(unsupported("Install FFmpeg with your system package manager"))
+}
+
+#[cfg(windows)]
 pub async fn install_ffmpeg() -> Result<Json<Value>, ApiError> {
     match crate::services::visual_pipeline::record_manager::install_ffmpeg().await {
         Ok(_) => Ok(Json(json!({ "success": true }))),
@@ -490,6 +521,12 @@ pub async fn stitch_images(Json(payload): Json<StitchRequest>) -> Result<Json<Va
     }
 }
 
+fn unsupported(message: &str) -> ApiError {
+    (StatusCode::NOT_IMPLEMENTED, Json(json!({
+        "kind": "unsupported_capability", "error": message
+    })))
+}
+
 fn bad_request(error: String) -> ApiError {
     (
         StatusCode::BAD_REQUEST,
@@ -512,6 +549,9 @@ fn internal(error: String) -> ApiError {
 }
 
 fn provider_error(error: String) -> ApiError {
+    if error.starts_with("No provider available") {
+        return unsupported(&error);
+    }
     let status = if error.contains("not ready")
         || error.contains("缂哄皯鐜鍙橀噺")
         || error.contains("not configured")

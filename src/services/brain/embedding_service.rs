@@ -44,6 +44,7 @@ impl FastEmbedService {
             );
         }
 
+        crate::services::inference_runtime::ensure_available().map_err(anyhow::Error::msg)?;
         let mut options = InitOptions::new(EmbeddingModel::AllMiniLML6V2);
         options.show_download_progress = false;
         let model =

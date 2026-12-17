@@ -14,10 +14,16 @@ use crate::services::visual_pipeline::types::{
 use super::common::*;
 use super::*;
 
-#[cfg(feature = "vision-xcap")]
+#[cfg(all(
+    feature = "vision-xcap",
+    any(windows, target_os = "macos", feature = "linux-desktop")
+))]
 pub struct XcapScreenshotProvider;
 
-#[cfg(feature = "vision-xcap")]
+#[cfg(all(
+    feature = "vision-xcap",
+    any(windows, target_os = "macos", feature = "linux-desktop")
+))]
 #[async_trait]
 impl ScreenshotProvider for XcapScreenshotProvider {
     fn descriptor(&self, _settings: &VisualSettings) -> ProviderDescriptor {
@@ -135,10 +141,10 @@ impl ScreenshotProvider for XcapScreenshotProvider {
     }
 }
 
-#[cfg(feature = "vision-snowcapture")]
+#[cfg(all(windows, feature = "vision-snowcapture"))]
 pub struct SnowCaptureScreenshotProvider;
 
-#[cfg(feature = "vision-snowcapture")]
+#[cfg(all(windows, feature = "vision-snowcapture"))]
 #[async_trait]
 impl ScreenshotProvider for SnowCaptureScreenshotProvider {
     fn descriptor(&self, _settings: &VisualSettings) -> ProviderDescriptor {

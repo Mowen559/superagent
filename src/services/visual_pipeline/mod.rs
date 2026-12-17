@@ -1,9 +1,9 @@
 mod builtin;
-#[cfg(feature = "win_native_cropper")]
+#[cfg(all(windows, feature = "win_native_cropper"))]
 pub mod cropper;
 mod external;
 pub mod ffmpeg_engine;
-#[cfg(feature = "win_native_cropper")]
+#[cfg(all(windows, feature = "win_native_cropper"))]
 pub mod native_cropper;
 pub mod pin_window;
 pub mod record_manager;
@@ -20,7 +20,10 @@ use crate::config::app_paths::AppPaths;
 
 #[cfg(feature = "vision-paddleocr")]
 use self::builtin::PaddleOcrProvider;
-#[cfg(feature = "vision-xcap")]
+#[cfg(all(
+    feature = "vision-xcap",
+    any(windows, target_os = "macos", feature = "linux-desktop")
+))]
 use self::builtin::XcapScreenshotProvider;
 use self::builtin::{
     DeepLTranslationProvider, GoogleTranslationProvider, HubLlmTranslationProvider,
@@ -47,7 +50,7 @@ impl ProviderRegistry {
     fn build(plugin_dir: &Path, client: reqwest::Client) -> Self {
         #[cfg(feature = "vision-rapidocr")]
         use self::builtin::RapidOcrProvider;
-        #[cfg(feature = "vision-snowcapture")]
+        #[cfg(all(windows, feature = "vision-snowcapture"))]
         use self::builtin::SnowCaptureScreenshotProvider;
 
         let mut registry = Self {
@@ -56,11 +59,14 @@ impl ProviderRegistry {
             translations: HashMap::new(),
             warnings: vec![],
         };
-        #[cfg(feature = "vision-xcap")]
+        #[cfg(all(
+            feature = "vision-xcap",
+            any(windows, target_os = "macos", feature = "linux-desktop")
+        ))]
         registry
             .screenshots
             .insert("xcap".to_string(), Arc::new(XcapScreenshotProvider));
-        #[cfg(feature = "vision-snowcapture")]
+        #[cfg(all(windows, feature = "vision-snowcapture"))]
         registry.screenshots.insert(
             "snow-capture".to_string(),
             Arc::new(SnowCaptureScreenshotProvider),
@@ -138,13 +144,32 @@ impl VisualPipelineRuntime {
         let artifact_dir = app_paths.ensure_data_dir(&["vision", "artifacts"]);
         let plugin_dir = app_paths.ensure_data_dir(&["vision", "plugins"]);
         let settings_path = visual_dir.join("settings.json");
-        let current_settings = settings::read(&settings_path);
+        let mut current_settings = settings::read(&settings_path);
+        // Keep imported settings on disk. Only replace unavailable built-in
+        // selections in memory, leaving configured external providers alone.
+        let registry = ProviderRegistry::build(&plugin_dir, client.clone());
+        let defaults = VisualSettings::default();
+        if matches!(
+            current_settings.screenshot_provider.as_str(),
+            "" | "snow-capture" | "xcap"
+        ) && !registry
+            .screenshots
+            .contains_key(&current_settings.screenshot_provider)
+        {
+            current_settings.screenshot_provider = defaults.screenshot_provider;
+        }
+        if matches!(
+            current_settings.ocr_provider.as_str(),
+            "" | "rapid-ocr" | "paddleocr-rs"
+        ) && !registry.ocr.contains_key(&current_settings.ocr_provider)
+        {
+            current_settings.ocr_provider = defaults.ocr_provider;
+        }
         if !settings_path.exists() {
             if let Err(error) = settings::write_atomic(&settings_path, &current_settings) {
                 tracing::warn!("failed to initialize visual settings: {error}");
             }
         }
-        let registry = ProviderRegistry::build(&plugin_dir, client.clone());
         Self {
             settings_path,
             artifact_dir,
@@ -202,13 +227,15 @@ impl VisualPipelineRuntime {
                 .registry
                 .read()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            if !registry.screenshots.contains_key(&next.screenshot_provider) {
+            if !next.screenshot_provider.is_empty()
+                && !registry.screenshots.contains_key(&next.screenshot_provider)
+            {
                 return Err(format!(
                     "unknown screenshot provider: {}",
                     next.screenshot_provider
                 ));
             }
-            if !registry.ocr.contains_key(&next.ocr_provider) {
+            if !next.ocr_provider.is_empty() && !registry.ocr.contains_key(&next.ocr_provider) {
                 return Err(format!("unknown OCR provider: {}", next.ocr_provider));
             }
             if !registry
@@ -249,6 +276,7 @@ impl VisualPipelineRuntime {
         provider.monitors().await
     }
 
+    #[cfg(all(windows, feature = "win_native_cropper"))]
     pub async fn interactive_capture(
         self: std::sync::Arc<Self>,
     ) -> Result<Option<(VisualArtifact, String, i32, i32, i32, i32)>, String> {
@@ -514,6 +542,9 @@ impl VisualPipelineRuntime {
     }
 
     fn screenshot_provider(&self, id: &str) -> Result<Arc<dyn ScreenshotProvider>, String> {
+        if id.is_empty() {
+            return Err("No provider available for screenshot in this configuration".into());
+        }
         self.registry
             .read()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -524,6 +555,9 @@ impl VisualPipelineRuntime {
     }
 
     fn ocr_provider(&self, id: &str) -> Result<Arc<dyn OcrProvider>, String> {
+        if id.is_empty() {
+            return Err("No provider available for ocr in this configuration".into());
+        }
         self.registry
             .read()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -677,7 +711,10 @@ mod tests {
         let runtime = test_runtime();
         let catalog = runtime.providers();
         assert!(!catalog.translation.is_empty());
-        #[cfg(feature = "vision-xcap")]
+        #[cfg(all(
+            feature = "vision-xcap",
+            any(windows, target_os = "macos", feature = "linux-desktop")
+        ))]
         assert!(
             catalog
                 .screenshot
@@ -691,6 +728,39 @@ mod tests {
                 .iter()
                 .any(|provider| provider.id == "paddleocr-rs")
         );
+    }
+
+    #[test]
+    fn platform_defaults_round_trip_without_optional_backends() {
+        let runtime = test_runtime();
+        let settings = runtime.settings();
+        let catalog = runtime.providers();
+        assert_eq!(
+            settings.screenshot_provider.is_empty(),
+            catalog.screenshot.is_empty()
+        );
+        assert_eq!(settings.ocr_provider.is_empty(), catalog.ocr.is_empty());
+        runtime.update_settings(settings).unwrap();
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn windows_capture_setting_is_replaced_only_in_memory() {
+        let directory = tempdir().unwrap();
+        let paths = AppPaths {
+            bundle_root: directory.path().into(),
+            app_data_root: directory.path().into(),
+        };
+        let file = paths.ensure_data_dir(&["vision"]).join("settings.json");
+        let mut settings = VisualSettings::default();
+        settings.screenshot_provider = "snow-capture".into();
+        settings::write_atomic(&file, &settings).unwrap();
+        let runtime = VisualPipelineRuntime::new(&paths, reqwest::Client::new());
+        assert_eq!(
+            runtime.settings().screenshot_provider,
+            VisualSettings::default().screenshot_provider
+        );
+        assert_eq!(settings::read(&file).screenshot_provider, "snow-capture");
     }
 
     #[test]

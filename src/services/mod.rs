@@ -5,11 +5,13 @@ pub mod claude_cli;
 pub mod cost_calculator;
 pub mod file_service;
 pub mod indexer_paths;
+pub(crate) mod inference_runtime;
 pub mod language_rules;
 pub mod progress;
 pub mod project_context;
 pub mod supermemory_store;
 pub mod visual_pipeline;
+#[cfg(windows)]
 pub use snow_ui_selector as ui_selector;
 
 pub mod auth_validator;

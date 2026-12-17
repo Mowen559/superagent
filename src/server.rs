@@ -55,7 +55,11 @@ pub async fn serve(port: u16) {
 
     let app = build_router(state.clone());
 
-    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+    let bind_address = std::env::var("HUB_BIND_ADDRESS")
+        .unwrap_or_else(|_| "127.0.0.1".to_owned())
+        .parse::<std::net::IpAddr>()
+        .unwrap_or_else(|error| panic!("invalid HUB_BIND_ADDRESS: {error}"));
+    let addr = std::net::SocketAddr::new(bind_address, port);
     tracing::info!("AIndex Hub backend listening on http://{}", addr);
 
     let listener = tokio::net::TcpListener::bind(addr)
@@ -269,6 +273,28 @@ mod tests {
         let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert!(body.pointer("/providerHealth").is_some());
         assert!(body.pointer("/gatewayEval/profiles").is_some());
+    }
+
+    #[cfg(not(windows))]
+    #[tokio::test]
+    async fn windows_only_endpoints_report_unsupported_without_side_effects() {
+        let app = build_router(build_state());
+        for (method, path) in [
+            ("GET", "element"),
+            ("POST", "interactive-capture"),
+            ("POST", "ffmpeg/install"),
+        ] {
+            let request = Request::builder()
+                .method(method)
+                .uri(format!("/api/vision/{path}"))
+                .body(Body::empty())
+                .unwrap();
+            let response = app.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::NOT_IMPLEMENTED, "{path}");
+            let body = axum::body::to_bytes(response.into_body(), 4096).await.unwrap();
+            let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(json["kind"], "unsupported_capability");
+        }
     }
 
     #[tokio::test]
